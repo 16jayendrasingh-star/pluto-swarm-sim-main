@@ -1,0 +1,253 @@
+{
+  "config": {
+    "n": 6,
+    "tasks": [
+      "circle",
+      "line"
+    ],
+    "wave_s": 10.0,
+    "max_seconds": 180.0
+  },
+  "outcome": "FAULT_LANDING_COMPLETED",
+  "stop_reason": null,
+  "mission_seconds": 52.22,
+  "events": [
+    [
+      0.0,
+      "MISSION_START",
+      "camera, perception, GCS, supervisor and controller live; preflight discovery window opened"
+    ],
+    [
+      0.22,
+      "ARM_AFTER_PREFLIGHT",
+      "min_ground_sep=1.040 homes=D1:(0.05,1.93),D2:(-1.53,1.93),D3:(-0.81,-0.33),D4:(1.41,-0.39),D5:(0.21,-2.03),D6:(-0.73,1.24)"
+    ],
+    [
+      6.82,
+      "ALTITUDE_REACHED",
+      ""
+    ],
+    [
+      7.66,
+      "PLANNING_STARTED",
+      "circle"
+    ],
+    [
+      8.22,
+      "HUNGARIAN_PLAN_ACCEPTED",
+      "circle {'planned': True, 'planning_radius_m': 0.71, 'slot_assignment': {'D1': 0, 'D2': 2, 'D3': 3, 'D4': 5, 'D5': 4, 'D6': 1}, 'planned_transition_end_s': 14.95}"
+    ],
+    [
+      12.52,
+      "PLANNER_RECOVERY",
+      "est-vs-ref={'D1': 0.028, 'D2': 0.043, 'D3': 0.021, 'D4': 0.035, 'D5': 0.026, 'D6': 0.03} info={\"safety_mode\": \"RECOVERY\"}"
+    ],
+    [
+      14.22,
+      "LOCAL_RECOVERY_REPLAN_SAME_SLOTS",
+      ""
+    ],
+    [
+      16.68,
+      "PLANNER_RECOVERY",
+      "est-vs-ref={'D1': 0.028, 'D2': 0.02, 'D3': 0.017, 'D4': 0.004, 'D5': 0.019, 'D6': 0.014} info={\"safety_mode\": \"RECOVERY\"}"
+    ],
+    [
+      18.14,
+      "LOCAL_RECOVERY_REPLAN_SAME_SLOTS",
+      ""
+    ],
+    [
+      19.1,
+      "PLANNER_RECOVERY",
+      "est-vs-ref={'D1': 0.031, 'D2': 0.04, 'D3': 0.001, 'D4': 0.028, 'D5': 0.016, 'D6': 0.004} info={\"safety_mode\": \"RECOVERY\"}"
+    ],
+    [
+      21.3,
+      "LOCAL_RECOVERY_REPLAN_SAME_SLOTS",
+      ""
+    ],
+    [
+      30.82,
+      "WAVE_STARTED",
+      "circle"
+    ],
+    [
+      40.84,
+      "WAVE_STOP_REQUESTED",
+      ""
+    ],
+    [
+      46.34,
+      "FORMATION_TRANSITION",
+      "line"
+    ],
+    [
+      52.22,
+      "MISSION_END",
+      "FAULT_LANDING_COMPLETED "
+    ]
+  ],
+  "faults_logged": [
+    [
+      1794314393.403,
+      null,
+      "LAND_REQUEST",
+      "LAND",
+      "TRANSITION_PLAN_FAILED {'reason': 'D1 not settled before acquisition: 0.155 m/s'}"
+    ],
+    [
+      1794314397.963,
+      "D2",
+      "TOUCHDOWN_DISARM",
+      "INFO",
+      "z=0.007"
+    ],
+    [
+      1794314398.163,
+      "D1",
+      "TOUCHDOWN_DISARM",
+      "INFO",
+      "z=0.024"
+    ],
+    [
+      1794314398.223,
+      "D6",
+      "TOUCHDOWN_DISARM",
+      "INFO",
+      "z=0.008"
+    ],
+    [
+      1794314398.743,
+      "D3",
+      "TOUCHDOWN_DISARM",
+      "INFO",
+      "z=-0.007"
+    ],
+    [
+      1794314398.743,
+      "D4",
+      "TOUCHDOWN_DISARM",
+      "INFO",
+      "z=0.020"
+    ],
+    [
+      1794314399.243,
+      "D5",
+      "TOUCHDOWN_DISARM",
+      "INFO",
+      "z=0.006"
+    ]
+  ],
+  "supervisor_stats": {
+    "hold_events": 0,
+    "land_events": 6,
+    "disarm_events": 6
+  },
+  "supervisor_final_modes": {
+    "D1": "DISARMED",
+    "D2": "DISARMED",
+    "D3": "DISARMED",
+    "D4": "DISARMED",
+    "D5": "DISARMED",
+    "D6": "DISARMED"
+  },
+  "controller_status_counts": {
+    "SAFE_CANDIDATE": 2596
+  },
+  "controller_tier_counts_by_phase": {
+    "TAKEOFF:tier0": 328,
+    "SETTLE:tier0": 71,
+    "ACQUIRE:tier0": 859,
+    "RECOVERY:tier0": 269,
+    "WAVE:tier0": 774,
+    "WAVE:tier1": 3,
+    "LAND:tier0": 277,
+    "LAND:tier1": 15
+  },
+  "controller_emergency_ticks": 0,
+  "planner_status_counts": {
+    "ACQUIRE": 862,
+    "RECOVERY": 243,
+    "WAVE": 776,
+    "COMPLETE": 1
+  },
+  "phase_seconds": {
+    "DISCOVER": 0.22,
+    "TAKEOFF": 6.6,
+    "SETTLE": 0.84,
+    "PLAN": 0.56,
+    "ACQUIRE": 17.24,
+    "RECOVERY": 5.36,
+    "WAVE": 15.52,
+    "TRANSITION": 0.02,
+    "LAND": 5.86
+  },
+  "perception": {
+    "ready": true,
+    "frames": 1104,
+    "detections": 6623,
+    "rejected": {},
+    "sync_dropped": 0,
+    "unknown_marker_ids": {
+      "44": 1104,
+      "40": 1104,
+      "41": 1104,
+      "47": 1104,
+      "46": 1104,
+      "43": 1104,
+      "42": 1104,
+      "45": 1104
+    },
+    "processing_ms_mean": 14.5,
+    "processing_ms_max": 34.0,
+    "capture_to_receive_ms_mean": 67.0,
+    "capture_to_detection_ms_mean": 67.0,
+    "capture_to_detection_ms_p95": 80.0
+  },
+  "camera": {
+    "calibrated": true,
+    "camera_hz": 20.0,
+    "frames": 1104,
+    "dropped": 0,
+    "blackout": 0,
+    "overrun": 0,
+    "hidden": 0,
+    "inflight": 1,
+    "render_ms_mean": 59.1,
+    "publish_age_ms_mean": 59.1,
+    "publish_age_ms_max": 80.0,
+    "hide_camera": false,
+    "faults_applied": [],
+    "calibration_evaluation_only": {
+      "camera_position_error_m": [
+        -0.009367453981058562,
+        -0.009062193736414821,
+        0.001543537099755632
+      ],
+      "camera_rotation_error_deg": 0.010539217823607276,
+      "depth_bias_est_m": 0.0010259917522030815,
+      "wall_s": 0.1
+    }
+  },
+  "plant": {
+    "hard_landings": [],
+    "touchdown_impact_speeds_m_s": {
+      "D1": 0.398,
+      "D2": 0.42,
+      "D3": 0.376,
+      "D4": 0.343,
+      "D5": 0.357,
+      "D6": 0.436
+    },
+    "rc_packets_sent": 14907,
+    "rc_packets_lost": 0,
+    "faults_injected": []
+  },
+  "truth_forwarded_to_estimator": false,
+  "notes": [
+    "Truth-based metrics (min separation, tracking/estimation error) are in the logger run folder (summary.txt / timeseries.csv) and /swarm/metrics, computed from ground truth outside the GCS.",
+    "Yaw is not estimated from vision; the IMU heading is used.",
+    "Firmware RC-loss failsafe in the plant is an ASSUMPTION; Pluto behaviour is UNVERIFIED."
+  ]
+}

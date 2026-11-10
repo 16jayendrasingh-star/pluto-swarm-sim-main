@@ -1,0 +1,343 @@
+====================================================================================================
+SWARM SIMULATION RUN LOG
+====================================================================================================
+run directory : /home/joker/ros2_ws/interiit_integrated/InterIIT_Swarm_ROS2_Integrated/sim_logs/run_20261109_211856_4drones_circle
+started       : 2026-11-09T21:18:57
+host          : LAPTOP-NJC9LBKJ  python 3.12.3  Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.39
+drones        : 4  ['D1', 'D2', 'D3', 'D4']
+
+-- launch configuration --
+  command_delay_s          = 0.03
+  drones                   = 4
+  dropout_start            = -1.0
+  enable_wind              = True
+  gui                      = True
+  headon_speed             = 0.3
+  inject_headon_start      = -1.0
+  plant_lag(legacy)        = 0.075
+  schedule                 = parallel
+  simulator                = sdf
+  task                     = circle
+  tau_motor_s              = 0.03
+  thrust_scale             = 1.0
+  twr                      = 2.0
+  viewer                   = gazebo
+  wave_seconds             = 8.0
+  wind_gust_amp            = 0.15
+  wind_mean_x              = 0.4
+  wind_mean_y              = 0.2
+
+-- Pluto 1.2 (Primus V5) model from SDF --
+  source                 : /home/joker/ros2_ws/interiit_integrated/InterIIT_Swarm_ROS2_Integrated/install/swarm_integration/share/swarm_integration/models/pluto_1_2/model.sdf
+  mass                   : 54.00 g
+  inertia diag (kg m^2)  : Ixx 6.8549e-05  Iyy 7.0321e-05  Izz 1.3220e-04
+  COM offset (mm)        : [-0.015, -0.013, 0.373]
+  rotor hubs (m, vs COM) : [[0.0455, -0.0463, 0.0107], [0.0455, 0.0456, 0.0107], [-0.0464, 0.0456, 0.0109], [-0.0464, -0.0463, 0.0099]]
+  ground clearance       : 23.6 mm   marker height 24.8 mm
+-- ASSUMED propulsion / flight-controller defaults (not in SDF; launch overrides listed above) --
+  motor.twr              = 2.0
+  motor.omega_max        = 3000.0
+  motor.c_q              = 0.012
+  motor.tau_motor_s      = 0.03
+  motor.drag_lin         = 0.01
+  motor.drag_quad        = 0.012
+  motor.rot_drag         = 2e-06
+  motor.spin             = (1.0, -1.0, 1.0, -1.0)
+  motor.thrust_scale     = 1.0
+  fc.rc_per_rad_roll     = 350.0
+  fc.rc_per_rad_pitch    = 350.0
+  fc.rc_per_radps_yaw    = 100.0
+  fc.rc_per_mps2_thrust  = 75.0
+  fc.hover_rc            = 1500.0
+  fc.roll_sign           = 1.0
+  fc.pitch_sign          = 1.0
+  fc.yaw_sign            = 1.0
+  fc.k_angle             = 10.0
+  fc.rate_max            = 6.0
+  fc.kp_rate             = 35.0
+  fc.ki_rate             = 25.0
+  fc.kd_rate             = 0.25
+  fc.kp_yaw              = 20.0
+  fc.ki_yaw              = 10.0
+  fc.i_limit             = 40.0
+  fc.gyro_sigma          = 0.004
+  fc.att_sigma           = 0.0035
+  fc.d_lpf_hz            = 60.0
+
+-- column guide --
+  SNAPSHOT: phase | ctrl status | max tracking err (truth vs planner ref) | min pairwise separation |
+            max tilt | wind | motor saturation | physics tick ms | GCS(estimate) error
+  EVENT kinds: PHASE (planner state change), CTRL (controller status change), HOLD, TILT, SAT, SEP, ARENA, HEALTH, NOTE
+====================================================================================================
+
+[t=    0.23s 21:18:57] PHASE      NO_STATUS -> WAITING_FOR_GCS  (after 0.23s)  Need fresh flight-ready estimates
+[t=    0.32s 21:18:57] CTRL       NONE/- -> BLOCKED/MISSION_NOT_ACTIVE
+[t=    1.03s] SNAPSHOT waiting for ground truth from all 4 drones
+[t=    1.46s 21:18:58] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    1.46s 21:18:58] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    1.46s 21:18:58] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    1.46s 21:18:58] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    1.58s 21:18:58] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=False
+[t=    1.58s 21:18:58] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=False
+[t=    1.58s 21:18:58] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=False
+[t=    1.59s 21:18:58] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=False
+[t=    1.61s 21:18:58] PHASE      WAITING_FOR_GCS -> PLANNING  (after 1.38s)  Planning worker started
+[t=    1.68s 21:18:58] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    1.68s 21:18:58] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    1.68s 21:18:58] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    1.68s 21:18:58] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    1.82s 21:18:58] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    1.82s 21:18:58] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    1.82s 21:18:58] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    1.83s 21:18:58] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    1.92s 21:18:58] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    1.92s 21:18:58] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    1.92s 21:18:58] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    1.92s 21:18:58] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    2.03s 21:18:59] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.570m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0.0  phys_ms_p99=12.61  gcs_err_max=0.027m
+[t=    2.04s 21:18:59] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.04s 21:18:59] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.04s 21:18:59] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.05s 21:18:59] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.18s 21:18:59] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    2.18s 21:18:59] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    2.18s 21:18:59] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    2.18s 21:18:59] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    2.32s 21:18:59] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.33s 21:18:59] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.33s 21:18:59] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.33s 21:18:59] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.46s 21:18:59] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    2.46s 21:18:59] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    2.46s 21:18:59] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    2.46s 21:18:59] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    2.56s 21:18:59] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.56s 21:18:59] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.56s 21:18:59] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.57s 21:18:59] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.89s 21:18:59] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    2.89s 21:18:59] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    2.90s 21:18:59] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    2.91s 21:18:59] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    3.03s 21:19:00] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.569m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0.0  phys_ms_p99=12.24  gcs_err_max=0.009m
+[t=    3.08s 21:19:00] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    3.08s 21:19:00] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    3.08s 21:19:00] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    3.08s 21:19:00] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=    3.10s 21:19:00] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    3.10s 21:19:00] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    3.11s 21:19:00] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    3.11s 21:19:00] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    4.03s 21:19:01] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.567m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0.0  phys_ms_p99=79.81  gcs_err_max=0.010m
+[t=    5.03s 21:19:02] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.566m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0.0  phys_ms_p99=12.61  gcs_err_max=0.012m
+    per-drone @ t=5.0s (phase PLANNING, ref none/stale)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( -0.850, +0.000,+0.900)  (+0.005,-0.001,-0.000)  ( +0.0, +0.0,  +0.0)       nan       0.004
+    D2   ( -0.282, +0.001,+0.900)  (+0.002,+0.002,-0.000)  ( +0.0, +0.0,  -0.0)       nan       0.012
+    D3   ( +0.284, -0.001,+0.900)  (-0.001,-0.000,-0.000)  ( +0.0, -0.0,  +0.0)       nan       0.008
+    D4   ( +0.856, +0.006,+0.900)  (-0.000,+0.003,-0.000)  ( -0.0, -0.0,  +0.0)       nan       0.009
+[t=    5.26s 21:19:02] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    5.26s 21:19:02] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    5.26s 21:19:02] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    5.26s 21:19:02] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=    5.28s 21:19:02] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    5.28s 21:19:02] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    5.28s 21:19:02] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    5.29s 21:19:02] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=    6.03s 21:19:03] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.562m  tilt_max=0.1deg  wind=(+0.00,+0.00)  sat=0.0  phys_ms_p99=11.03  gcs_err_max=0.012m
+[t=    6.08s 21:19:03] PHASE      PLANNING -> ACQUIRE  (after 4.47s)  
+[t=    6.09s 21:19:03] CTRL       BLOCKED/MISSION_NOT_ACTIVE -> SAFE_CANDIDATE/-
+[t=    7.03s 21:19:04] SNAPSHOT phase=ACQUIRE         ctrl=SAFE_CANDIDATE/-                        err_max=0.010m  min_sep=0.566m  tilt_max=2.3deg  wind=(+0.07,+0.03)  sat=0.0  phys_ms_p99=9.95  gcs_err_max=0.014m
+[t=    8.03s 21:19:05] SNAPSHOT phase=ACQUIRE         ctrl=SAFE_CANDIDATE/-                        err_max=0.027m  min_sep=0.672m  tilt_max=3.5deg  wind=(+0.14,+0.08)  sat=0.0  phys_ms_p99=7.42  gcs_err_max=0.013m
+[t=    8.75s 21:19:05] PHASE      ACQUIRE -> RECOVERY  (after 2.67s)  
+[t=    8.75s 21:19:05] NOTE       planner warning pairs ['D1/D2'] yield=['D1', 'D2'] max_nominal_tracking_error=0.0861
+[t=    8.77s 21:19:05] NOTE       planner warning pairs ['D3/D4'] yield=['D3', 'D4'] max_nominal_tracking_error=0.0795
+[t=    9.03s 21:19:06] SNAPSHOT phase=RECOVERY        ctrl=SAFE_CANDIDATE/-                        err_max=0.021m  min_sep=0.532m  tilt_max=3.3deg  wind=(+0.19,+0.08)  sat=0.0  phys_ms_p99=7.38  gcs_err_max=0.013m
+[t=    9.41s 21:19:06] PHASE      RECOVERY -> HOLD  (after 0.66s)  replanning while holding position
+[t=    9.41s 21:19:06] HOLD       safety hold #1: replanning while holding position
+[t=    9.41s 21:19:06] PHASE      HOLD -> ACQUIRE  (after 0.00s)  
+[t=   10.03s 21:19:07] SNAPSHOT phase=ACQUIRE         ctrl=SAFE_CANDIDATE/-                        err_max=0.031m  min_sep=0.602m  tilt_max=2.6deg  wind=(+0.28,+0.13)  sat=0.0  phys_ms_p99=7.38  gcs_err_max=0.015m
+    per-drone @ t=10.0s (phase ACQUIRE, ref fresh)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( -0.375, +0.159,+0.891)  (+0.117,+0.000,-0.006)  ( -0.9, -2.5,  -0.6)     0.015       0.011
+    D2   ( -0.125, -0.388,+0.905)  (+0.116,-0.107,+0.008)  ( -0.4, -1.4,  -0.2)     0.030       0.008
+    D3   ( +0.181, +0.409,+0.900)  (-0.041,+0.152,-0.002)  ( +0.3, +0.3,  +0.2)     0.016       0.006
+    D4   ( +0.438, -0.151,+0.891)  (-0.111,-0.021,+0.005)  ( -0.1, +0.3,  +0.6)     0.031       0.015
+[t=   10.12s 21:19:07] CTRL       SAFE_CANDIDATE/- -> BLOCKED/CONTROL_DEADLINE_MISSED
+[t=   10.13s 21:19:07] CTRL       BLOCKED/CONTROL_DEADLINE_MISSED -> SAFE_CANDIDATE/-
+[t=   11.03s 21:19:08] SNAPSHOT phase=ACQUIRE         ctrl=SAFE_CANDIDATE/-                        err_max=0.039m  min_sep=0.593m  tilt_max=1.6deg  wind=(+0.33,+0.15)  sat=0.0  phys_ms_p99=7.38  gcs_err_max=0.012m
+[t=   12.03s 21:19:09] SNAPSHOT phase=ACQUIRE         ctrl=SAFE_CANDIDATE/-                        err_max=0.038m  min_sep=0.596m  tilt_max=1.3deg  wind=(+0.41,+0.21)  sat=0.0  phys_ms_p99=7.94  gcs_err_max=0.012m
+[t=   12.79s 21:19:09] PHASE      ACQUIRE -> WAVE  (after 3.38s)  
+[t=   13.03s 21:19:10] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.044m  min_sep=0.598m  tilt_max=1.3deg  wind=(+0.40,+0.23)  sat=0.0  phys_ms_p99=8.28  gcs_err_max=0.017m
+[t=   14.03s 21:19:11] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.051m  min_sep=0.558m  tilt_max=2.1deg  wind=(+0.42,+0.21)  sat=0.0  phys_ms_p99=8.28  gcs_err_max=0.012m
+[t=   15.03s 21:19:12] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.050m  min_sep=0.625m  tilt_max=3.0deg  wind=(+0.43,+0.25)  sat=0.0  phys_ms_p99=8.28  gcs_err_max=0.014m
+    per-drone @ t=15.0s (phase WAVE, ref fresh)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( -0.393, +0.128,+0.990)  (-0.025,-0.078,+0.089)  ( -0.1, -0.4,  -1.2)     0.013       0.003
+    D2   ( -0.109, -0.408,+0.820)  (+0.069,-0.008,+0.071)  ( +0.4, +0.5,  -0.4)     0.009       0.014
+    D3   ( +0.175, +0.439,+0.956)  (-0.066,+0.055,-0.088)  ( +1.0, -2.8,  +0.5)     0.050       0.006
+    D4   ( +0.453, -0.103,+0.815)  (+0.016,+0.071,-0.126)  ( +0.6, -0.7,  +1.4)     0.039       0.010
+[t=   16.03s 21:19:13] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.038m  min_sep=0.592m  tilt_max=1.2deg  wind=(+0.37,+0.15)  sat=0.0  phys_ms_p99=8.28  gcs_err_max=0.015m
+[t=   17.03s 21:19:14] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.033m  min_sep=0.587m  tilt_max=1.9deg  wind=(+0.38,+0.20)  sat=0.0  phys_ms_p99=8.12  gcs_err_max=0.008m
+[t=   18.03s 21:19:15] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.028m  min_sep=0.586m  tilt_max=1.4deg  wind=(+0.38,+0.17)  sat=0.0  phys_ms_p99=7.57  gcs_err_max=0.013m
+[t=   19.03s 21:19:16] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.050m  min_sep=0.547m  tilt_max=2.3deg  wind=(+0.41,+0.19)  sat=0.0  phys_ms_p99=7.57  gcs_err_max=0.010m
+[t=   20.03s 21:19:17] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.044m  min_sep=0.602m  tilt_max=2.5deg  wind=(+0.42,+0.23)  sat=0.0  phys_ms_p99=7.5  gcs_err_max=0.022m
+    per-drone @ t=20.0s (phase WAVE, ref fresh)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( -0.139, -0.412,+0.888)  (+0.172,-0.037,+0.114)  ( -0.4, +0.5,  -1.8)     0.032       0.010
+    D2   ( +0.426, -0.121,+0.808)  (+0.043,+0.161,-0.006)  ( -0.0, -0.7,  -0.6)     0.025       0.005
+    D3   ( -0.397, +0.133,+1.009)  (-0.075,-0.175,+0.008)  ( -0.1, +0.3,  +0.8)     0.008       0.022
+    D4   ( +0.180, +0.418,+0.911)  (-0.140,+0.065,-0.092)  ( +1.1, -2.2,  +2.0)     0.044       0.009
+[t=   21.03s 21:19:18] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.047m  min_sep=0.567m  tilt_max=2.0deg  wind=(+0.40,+0.17)  sat=0.0  phys_ms_p99=7.92  gcs_err_max=0.016m
+[t=   22.03s 21:19:19] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.051m  min_sep=0.574m  tilt_max=1.5deg  wind=(+0.38,+0.18)  sat=0.0  phys_ms_p99=7.88  gcs_err_max=0.008m
+[t=   23.03s 21:19:20] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.052m  min_sep=0.578m  tilt_max=1.4deg  wind=(+0.40,+0.20)  sat=0.0  phys_ms_p99=7.86  gcs_err_max=0.017m
+[t=   24.03s 21:19:21] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.048m  min_sep=0.581m  tilt_max=2.3deg  wind=(+0.43,+0.22)  sat=0.0  phys_ms_p99=7.84  gcs_err_max=0.013m
+[t=   25.03s 21:19:22] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.035m  min_sep=0.602m  tilt_max=1.8deg  wind=(+0.45,+0.20)  sat=0.0  phys_ms_p99=7.86  gcs_err_max=0.012m
+    per-drone @ t=25.0s (phase WAVE, ref fresh)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( +0.350, -0.263,+0.897)  (-0.005,+0.013,-0.019)  ( +0.8, -0.9,  -2.4)     0.014       0.012
+    D2   ( +0.319, +0.339,+0.912)  (-0.014,+0.045,-0.009)  ( +0.9, -1.6,  -0.8)     0.035       0.010
+    D3   ( -0.274, -0.334,+0.897)  (+0.033,-0.005,+0.053)  ( -0.7, -0.4,  +1.1)     0.019       0.004
+    D4   ( -0.316, +0.289,+0.899)  (-0.033,-0.052,+0.014)  ( +0.1, -0.1,  +2.7)     0.010       0.007
+[t=   26.03s 21:19:23] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.026m  min_sep=0.581m  tilt_max=1.7deg  wind=(+0.47,+0.23)  sat=0.0  phys_ms_p99=7.72  gcs_err_max=0.010m
+[t=   26.27s 21:19:23] PHASE      WAVE -> COMPLETE  (after 13.48s)  
+[t=   27.03s 21:19:24] SNAPSHOT phase=COMPLETE        ctrl=SAFE_CANDIDATE/-                        err_max=0.031m  min_sep=0.596m  tilt_max=1.8deg  wind=(+0.41,+0.22)  sat=0.0  phys_ms_p99=7.97  gcs_err_max=0.015m
+[t=   28.03s 21:19:25] SNAPSHOT phase=COMPLETE        ctrl=SAFE_CANDIDATE/-                        err_max=0.030m  min_sep=0.586m  tilt_max=1.8deg  wind=(+0.46,+0.21)  sat=0.0  phys_ms_p99=7.97  gcs_err_max=0.009m
+[t=   29.03s 21:19:26] SNAPSHOT phase=COMPLETE        ctrl=SAFE_CANDIDATE/-                        err_max=0.030m  min_sep=0.565m  tilt_max=2.0deg  wind=(+0.42,+0.16)  sat=0.0  phys_ms_p99=7.97  gcs_err_max=0.011m
+[t=   30.03s 21:19:27] SNAPSHOT phase=COMPLETE        ctrl=SAFE_CANDIDATE/-                        err_max=0.033m  min_sep=0.602m  tilt_max=1.5deg  wind=(+0.43,+0.21)  sat=0.0  phys_ms_p99=8.5  gcs_err_max=0.011m
+    per-drone @ t=30.0s (phase COMPLETE, ref fresh)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( +0.348, -0.253,+0.893)  (-0.048,-0.001,+0.013)  ( +0.8, -0.2,  -3.0)     0.018       0.004
+    D2   ( +0.300, +0.347,+0.905)  (+0.031,+0.034,+0.016)  ( +1.0, -1.1,  -0.9)     0.021       0.005
+    D3   ( -0.276, -0.350,+0.903)  (+0.034,+0.033,+0.016)  ( +0.1, -0.1,  +1.4)     0.033       0.011
+    D4   ( -0.339, +0.265,+0.899)  (-0.020,-0.035,+0.008)  ( -0.3, +0.1,  +3.4)     0.028       0.007
+[t=   31.03s 21:19:28] SNAPSHOT phase=COMPLETE        ctrl=SAFE_CANDIDATE/-                        err_max=0.025m  min_sep=0.570m  tilt_max=1.8deg  wind=(+0.41,+0.23)  sat=0.0  phys_ms_p99=8.5  gcs_err_max=0.016m
+[t=   31.68s 21:19:28] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   31.68s 21:19:28] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   31.68s 21:19:28] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   31.68s 21:19:28] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   31.70s 21:19:28] CTRL       SAFE_CANDIDATE/- -> BLOCKED/D4:XY_OBSERVATION_STALE
+[t=   31.81s 21:19:28] PHASE      COMPLETE -> HOLD  (after 5.54s)  BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[t=   31.81s 21:19:28] HOLD       safety hold #2: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[t=   31.90s 21:19:28] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   31.90s 21:19:28] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   31.90s 21:19:28] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   31.90s 21:19:28] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   31.93s 21:19:28] CTRL       BLOCKED/D4:XY_OBSERVATION_STALE -> SAFE_CANDIDATE/-
+[t=   32.02s 21:19:29] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.02s 21:19:29] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.02s 21:19:29] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.02s 21:19:29] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.02s 21:19:29] CTRL       SAFE_CANDIDATE/- -> BLOCKED/D3:XY_OBSERVATION_STALE
+[t=   32.03s 21:19:29] SNAPSHOT phase=HOLD            ctrl=BLOCKED/D3:XY_OBSERVATION_STALE  err_max=0.061m  min_sep=0.580m  tilt_max=1.5deg  wind=(+0.40,+0.22)  sat=0.0  phys_ms_p99=8.28  gcs_err_max=0.026m
+[t=   32.04s 21:19:29] CTRL       BLOCKED/D3:XY_OBSERVATION_STALE -> BLOCKED/D4:XY_OBSERVATION_STALE
+[t=   32.14s 21:19:29] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.14s 21:19:29] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.15s 21:19:29] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.15s 21:19:29] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.17s 21:19:29] CTRL       BLOCKED/D4:XY_OBSERVATION_STALE -> SAFE_CANDIDATE/-
+[t=   32.26s 21:19:29] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.26s 21:19:29] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.26s 21:19:29] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.26s 21:19:29] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.26s 21:19:29] CTRL       SAFE_CANDIDATE/- -> BLOCKED/D2:XY_OBSERVATION_STALE
+[t=   32.28s 21:19:29] CTRL       BLOCKED/D2:XY_OBSERVATION_STALE -> BLOCKED/D4:XY_OBSERVATION_STALE
+[t=   32.38s 21:19:29] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.39s 21:19:29] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.39s 21:19:29] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.39s 21:19:29] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.41s 21:19:29] CTRL       BLOCKED/D4:XY_OBSERVATION_STALE -> SAFE_CANDIDATE/-
+[t=   32.48s 21:19:29] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   32.48s 21:19:29] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   32.48s 21:19:29] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   32.48s 21:19:29] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   32.50s 21:19:29] CTRL       SAFE_CANDIDATE/- -> BLOCKED/D4:XY_OBSERVATION_STALE
+[t=   32.60s 21:19:29] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.60s 21:19:29] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.60s 21:19:29] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.61s 21:19:29] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.63s 21:19:29] CTRL       BLOCKED/D4:XY_OBSERVATION_STALE -> SAFE_CANDIDATE/-
+[t=   32.72s 21:19:29] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.72s 21:19:29] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.72s 21:19:29] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.72s 21:19:29] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.72s 21:19:29] CTRL       SAFE_CANDIDATE/- -> BLOCKED/D2:XY_OBSERVATION_STALE
+[t=   32.74s 21:19:29] CTRL       BLOCKED/D2:XY_OBSERVATION_STALE -> BLOCKED/D4:XY_OBSERVATION_STALE
+[t=   32.84s 21:19:29] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.84s 21:19:29] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.84s 21:19:29] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.85s 21:19:29] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   32.86s 21:19:29] CTRL       BLOCKED/D4:XY_OBSERVATION_STALE -> SAFE_CANDIDATE/-
+[t=   32.96s 21:19:30] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.96s 21:19:30] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.96s 21:19:30] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.96s 21:19:30] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   32.96s 21:19:30] CTRL       SAFE_CANDIDATE/- -> BLOCKED/D4:XY_OBSERVATION_STALE
+[t=   33.03s 21:19:30] SNAPSHOT phase=HOLD            ctrl=BLOCKED/D4:XY_OBSERVATION_STALE  err_max=0.056m  min_sep=0.586m  tilt_max=0.7deg  wind=(+0.37,+0.21)  sat=0.0  phys_ms_p99=8.98  gcs_err_max=0.026m
+[t=   33.08s 21:19:30] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.08s 21:19:30] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.08s 21:19:30] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.09s 21:19:30] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.11s 21:19:30] CTRL       BLOCKED/D4:XY_OBSERVATION_STALE -> SAFE_CANDIDATE/-
+[t=   33.18s 21:19:30] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   33.18s 21:19:30] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   33.18s 21:19:30] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   33.18s 21:19:30] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   33.20s 21:19:30] CTRL       SAFE_CANDIDATE/- -> BLOCKED/D4:XY_OBSERVATION_STALE
+[t=   33.30s 21:19:30] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.30s 21:19:30] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.30s 21:19:30] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.30s 21:19:30] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.33s 21:19:30] CTRL       BLOCKED/D4:XY_OBSERVATION_STALE -> SAFE_CANDIDATE/-
+[t=   33.42s 21:19:30] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   33.42s 21:19:30] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   33.42s 21:19:30] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   33.42s 21:19:30] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   33.42s 21:19:30] CTRL       SAFE_CANDIDATE/- -> BLOCKED/D2:XY_OBSERVATION_STALE
+[t=   33.44s 21:19:30] CTRL       BLOCKED/D2:XY_OBSERVATION_STALE -> BLOCKED/D4:XY_OBSERVATION_STALE
+[t=   33.54s 21:19:30] HEALTH     D1 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.54s 21:19:30] HEALTH     D2 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.54s 21:19:30] HEALTH     D3 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.54s 21:19:30] HEALTH     D4 estimator PREDICTED -> TRACKING  flight_ready=True
+[t=   33.57s 21:19:30] CTRL       BLOCKED/D4:XY_OBSERVATION_STALE -> SAFE_CANDIDATE/-
+[t=   33.66s 21:19:30] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   33.66s 21:19:30] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   33.66s 21:19:30] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   33.66s 21:19:30] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=False
+[t=   33.66s 21:19:30] CTRL       SAFE_CANDIDATE/- -> BLOCKED/D3:XY_OBSERVATION_STALE
+[t=   33.68s 21:19:30] CTRL       BLOCKED/D3:XY_OBSERVATION_STALE -> BLOCKED/D4:XY_OBSERVATION_STALE
+
+====================================================================================================
+SUMMARY (FINAL)
+====================================================================================================
+duration            : 33.7 s     drones: 4     task/config: circle / wind=True gust=0.15
+VERDICT             : MISSION_COMPLETED   flags: HOLD_USED(2)
+final phase         : HOLD   last controller state: BLOCKED/D4:XY_OBSERVATION_STALE
+max tracking error  : 0.065 m      closest approach: 0.530 m at t=8.9s
+max tilt            : 3.8 deg   max |xy| excursion: 0.86 m (arena +/-2.78 m)
+safety HOLD entries : 2      REPLAN_REQUIRED seen: 0
+plant               : {"model": "pluto_1_2 SDF 6-DoF", "mass_g": 54.0, "max_tilt_deg": 0.47, "motor_saturation_max": 0.0, "rotor_rad_s_min": 2091.0, "rotor_rad_s_max": 2150.0, "physics_tick_ms_p50": 4.84, "physics_tick_ms_p99": 9.03, "on_ground": 0, "viewer_ms_p50": 1.0, "viewer_ms_p99": 201.2, "viewer_errors": 0}
+last metrics        : {"phase": "HOLD", "tracking_rmse_m": 0.027796003362024244, "max_position_error_m": 0.061098184183175475, "gcs_rmse_m": 0.010803678338173237, "minimum_true_separation_m": 0.529671389705622}
+
+phase timeline (t seconds):
+  WAITING_FOR_GCS@0.23 -> PLANNING@1.61 -> ACQUIRE@6.08 -> RECOVERY@8.75 -> HOLD@9.41 -> ACQUIRE@9.41 -> WAVE@12.79 -> COMPLETE@26.27 -> HOLD@31.81
+
+phase            samples   time_s  err_mean  err_max  tilt_max  min_sep
+WAITING_FOR_GCS        4      0.8     0.000    0.000       0.0    0.570
+PLANNING              45      4.5     0.000    0.000       0.1    0.562
+ACQUIRE               61      6.1     0.035    0.065       3.8    0.540
+RECOVERY               6      0.6     0.025    0.045       3.6    0.530
+WAVE                 135     13.5     0.040    0.054       3.0    0.547
+COMPLETE              55      5.5     0.029    0.039       2.4    0.563
+HOLD                  19      1.9     0.057    0.062       1.5    0.579
+
+per-drone maxima:  D1: track 0.062 m, gcs 0.031 m   D2: track 0.065 m, gcs 0.033 m   D3: track 0.065 m, gcs 0.041 m   D4: track 0.054 m, gcs 0.042 m
+
+controller status counts (messages, ~50 Hz):
+     1319  SAFE_CANDIDATE/-
+      288  BLOCKED/MISSION_NOT_ACTIVE
+       55  BLOCKED/D4:XY_OBSERVATION_STALE
+        3  BLOCKED/D2:XY_OBSERVATION_STALE
+        2  BLOCKED/D3:XY_OBSERVATION_STALE
+        1  BLOCKED/CONTROL_DEADLINE_MISSED
+====================================================================================================

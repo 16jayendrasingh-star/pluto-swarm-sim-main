@@ -1,0 +1,98 @@
+arena:
+  x_bounds: [-1.0, 1.0]
+  y_bounds: [-0.6, 0.6]
+  z_bounds: [0.6, 1.4]
+  min_separation: 0.35
+  soft_wall_margin_m: 0.08
+
+simulation:
+  num_drones: 4
+  physics_hz: 240
+  control_hz: 25
+  validator_dt: 0.02
+  mass_kg: 0.027
+  gravity: 9.81
+  thrust_to_weight: 2.25
+  max_tilt_deg: 15.0
+  max_yaw_rate_deg_s: 90.0
+
+imperfections:
+  drift_accel_max_m_s2: 0.15
+  battery_sag_start: 1.00
+  battery_sag_end: 0.93
+  battery_sag_duration_s: 120.0
+  camera_latency_s: 0.080
+  camera_jitter_s: 0.008
+  camera_drop_prob: 0.05
+  pixel_noise_sigma: 3.0
+
+camera:
+  position_m: [0.0, 0.0, 3.0]
+  width_px: 1280
+  height_px: 720
+  fx: 900.0
+  fy: 900.0
+  cx: 640.0
+  cy: 360.0
+  fps: 30
+  marker_dict: "DICT_4X4_50"
+  marker_length_m: 0.08
+  texture_px: 80
+  border_px: 10
+
+planner:
+  task_mode: "both"
+  line_spacing_d_m: 0.46
+  circle_radius_R_m: 0.44
+  circle_orbit_omega_rad_s: 0.55
+  nominal_z_m: 1.00
+  staging_z_m: 0.65
+  wave_amplitude_m: 0.20
+  wave_period_s: 6.0
+  takeoff_duration_s: 3.0
+  slot_transition_duration_s: 3.0
+  hold_pre_wave_s: 5.0
+  num_wave_cycles: 3
+  hold_post_wave_s: 3.0
+  land_duration_s: 3.0
+  wave_envelope_ramp_s: 1.2
+  phase_lead_s: 0.080
+
+vision_filter:
+  stale_threshold_s: 0.150
+  lost_threshold_s: 0.300
+  base_gate_xy_m: 0.35
+  base_gate_z_m: 0.45
+  gate_expansion_rate_m_s: 1.5
+  alpha_xy: 0.62
+  beta_xy: 0.25
+  alpha_z: 0.54
+  beta_z: 0.19
+  alpha_yaw: 0.32
+  max_prediction_horizon_s: 0.125
+
+controller:
+  kp_pos: [2.1, 2.1, 1.9]
+  max_vel_m_s: [0.85, 0.85, 0.80]
+  kp_vel: [4.0, 4.0, 3.8]
+  ki_vel: [2.0, 2.0, 2.4]
+  kd_vel: [0.09, 0.09, 0.11]
+  d_lpf_alpha: 0.38
+  int_vel_limit: [1.2, 1.2, 1.2]
+  kp_yaw_rate: 1.6
+  rc_thrust_gain: 45.0
+
+fault_drills:
+  mode: "all_recoverable"
+  f1_drone_id: 2
+  f1_start_s: 15.0
+  f1_duration_s: 0.42
+  f3_drone_id: 1
+  f3_time_s: 20.0
+  f3_jump_m: [1.0, 0.0, 0.0]
+  lag_drone_id: 2
+  lag_start_s: 12.5
+  lag_end_s: 16.0
+  stale_blip_drone_id: 3
+  stale_blip_start_s: 17.5
+  stale_blip_duration_s: 0.21

@@ -1,0 +1,32 @@
+====================================================================================================
+SUMMARY (FINAL)
+====================================================================================================
+duration            : 46.2 s     drones: 4     task/config: circle / wind=True gust=0.15
+VERDICT             : MISSION_COMPLETED   flags: HOLD_USED(2)
+final phase         : HOLD   last controller state: BLOCKED/D4:XY_OBSERVATION_STALE
+max tracking error  : 0.057 m      closest approach: 0.517 m at t=7.5s
+max tilt            : 3.9 deg   max |xy| excursion: 0.87 m (arena +/-2.78 m)
+safety HOLD entries : 2      REPLAN_REQUIRED seen: 0
+plant               : {"model": "pluto_1_2 SDF 6-DoF", "mass_g": 54.0, "max_tilt_deg": 0.48, "motor_saturation_max": 0.0, "rotor_rad_s_min": 2092.0, "rotor_rad_s_max": 2147.0, "physics_tick_ms_p50": 4.65, "physics_tick_ms_p99": 8.51, "on_ground": 0, "viewer_ms_p50": 1.1, "viewer_ms_p99": 202.4, "viewer_errors": 0}
+last metrics        : {"phase": "HOLD", "tracking_rmse_m": 0.024540713061075935, "max_position_error_m": 0.05225924537798029, "gcs_rmse_m": 0.010188830854726081, "minimum_true_separation_m": 0.5143008919791776}
+
+phase timeline (t seconds):
+  WAITING_FOR_GCS@0.23 -> PLANNING@1.73 -> ACQUIRE@6.5 -> RECOVERY@8.99 -> HOLD@9.69 -> ACQUIRE@9.69 -> WAVE@12.81 -> COMPLETE@26.31 -> HOLD@44.27
+
+phase            samples   time_s  err_mean  err_max  tilt_max  min_sep
+WAITING_FOR_GCS        5      0.9     0.000    0.000       0.0    0.570
+PLANNING              48      4.8     0.000    0.000       0.1    0.558
+ACQUIRE               56      5.6     0.032    0.050       3.9    0.517
+RECOVERY               7      0.7     0.032    0.048       3.9    0.539
+WAVE                 135     13.5     0.038    0.057       2.7    0.555
+COMPLETE             180     18.0     0.026    0.038       2.4    0.553
+HOLD                  19      1.9     0.039    0.042       1.6    0.562
+
+per-drone maxima:  D1: track 0.052 m, gcs 0.064 m   D2: track 0.052 m, gcs 0.034 m   D3: track 0.057 m, gcs 0.044 m   D4: track 0.048 m, gcs 0.049 m
+
+controller status counts (messages, ~50 Hz):
+     1933  SAFE_CANDIDATE/-
+      314  BLOCKED/MISSION_NOT_ACTIVE
+       50  BLOCKED/D4:XY_OBSERVATION_STALE
+        1  BLOCKED/D3:XY_OBSERVATION_STALE
+====================================================================================================

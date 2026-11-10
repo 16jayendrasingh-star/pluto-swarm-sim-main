@@ -1,0 +1,7 @@
+{"name": "multi_marker_loss_D2D5D6_0.3s", "phase": "ABORT", "abort": "PID_CBF ESTIMATOR_UNCERTAIN", "abort_t": 20.24, "wave_s": 16.400000000000006, "minsep": 0.6935, "track": 0.0203, "events": [[20.24, "ABORT PID_CBF ESTIMATOR_UNCERTAIN"]]}
+{"name": "multi_marker_loss_D2D5D6_0.13s", "phase": "WAVE", "abort": "", "abort_t": null, "wave_s": 16.400000000000006, "minsep": 0.6542, "track": 0.0331, "events": []}
+{"name": "blackout_all_0.13s+rc_loss_30pct", "phase": "WAVE", "abort": "", "abort_t": null, "wave_s": 16.400000000000006, "minsep": 0.6125, "track": 0.0365, "events": []}
+{"name": "two_unresponsive_B2B5", "phase": "ABORT", "abort": "PID_CBF QP_INFEASIBLE status=Positive directional derivative for linesearch residual=-0.0028", "abort_t": 21.38, "wave_s": 16.400000000000006, "minsep": 0.6671, "track": 0.0251, "events": [[21.38, "ABORT PID_CBF QP_INFEASIBLE status=Positive directional derivative for linesearch residual"]]}
+{"name": "rc_loss_30pct+motor_cap_B3_55pct", "phase": "ABORT", "abort": "PID_CBF QP_INFEASIBLE status=Positive directional derivative for linesearch residual=-0.0095", "abort_t": 20.52, "wave_s": 16.400000000000006, "minsep": 0.5154, "track": 0.0215, "events": [[20.52, "ABORT PID_CBF QP_INFEASIBLE status=Positive directional derivative for linesearch residual"]]}
+{"name": "three_drones_motor_cap_75pct+rc_loss_50pct", "phase": "WAVE", "abort": "", "abort_t": null, "wave_s": 16.400000000000006, "minsep": 0.6057, "track": 0.0401, "events": []}
+{"DONE": 1}

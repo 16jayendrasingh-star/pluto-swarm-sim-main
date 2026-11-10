@@ -1,0 +1,15 @@
+2026-11-09 21:17:18 | run_20261109_211717_4drones_circle | 4 drones circle wind=True gust=0.15 sim=sdf | 44s | MISSION_COMPLETED HOLD_USED(1) | err_max 0.061 m | min_sep 0.512 m | holds 1
+2026-11-09 21:18:57 | run_20261109_211856_4drones_circle | 4 drones circle wind=True gust=0.15 sim=sdf | 34s | MISSION_COMPLETED HOLD_USED(2) | err_max 0.065 m | min_sep 0.530 m | holds 2
+2026-11-09 21:20:24 | run_20261109_212023_4drones_circle | 4 drones circle wind=True gust=0.15 sim=sdf | 46s | MISSION_COMPLETED HOLD_USED(2) | err_max 0.057 m | min_sep 0.517 m | holds 2
+2026-11-10 12:23:53 | run_20261110_122352_4drones_circle | 4 drones circle wind=True gust=0.15 sim=pybullet | 5s | NEVER_STARTED  | err_max 0.000 m | min_sep 0.570 m | holds 0
+2026-11-10 12:24:11 | run_20261110_122410_4drones_circle | 4 drones circle wind=True gust=0.15 sim=pybullet | 36s | REACHED_WAVE_NOT_COMPLETED HOLD_USED(6) | err_max 0.170 m | min_sep 0.525 m | holds 6
+2026-11-10 12:25:13 | v4_20261110_122512_4drones_circle_seed3 | 4 drones None wind=None gust=None sim=v4_rigid_body | 42s | NEVER_REACHED_WAVE  | err_max 0.097 m | min_sep 0.667 m | holds 0
+2026-11-10 12:26:51 | v4_20261110_122650_4drones_circle_seed3 | 4 drones None wind=None gust=None sim=v4_rigid_body | 49s | REACHED_WAVE_NOT_COMPLETED  | err_max 0.384 m | min_sep 0.595 m | holds 0
+2026-11-10 12:30:33 | v4_20261110_123032_4drones_circle_seed3 | 4 drones None wind=None gust=None sim=v4_rigid_body | 54s | REACHED_WAVE_NOT_COMPLETED  | err_max 0.389 m | min_sep 0.581 m | holds 0
+2026-11-10 12:33:33 | v4_20261110_123332_6drones_both_seed1 | 6 drones None wind=None gust=None sim=v4_rigid_body | 76s | MISSION_COMPLETED  | err_max 0.385 m | min_sep 0.556 m | holds 0
+2026-11-10 12:39:00 | v4_20261110_123859_6drones_both_seed1 | 6 drones None wind=None gust=None sim=v4_rigid_body | 58s | MISSION_COMPLETED  | err_max 0.373 m | min_sep 0.573 m | holds 0
+2026-11-10 12:51:07 | v4_20261110_125106_6drones_both_seed1 | 6 drones None wind=None gust=None sim=v4_rigid_body | 53s | MISSION_COMPLETED  | err_max 0.374 m | min_sep 0.571 m | holds 0
+2026-11-10 16:37:07 | v4_20261110_163706_6drones_both_seed1 | 6 drones None wind=None gust=None sim=v4_rigid_body | 97s | MISSION_COMPLETED  | err_max 0.375 m | min_sep 0.545 m | holds 0
+2026-11-10 16:50:12 | v4_20261110_165010_4drones_circle_seed3 | 4 drones None wind=None gust=None sim=v4_rigid_body | 69s | NEVER_REACHED_WAVE  | err_max 0.114 m | min_sep 0.648 m | holds 0
+2026-11-10 16:59:39 | v4_20261110_165938_6drones_both_seed1 | 6 drones None wind=None gust=None sim=v4_rigid_body | 65s | NEVER_REACHED_WAVE  | err_max 0.121 m | min_sep 0.564 m | holds 0
+2026-11-10 17:03:48 | v4_20261110_170347_6drones_both_seed1 | 6 drones None wind=None gust=None sim=v4_rigid_body | 49s | NEVER_REACHED_WAVE  | err_max 0.111 m | min_sep 0.580 m | holds 0

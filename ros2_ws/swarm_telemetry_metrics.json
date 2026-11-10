@@ -1,0 +1,697 @@
+[
+  {
+    "phase": "WAITING_FOR_GCS",
+    "tracking_rmse_m": null,
+    "max_position_error_m": null,
+    "gcs_rmse_m": null,
+    "minimum_true_separation_m": null,
+    "controller_status_counts": {
+      "BLOCKED": 45
+    },
+    "tracked_samples": 0,
+    "simulation_only": true,
+    "timestamp_s": 1794233905.1890106
+  },
+  {
+    "phase": "PLANNING",
+    "tracking_rmse_m": null,
+    "max_position_error_m": null,
+    "gcs_rmse_m": 0.010452432328966315,
+    "minimum_true_separation_m": 0.57,
+    "controller_status_counts": {
+      "BLOCKED": 95
+    },
+    "tracked_samples": 0,
+    "simulation_only": true,
+    "timestamp_s": 1794233906.1707754
+  },
+  {
+    "phase": "PLANNING",
+    "tracking_rmse_m": null,
+    "max_position_error_m": null,
+    "gcs_rmse_m": 0.010143963192877328,
+    "minimum_true_separation_m": 0.57,
+    "controller_status_counts": {
+      "BLOCKED": 145
+    },
+    "tracked_samples": 0,
+    "simulation_only": true,
+    "timestamp_s": 1794233907.1706095
+  },
+  {
+    "phase": "PLANNING",
+    "tracking_rmse_m": null,
+    "max_position_error_m": null,
+    "gcs_rmse_m": 0.008914076713832389,
+    "minimum_true_separation_m": 0.57,
+    "controller_status_counts": {
+      "BLOCKED": 195
+    },
+    "tracked_samples": 0,
+    "simulation_only": true,
+    "timestamp_s": 1794233908.170671
+  },
+  {
+    "phase": "PLANNING",
+    "tracking_rmse_m": null,
+    "max_position_error_m": null,
+    "gcs_rmse_m": 0.010416685139799618,
+    "minimum_true_separation_m": 0.57,
+    "controller_status_counts": {
+      "BLOCKED": 245
+    },
+    "tracked_samples": 0,
+    "simulation_only": true,
+    "timestamp_s": 1794233909.1712198
+  },
+  {
+    "phase": "ACQUIRE",
+    "tracking_rmse_m": 0.007047338643170144,
+    "max_position_error_m": 0.009026114510296272,
+    "gcs_rmse_m": 0.010236498052453389,
+    "minimum_true_separation_m": 0.569970738757562,
+    "controller_status_counts": {
+      "BLOCKED": 290,
+      "SAFE_CANDIDATE": 5
+    },
+    "tracked_samples": 4,
+    "simulation_only": true,
+    "timestamp_s": 1794233910.170753
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.1190003848721929,
+    "max_position_error_m": 0.1800492783309888,
+    "gcs_rmse_m": 0.01000768057430006,
+    "minimum_true_separation_m": 0.36147751882286,
+    "controller_status_counts": {
+      "BLOCKED": 307,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 8,
+    "simulation_only": true,
+    "timestamp_s": 1794233911.1707249
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.2004664122789438,
+    "max_position_error_m": 0.3710297383753697,
+    "gcs_rmse_m": 0.01011037982982033,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 357,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 12,
+    "simulation_only": true,
+    "timestamp_s": 1794233912.1711361
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.2788563257463038,
+    "max_position_error_m": 0.577354832343731,
+    "gcs_rmse_m": 0.009973383906603371,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 407,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 16,
+    "simulation_only": true,
+    "timestamp_s": 1794233913.1710136
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.3559939370945756,
+    "max_position_error_m": 0.7703895984482989,
+    "gcs_rmse_m": 0.009847287630455899,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 457,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 20,
+    "simulation_only": true,
+    "timestamp_s": 1794233914.170717
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.4304905154511196,
+    "max_position_error_m": 0.9477410729022562,
+    "gcs_rmse_m": 0.009520636612467243,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 507,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 24,
+    "simulation_only": true,
+    "timestamp_s": 1794233915.1707146
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.5016249943995486,
+    "max_position_error_m": 1.1100067153308026,
+    "gcs_rmse_m": 0.009684964275138581,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 557,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 28,
+    "simulation_only": true,
+    "timestamp_s": 1794233916.1707857
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.5691446823124467,
+    "max_position_error_m": 1.2583295791608213,
+    "gcs_rmse_m": 0.009532500383547816,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 607,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 32,
+    "simulation_only": true,
+    "timestamp_s": 1794233917.170907
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.6330352478754447,
+    "max_position_error_m": 1.3939170977896893,
+    "gcs_rmse_m": 0.00985963100009468,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 657,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 36,
+    "simulation_only": true,
+    "timestamp_s": 1794233918.170871
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.6933984072922383,
+    "max_position_error_m": 1.5179168148778404,
+    "gcs_rmse_m": 0.009929692711920615,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 707,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 40,
+    "simulation_only": true,
+    "timestamp_s": 1794233919.1707094
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.750390350555105,
+    "max_position_error_m": 1.6313835806264703,
+    "gcs_rmse_m": 0.009829676902714352,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 757,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 44,
+    "simulation_only": true,
+    "timestamp_s": 1794233920.171656
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.8041902683574484,
+    "max_position_error_m": 1.735274962394729,
+    "gcs_rmse_m": 0.009796974823783491,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 807,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 48,
+    "simulation_only": true,
+    "timestamp_s": 1794233921.1710517
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.8549839261849316,
+    "max_position_error_m": 1.8304560483234653,
+    "gcs_rmse_m": 0.009664453302441688,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 857,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 52,
+    "simulation_only": true,
+    "timestamp_s": 1794233922.1708927
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.9029210527865869,
+    "max_position_error_m": 1.9177071994033115,
+    "gcs_rmse_m": 0.00964943953845823,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 907,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 56,
+    "simulation_only": true,
+    "timestamp_s": 1794233923.1711667
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.9482504356090404,
+    "max_position_error_m": 1.9977323576670665,
+    "gcs_rmse_m": 0.009560904034755123,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 957,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 60,
+    "simulation_only": true,
+    "timestamp_s": 1794233924.1711552
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 0.9911019494910397,
+    "max_position_error_m": 2.0711917928433587,
+    "gcs_rmse_m": 0.009555062677481055,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1007,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 64,
+    "simulation_only": true,
+    "timestamp_s": 1794233925.1709032
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.0316342520646447,
+    "max_position_error_m": 2.1387373321430894,
+    "gcs_rmse_m": 0.009680125402692856,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1057,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 68,
+    "simulation_only": true,
+    "timestamp_s": 1794233926.1713033
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.0699959470329459,
+    "max_position_error_m": 2.200774780629733,
+    "gcs_rmse_m": 0.009855350633358864,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1107,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 72,
+    "simulation_only": true,
+    "timestamp_s": 1794233927.170766
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.1063257635196946,
+    "max_position_error_m": 2.2577761711930306,
+    "gcs_rmse_m": 0.009928101272680213,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1157,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 76,
+    "simulation_only": true,
+    "timestamp_s": 1794233928.170695
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.1407529518812147,
+    "max_position_error_m": 2.310169672233076,
+    "gcs_rmse_m": 0.009870382513960425,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1207,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 80,
+    "simulation_only": true,
+    "timestamp_s": 1794233929.1707451
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.1733977901832275,
+    "max_position_error_m": 2.358344149395209,
+    "gcs_rmse_m": 0.009915253399438889,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1257,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 84,
+    "simulation_only": true,
+    "timestamp_s": 1794233930.171135
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.2043721386428763,
+    "max_position_error_m": 2.4026531924504435,
+    "gcs_rmse_m": 0.009973142615398708,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1307,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 88,
+    "simulation_only": true,
+    "timestamp_s": 1794233931.1707797
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.2337800049430248,
+    "max_position_error_m": 2.4434186745172712,
+    "gcs_rmse_m": 0.010025755538146773,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1357,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 92,
+    "simulation_only": true,
+    "timestamp_s": 1794233932.171183
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.2617180987768368,
+    "max_position_error_m": 2.4809339033595172,
+    "gcs_rmse_m": 0.009900087962106962,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1407,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 96,
+    "simulation_only": true,
+    "timestamp_s": 1794233933.1707296
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.2882763634073875,
+    "max_position_error_m": 2.5154664170104057,
+    "gcs_rmse_m": 0.00987886838942663,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1457,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 100,
+    "simulation_only": true,
+    "timestamp_s": 1794233934.1706204
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.3135384778143662,
+    "max_position_error_m": 2.5472604690382874,
+    "gcs_rmse_m": 0.009870208080313324,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1507,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 104,
+    "simulation_only": true,
+    "timestamp_s": 1794233935.1713042
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.3375823265546607,
+    "max_position_error_m": 2.576539242589694,
+    "gcs_rmse_m": 0.009877990685085191,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1557,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 108,
+    "simulation_only": true,
+    "timestamp_s": 1794233936.1707513
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.3604804366317682,
+    "max_position_error_m": 2.603506826952363,
+    "gcs_rmse_m": 0.00978296523192433,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1607,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 112,
+    "simulation_only": true,
+    "timestamp_s": 1794233937.170965
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.3822961619709255,
+    "max_position_error_m": 2.6281114961743115,
+    "gcs_rmse_m": 0.009756679622376174,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1657,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 116,
+    "simulation_only": true,
+    "timestamp_s": 1794233938.1711373
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.4031011379826475,
+    "max_position_error_m": 2.6512397417217253,
+    "gcs_rmse_m": 0.009758353070744238,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1707,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 120,
+    "simulation_only": true,
+    "timestamp_s": 1794233939.1709814
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.4229496849736043,
+    "max_position_error_m": 2.67233280023057,
+    "gcs_rmse_m": 0.009731552249879176,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1757,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 124,
+    "simulation_only": true,
+    "timestamp_s": 1794233940.170952
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.441896644917436,
+    "max_position_error_m": 2.6917728295397434,
+    "gcs_rmse_m": 0.00969106357925529,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1807,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 128,
+    "simulation_only": true,
+    "timestamp_s": 1794233941.1713886
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.4599932320944176,
+    "max_position_error_m": 2.709691614910559,
+    "gcs_rmse_m": 0.009663661064333409,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1857,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 132,
+    "simulation_only": true,
+    "timestamp_s": 1794233942.1717398
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.4772873011174303,
+    "max_position_error_m": 2.7262101002577244,
+    "gcs_rmse_m": 0.009608584006783657,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1907,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 136,
+    "simulation_only": true,
+    "timestamp_s": 1794233943.1713097
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.4938235934158877,
+    "max_position_error_m": 2.7414393298826427,
+    "gcs_rmse_m": 0.009631131126061702,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 1957,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 140,
+    "simulation_only": true,
+    "timestamp_s": 1794233944.170822
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.509643963952864,
+    "max_position_error_m": 2.755481301078929,
+    "gcs_rmse_m": 0.009725354469868807,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 2007,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 144,
+    "simulation_only": true,
+    "timestamp_s": 1794233945.1716561
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.5247875898304,
+    "max_position_error_m": 2.7684297370902504,
+    "gcs_rmse_m": 0.009741683850611277,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 2057,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 148,
+    "simulation_only": true,
+    "timestamp_s": 1794233946.1709535
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.5392911623137997,
+    "max_position_error_m": 2.780370788750355,
+    "gcs_rmse_m": 0.009691173757015706,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 2107,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 152,
+    "simulation_only": true,
+    "timestamp_s": 1794233947.170738
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.5531890636831642,
+    "max_position_error_m": 2.7913836721425627,
+    "gcs_rmse_m": 0.009704358294208706,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 2157,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 156,
+    "simulation_only": true,
+    "timestamp_s": 1794233948.1707642
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.5665135302027278,
+    "max_position_error_m": 2.8015412487572995,
+    "gcs_rmse_m": 0.009719813650031757,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 2207,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 160,
+    "simulation_only": true,
+    "timestamp_s": 1794233949.170913
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.5792948023876032,
+    "max_position_error_m": 2.810910553881392,
+    "gcs_rmse_m": 0.009699824813864897,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 2257,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 164,
+    "simulation_only": true,
+    "timestamp_s": 1794233950.1708887
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.5915612636442045,
+    "max_position_error_m": 2.8195532783051416,
+    "gcs_rmse_m": 0.009612952680903963,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 2307,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 168,
+    "simulation_only": true,
+    "timestamp_s": 1794233951.1711226
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.603339568265219,
+    "max_position_error_m": 2.827526207868629,
+    "gcs_rmse_m": 0.009562417089275405,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 2357,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 172,
+    "simulation_only": true,
+    "timestamp_s": 1794233952.1709504
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.6146547596724747,
+    "max_position_error_m": 2.834881624875379,
+    "gcs_rmse_m": 0.009571870263166088,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 2407,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 176,
+    "simulation_only": true,
+    "timestamp_s": 1794233953.1707711
+  },
+  {
+    "phase": "BLOCKED",
+    "tracking_rmse_m": 1.6255303797210647,
+    "max_position_error_m": 2.8416676749692313,
+    "gcs_rmse_m": 0.009557809759493444,
+    "minimum_true_separation_m": 0.11164522020891728,
+    "controller_status_counts": {
+      "BLOCKED": 2457,
+      "SAFE_CANDIDATE": 38
+    },
+    "tracked_samples": 180,
+    "simulation_only": true,
+    "timestamp_s": 1794233954.1710181
+  }
+]

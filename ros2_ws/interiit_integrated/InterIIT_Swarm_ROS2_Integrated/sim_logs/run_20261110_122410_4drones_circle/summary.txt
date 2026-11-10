@@ -1,0 +1,32 @@
+====================================================================================================
+SUMMARY (FINAL)
+====================================================================================================
+duration            : 36.1 s     drones: 4     task/config: circle / wind=True gust=0.15
+VERDICT             : REACHED_WAVE_NOT_COMPLETED   flags: HOLD_USED(6)
+final phase         : HOLD   last controller state: BLOCKED/D4:XY_OBSERVATION_STALE
+max tracking error  : 0.170 m      closest approach: 0.525 m at t=15.6s
+max tilt            : 0.0 deg   max |xy| excursion: 0.86 m (arena +/-2.78 m)
+safety HOLD entries : 6      REPLAN_REQUIRED seen: 0
+plant               : {}
+last metrics        : {"phase": "HOLD", "tracking_rmse_m": 0.035626591019091804, "max_position_error_m": 0.1704710141745071, "gcs_rmse_m": 0.04861442149969766, "minimum_true_separation_m": 0.524525191760692}
+
+phase timeline (t seconds):
+  WAITING_FOR_GCS@0.17 -> PLANNING@2.08 -> ACQUIRE@6.75 -> RECOVERY@7.24 -> HOLD@8.18 -> ACQUIRE@12.92 -> RECOVERY@13.1 -> HOLD@13.55 -> ACQUIRE@18.54 -> RECOVERY@20.72 -> HOLD@21.16 -> ACQUIRE@21.18 -> RECOVERY@21.76 -> HOLD@22.4 -> ACQUIRE@22.4 -> RECOVERY@23.06 -> HOLD@23.5 -> ACQUIRE@23.51 -> WAVE@24.68 -> HOLD@34.8
+
+phase            samples   time_s  err_mean  err_max  tilt_max  min_sep
+WAITING_FOR_GCS        4      0.8     0.000    0.000       0.0    0.570
+PLANNING              47      4.7     0.000    0.000       0.0    0.570
+ACQUIRE               53      5.3     0.020    0.041       0.0    0.527
+RECOVERY              29      2.9     0.025    0.047       0.0    0.536
+HOLD                 110     11.0     0.039    0.170       0.0    0.525
+WAVE                 101     10.1     0.023    0.041       0.0    0.586
+
+per-drone maxima:  D1: track 0.085 m, gcs 0.192 m   D2: track 0.066 m, gcs 0.148 m   D3: track 0.126 m, gcs 0.270 m   D4: track 0.170 m, gcs 0.357 m
+
+controller status counts (messages, ~50 Hz):
+     1387  SAFE_CANDIDATE/-
+      330  BLOCKED/MISSION_NOT_ACTIVE
+       71  BLOCKED/D4:XY_OBSERVATION_STALE
+        7  BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH
+        1  BLOCKED/D3:XY_OBSERVATION_STALE
+====================================================================================================

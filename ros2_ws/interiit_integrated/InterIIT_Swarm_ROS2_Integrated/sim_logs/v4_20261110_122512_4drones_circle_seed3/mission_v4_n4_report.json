@@ -1,0 +1,136 @@
+{
+  "config": {
+    "n": 4,
+    "tasks": [
+      "circle"
+    ],
+    "wave_s": 10.0,
+    "max_seconds": 180.0
+  },
+  "outcome": "ENDED",
+  "stop_reason": "SHUTDOWN",
+  "mission_seconds": 38.82,
+  "events": [
+    [
+      0.0,
+      "MISSION_START",
+      "camera, perception, GCS, supervisor and controller live; preflight discovery window opened"
+    ],
+    [
+      0.24,
+      "ARM_AFTER_PREFLIGHT",
+      "min_ground_sep=0.855 homes=D1:(-1.79,-1.14),D2:(1.30,0.35),D3:(-1.75,-0.29),D4:(-0.09,-1.46)"
+    ],
+    [
+      5.64,
+      "ALTITUDE_REACHED",
+      ""
+    ],
+    [
+      6.54,
+      "PLANNING_STARTED",
+      "circle"
+    ],
+    [
+      6.72,
+      "HUNGARIAN_PLAN_ACCEPTED",
+      "circle {'planned': True, 'planning_radius_m': 0.5108, 'slot_assignment': {'D1': 2, 'D2': 0, 'D3': 1, 'D4': 3}, 'planned_transition_end_s': 13.76}"
+    ]
+  ],
+  "faults_logged": [],
+  "supervisor_stats": {
+    "hold_events": 0,
+    "land_events": 0,
+    "disarm_events": 0
+  },
+  "supervisor_final_modes": {
+    "D1": "NOMINAL",
+    "D2": "NOMINAL",
+    "D3": "NOMINAL",
+    "D4": "NOMINAL"
+  },
+  "controller_status_counts": {
+    "SAFE_CANDIDATE": 1928
+  },
+  "controller_tier_counts_by_phase": {
+    "TAKEOFF:tier0": 270,
+    "SETTLE:tier0": 54,
+    "ACQUIRE:tier0": 1604
+  },
+  "controller_emergency_ticks": 0,
+  "planner_status_counts": {
+    "ACQUIRE": 1606
+  },
+  "phase_seconds": {
+    "DISCOVER": 0.24,
+    "TAKEOFF": 5.4,
+    "SETTLE": 0.9,
+    "PLAN": 0.18,
+    "ACQUIRE": 32.1
+  },
+  "perception": {
+    "ready": true,
+    "frames": 827,
+    "detections": 3308,
+    "rejected": {},
+    "sync_dropped": 0,
+    "unknown_marker_ids": {
+      "44": 827,
+      "40": 827,
+      "41": 827,
+      "47": 827,
+      "46": 827,
+      "43": 827,
+      "42": 827,
+      "45": 827
+    },
+    "processing_ms_mean": 11.7,
+    "processing_ms_max": 21.5,
+    "capture_to_receive_ms_mean": 67.9,
+    "capture_to_detection_ms_mean": 67.9,
+    "capture_to_detection_ms_p95": 80.5
+  },
+  "camera": {
+    "calibrated": true,
+    "camera_hz": 20.0,
+    "frames": 828,
+    "dropped": 0,
+    "blackout": 0,
+    "overrun": 0,
+    "hidden": 0,
+    "inflight": 1,
+    "render_ms_mean": 60.3,
+    "publish_age_ms_mean": 60.3,
+    "publish_age_ms_max": 80.0,
+    "hide_camera": false,
+    "faults_applied": [],
+    "calibration_evaluation_only": {
+      "camera_position_error_m": [
+        -0.00449036239418479,
+        0.007780345228653444,
+        -0.014684089467944084
+      ],
+      "camera_rotation_error_deg": 0.07021638908808443,
+      "depth_bias_est_m": 0.01264406038070609,
+      "wall_s": 0.1
+    }
+  },
+  "plant": {
+    "hard_landings": [],
+    "touchdown_impact_speeds_m_s": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0
+    },
+    "rc_packets_sent": 7524,
+    "rc_packets_lost": 0,
+    "faults_injected": []
+  },
+  "truth_forwarded_to_estimator": false,
+  "notes": [
+    "Truth-based metrics (min separation, tracking/estimation error) are in the logger run folder (summary.txt / timeseries.csv) and /swarm/metrics, computed from ground truth outside the GCS.",
+    "Yaw is not estimated from vision; the IMU heading is used.",
+    "Firmware RC-loss failsafe in the plant is an ASSUMPTION; Pluto behaviour is UNVERIFIED."
+  ]
+}

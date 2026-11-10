@@ -1,0 +1,130 @@
+{
+  "drones": 10,
+  "duration_s": 5.0,
+  "accepted_state_samples": 1940,
+  "rmse_x_m": 0.0091,
+  "rmse_y_m": 0.0088,
+  "rmse_z_m": 0.021,
+  "rmse_vz_mps": 0.1142,
+  "sim_wall_s": 1.224,
+  "camera_assumed_delay_ms": 8.0,
+  "baro_assumed_delay_ms": 300.0,
+  "baro_true_bias_m": 0.08,
+  "baro_bias_estimates_m": {
+    "D1": 0.0884,
+    "D2": 0.0864,
+    "D3": 0.0778,
+    "D4": 0.0791,
+    "D5": 0.0864,
+    "D6": 0.1014,
+    "D7": 0.0612,
+    "D8": 0.09,
+    "D9": 0.0636,
+    "D10": 0.0921
+  },
+  "state_call_p95_ms": 0.994,
+  "batch_10ms_deadline_miss_fraction": 0.008,
+  "batch_deadline_ms": 20.0,
+  "batch_deadline_miss_fraction": 0.004,
+  "batch_p95_ms": 7.409,
+  "status_counts": {
+    "TRACKING": 2500,
+    "PREDICTED": 0,
+    "DEGRADED": 0,
+    "LOST": 10
+  },
+  "statuses": {
+    "D1": "TRACKING",
+    "D2": "TRACKING",
+    "D3": "TRACKING",
+    "D4": "TRACKING",
+    "D5": "TRACKING",
+    "D6": "TRACKING",
+    "D7": "TRACKING",
+    "D8": "TRACKING",
+    "D9": "TRACKING",
+    "D10": "TRACKING"
+  },
+  "rejections": {
+    "D1": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D2": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D3": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D4": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D5": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D6": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D7": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D8": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D9": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D10": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    }
+  }
+}

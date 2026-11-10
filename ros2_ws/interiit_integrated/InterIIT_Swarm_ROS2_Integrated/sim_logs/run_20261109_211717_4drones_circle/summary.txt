@@ -1,0 +1,29 @@
+====================================================================================================
+SUMMARY (FINAL)
+====================================================================================================
+duration            : 43.9 s     drones: 4     task/config: circle / wind=True gust=0.15
+VERDICT             : MISSION_COMPLETED   flags: HOLD_USED(1)
+final phase         : COMPLETE   last controller state: SAFE_CANDIDATE/-
+max tracking error  : 0.061 m      closest approach: 0.512 m at t=6.5s
+max tilt            : 3.9 deg   max |xy| excursion: 0.86 m (arena +/-2.78 m)
+safety HOLD entries : 1      REPLAN_REQUIRED seen: 0
+plant               : {"model": "pluto_1_2 SDF 6-DoF", "mass_g": 54.0, "max_tilt_deg": 1.64, "motor_saturation_max": 0.0, "rotor_rad_s_min": 2100.0, "rotor_rad_s_max": 2150.0, "physics_tick_ms_p50": 3.57, "physics_tick_ms_p99": 5.18, "on_ground": 0}
+last metrics        : {"phase": "COMPLETE", "tracking_rmse_m": 0.025013773999113146, "max_position_error_m": 0.05719615678199677, "gcs_rmse_m": 0.009239312666367884, "minimum_true_separation_m": 0.5102601038613722}
+
+phase timeline (t seconds):
+  WAITING_FOR_GCS@0.3 -> PLANNING@1.56 -> ACQUIRE@5.58 -> RECOVERY@8.08 -> HOLD@8.76 -> ACQUIRE@8.76 -> WAVE@11.62 -> COMPLETE@25.1
+
+phase            samples   time_s  err_mean  err_max  tilt_max  min_sep
+WAITING_FOR_GCS        5      0.9     0.000    0.000       0.1    0.570
+PLANNING              40      4.0     0.000    0.000       0.1    0.556
+ACQUIRE               53      5.3     0.032    0.051       3.9    0.512
+RECOVERY               7      0.7     0.027    0.039       2.6    0.541
+WAVE                 135     13.5     0.041    0.061       3.2    0.551
+COMPLETE             188     18.8     0.026    0.041       2.5    0.543
+
+per-drone maxima:  D1: track 0.061 m, gcs 0.025 m   D2: track 0.052 m, gcs 0.026 m   D3: track 0.058 m, gcs 0.022 m   D4: track 0.051 m, gcs 0.022 m
+
+controller status counts (messages, ~50 Hz):
+     1915  SAFE_CANDIDATE/-
+      265  BLOCKED/MISSION_NOT_ACTIVE
+====================================================================================================

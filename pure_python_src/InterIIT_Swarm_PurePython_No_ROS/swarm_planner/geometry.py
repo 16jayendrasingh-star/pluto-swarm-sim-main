@@ -1,0 +1,91 @@
+"""Slot geometry and constrained centre / orientation selection."""
+from __future__ import annotations
+import math
+import numpy as np
+from scipy.optimize import linear_sum_assignment
+from .models import PlannerConfig, Formation
+
+
+def hungarian(starts: np.ndarray, slots: np.ndarray) -> tuple[np.ndarray, float]:
+    """One-to-one global minimum squared-distance assignment, deterministic ID order."""
+    cost = np.sum((starts[:,None,:]-slots[None,:,:])**2,axis=2)
+    rows,cols = linear_sum_assignment(cost)
+    mapping=np.empty(len(starts), dtype=int)
+    mapping[rows]=cols
+    return mapping,float(cost[rows,cols].sum())
+
+
+def line_slots(center,angle,n,spacing,z):
+    offs=(np.arange(n)-(n-1)/2.0)*spacing
+    return np.stack([center[0]+offs*np.cos(angle),center[1]+offs*np.sin(angle),
+                     np.full(n,z)],axis=-1)
+
+
+def circle_slots(center,angle,n,radius,z):
+    theta=angle+2*np.pi*np.arange(n)/n
+    return np.stack([center[0]+radius*np.cos(theta),center[1]+radius*np.sin(theta),
+                     np.full(n,z)],axis=-1)
+
+
+def min_circle_radius(n:int, spacing:float)->float:
+    """Radius whose neighbouring-slot chord equals `spacing`."""
+    return spacing/(2*math.sin(math.pi/n))
+
+
+def choose_formation(starts: np.ndarray, task: str, cfg: PlannerConfig,
+                     preferred_angle: float|None=None, radius: float|None=None,
+                     spacing: float|None=None) -> tuple[Formation,np.ndarray]:
+    """`radius` (circle) and `spacing` (line, or circle minimum chord) are optional
+    user overrides; defaults are cfg.nominal_spacing and the auto-selected radius."""
+    n=len(starts)
+    spacing=cfg.nominal_spacing if spacing is None else float(spacing)
+    if not cfg.n_min <= n <= cfg.n_max:
+        raise ValueError('n must be 4 to 10')
+    if spacing < cfg.planning_clearance_m+0.02:
+        raise ValueError(f'spacing {spacing:.3f} m must be >= planning clearance + 2 cm ({cfg.planning_clearance_m+0.02:.3f} m)')
+    if radius is not None:
+        if task!='circle':raise ValueError('radius only applies to circle')
+        chord=2*radius*math.sin(math.pi/n)
+        if chord < cfg.planning_clearance_m+0.02:
+            raise ValueError(f'radius {radius:.3f} m too small for N={n}: neighbour chord {chord:.3f} m; '
+                             f'need R >= {min_circle_radius(n,cfg.planning_clearance_m+0.02):.3f} m')
+    if task not in ('line','circle'):
+        raise ValueError('task must be line or circle')
+    centroid=np.mean(starts[:,:2],axis=0)
+    arena_center=np.array([(cfg.x_min+cfg.x_max)/2,(cfg.y_min+cfg.y_max)/2])
+    centers=[]
+    for c in (centroid,arena_center):
+        for dx,dy in [(0,0),(-0.4,0),(0.4,0),(0,-0.4),(0,0.4),
+                      (-0.4,-0.4),(0.4,0.4)]:
+            centers.append(np.asarray(c)+[dx,dy])
+    angles=np.array([preferred_angle]) if preferred_angle is not None else np.linspace(0,
+                    math.pi if task=='line' else 2*math.pi/n, 12,endpoint=False)
+    # For circle: choreographic radius must increase as N increases.
+    min_rad = min_circle_radius(n,spacing)
+    radii=[0.0] if task=='line' else ([float(radius)] if radius is not None else
+            [min_rad+0.03])   # deterministic: radius depends only on N (and spacing)
+    best=None
+    for c in centers:
+        for theta in angles:
+            for r in radii:
+                slots=(line_slots(c,float(theta),n,spacing,cfg.hover_z)
+                       if task=='line' else circle_slots(c,float(theta),n,r,cfg.hover_z))
+                if not all(cfg.inside(p) for p in slots):continue
+                if task=='circle':
+                    # Entire revolution must stay inside arena (not just sampled slots).
+                    m=cfg.boundary_margin
+                    if not (cfg.x_min+m<=c[0]-r and c[0]+r<=cfg.x_max-m and
+                            cfg.y_min+m<=c[1]-r and c[1]+r<=cfg.y_max-m):continue
+                # Pairwise chord or line-slot spacing must be safe independent of Z.
+                distances=np.linalg.norm(slots[:,None,:2]-slots[None,:,:2],axis=-1)
+                np.fill_diagonal(distances,np.inf)
+                if np.min(distances)<cfg.planning_clearance_m+1e-6:continue
+                perm,cost=hungarian(starts,slots)
+                # Mild preference for central operating area, while optimizing travel.
+                score=cost+0.08*float(np.sum((c-arena_center)**2))+0.04*r*r
+                if best is None or score<best[0]:
+                    best=(score,Formation(task,slots,np.array(c),float(r),float(theta),score),perm)
+    if best is None:
+        raise ValueError('No safe line/circle geometry fits the configured arena'
+                         +(f' (requested radius {radius:.3f} m)' if radius is not None else ''))
+    return best[1],best[2]

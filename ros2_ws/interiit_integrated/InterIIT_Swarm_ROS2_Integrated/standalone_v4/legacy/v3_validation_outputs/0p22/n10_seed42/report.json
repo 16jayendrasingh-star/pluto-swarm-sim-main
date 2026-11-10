@@ -1,0 +1,259 @@
+{
+  "drones": 10,
+  "task": "circle",
+  "seed": 42,
+  "duration_s": 42.0,
+  "phase": "WAVE",
+  "preflight_s": 0.20000000000000284,
+  "takeoff_start_s": 0.20000000000000284,
+  "acquisition_planned_s": 12.86,
+  "wave_started_s": 25.159999999999997,
+  "phase_cycles": {
+    "DISCOVER": 10,
+    "TAKEOFF": 218,
+    "SETTLE": 26,
+    "ACQUIRE": 799,
+    "RECOVERY": 205,
+    "WAVE": 842
+  },
+  "controller_cycles": {
+    "SAFE_CANDIDATE": 1846
+  },
+  "abort_reason": null,
+  "abort_diagnostics": null,
+  "planned_transition_end_s": 11.794550356950165,
+  "events": [
+    [
+      0.2,
+      "ARM_AFTER_IMAGE_PREFLIGHT"
+    ],
+    [
+      4.56,
+      "ALTITUDE_REACHED"
+    ],
+    [
+      5.08,
+      "HUNGARIAN_PLAN_ACCEPTED"
+    ],
+    [
+      7.92,
+      "LOCAL_RECOVERY_REPLAN_SAME_SLOTS"
+    ],
+    [
+      10.32,
+      "LOCAL_RECOVERY_REPLAN_SAME_SLOTS"
+    ],
+    [
+      12.86,
+      "LOCAL_RECOVERY_REPLAN_SAME_SLOTS"
+    ],
+    [
+      25.16,
+      "WAVE_STARTED"
+    ]
+  ],
+  "min_true_center_separation_m": 0.6384,
+  "max_true_tilt_deg": 3.868,
+  "mean_estimation_error_m": 0.014,
+  "mean_tracking_error_m": 0.0314,
+  "frames_rendered": 1260,
+  "marker_detections": 12580,
+  "missed_marker_detections": 0,
+  "camera_detections_from_rendered_pixels": true,
+  "aircraft_parameters_measured_and_reviewed": false,
+  "position_truth_forwarded_to_estimator": false,
+  "inner_control_compute_p99_ms": 105.06,
+  "end_state": {
+    "D1": {
+      "position": [
+        0.135,
+        -0.809,
+        0.868
+      ],
+      "velocity": [
+        0.386,
+        -0.082,
+        0.121
+      ],
+      "home_xy": [
+        1.179,
+        -0.26
+      ],
+      "status": "TRACKING",
+      "true_z": 0.886,
+      "rc_throttle": 1499.0
+    },
+    "D2": {
+      "position": [
+        0.81,
+        -0.673,
+        0.797
+      ],
+      "velocity": [
+        0.376,
+        0.17,
+        0.059
+      ],
+      "home_xy": [
+        1.541,
+        0.849
+      ],
+      "status": "TRACKING",
+      "true_z": 0.821,
+      "rc_throttle": 1508.0
+    },
+    "D3": {
+      "position": [
+        0.405,
+        1.399,
+        0.936
+      ],
+      "velocity": [
+        -0.361,
+        0.097,
+        -0.127
+      ],
+      "home_xy": [
+        -1.743,
+        2.039
+      ],
+      "status": "TRACKING",
+      "true_z": 0.915,
+      "rc_throttle": 1501.0
+    },
+    "D4": {
+      "position": [
+        -0.261,
+        1.281,
+        0.982
+      ],
+      "velocity": [
+        -0.338,
+        -0.116,
+        -0.115
+      ],
+      "home_xy": [
+        -1.597,
+        -0.214
+      ],
+      "status": "TRACKING",
+      "true_z": 0.963,
+      "rc_throttle": 1503.0
+    },
+    "D5": {
+      "position": [
+        1.039,
+        1.116,
+        0.817
+      ],
+      "velocity": [
+        -0.246,
+        0.303,
+        -0.188
+      ],
+      "home_xy": [
+        -0.557,
+        1.838
+      ],
+      "status": "TRACKING",
+      "true_z": 0.822,
+      "rc_throttle": 1522.0
+    },
+    "D6": {
+      "position": [
+        1.365,
+        0.513,
+        0.768
+      ],
+      "velocity": [
+        -0.029,
+        0.402,
+        -0.149
+      ],
+      "home_xy": [
+        0.617,
+        1.388
+      ],
+      "status": "TRACKING",
+      "true_z": 0.778,
+      "rc_throttle": 1523.0
+    },
+    "D7": {
+      "position": [
+        -0.731,
+        0.763,
+        1.042
+      ],
+      "velocity": [
+        -0.172,
+        -0.333,
+        0.059
+      ],
+      "home_xy": [
+        -0.241,
+        -1.169
+      ],
+      "status": "TRACKING",
+      "true_z": 1.029,
+      "rc_throttle": 1481.0
+    },
+    "D8": {
+      "position": [
+        -0.814,
+        0.084,
+        1.046
+      ],
+      "velocity": [
+        0.055,
+        -0.377,
+        0.165
+      ],
+      "home_xy": [
+        0.232,
+        -1.874
+      ],
+      "status": "TRACKING",
+      "true_z": 1.028,
+      "rc_throttle": 1472.0
+    },
+    "D9": {
+      "position": [
+        1.275,
+        -0.175,
+        0.755
+      ],
+      "velocity": [
+        0.202,
+        0.343,
+        -0.036
+      ],
+      "home_xy": [
+        2.023,
+        1.689
+      ],
+      "status": "TRACKING",
+      "true_z": 0.779,
+      "rc_throttle": 1517.0
+    },
+    "D10": {
+      "position": [
+        -0.486,
+        -0.506,
+        1.003
+      ],
+      "velocity": [
+        0.262,
+        -0.241,
+        0.218
+      ],
+      "home_xy": [
+        1.197,
+        -1.313
+      ],
+      "status": "TRACKING",
+      "true_z": 0.992,
+      "rc_throttle": 1471.0
+    }
+  },
+  "caveat": "UNCALIBRATED 6DoF motor+angle mode surrogate, raster camera, synthetic barometer, no Gazebo/Pluto firmware; NOT flight validation"
+}

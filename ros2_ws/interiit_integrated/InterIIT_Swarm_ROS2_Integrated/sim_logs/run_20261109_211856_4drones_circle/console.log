@@ -1,0 +1,167 @@
+[INFO] [launch]: All log files can be found below /home/joker/.ros/log/2026-11-09-21-18-56-557806-LAPTOP-NJC9LBKJ-145411
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [logger_node-1]: process started with pid [145415]
+[INFO] [sdf_plant_node-2]: process started with pid [145416]
+[INFO] [estimator_node-3]: process started with pid [145417]
+[INFO] [planner_node-4]: process started with pid [145418]
+[INFO] [controller_node-5]: process started with pid [145419]
+[INFO] [metrics_node-6]: process started with pid [145420]
+[logger_node-1] [INFO] [1794259137.104055615] [swarm_sim_logger]: Run log directory: /home/joker/ros2_ws/interiit_integrated/InterIIT_Swarm_ROS2_Integrated/sim_logs/run_20261109_211856_4drones_circle
+[estimator_node-3] [WARN] [1794259137.137246227] [swarm_gcs_v3]: GCS V3: synthetic camera/barometer adapters only; not hardware validated
+[controller_node-5] [WARN] [1794259137.232460339] [swarm_cascaded_controller]: TEST-ONLY PREVIEW: NO ROS /drone_command or actual arming
+[controller_node-5] [WARN] [1794259137.234007120] [swarm_cascaded_controller]: MISSION_NOT_ACTIVE
+[sdf_plant_node-2] [INFO] [1794259138.174099126] [swarm_sdf_plant]: Pluto 1.2 SDF model: /home/joker/ros2_ws/interiit_integrated/InterIIT_Swarm_ROS2_Integrated/install/swarm_integration/share/swarm_integration/models/pluto_1_2/model.sdf | mass 54.0 g | Ixx 6.855e-05 Iyy 7.032e-05 Izz 1.322e-04 kg m2 | hover 2121/3000 rad/s
+[metrics_node-6] [INFO] [1794259138.195907459] [swarm_bench_metrics]: {"phase": "WAITING_FOR_GCS", "tracking_rmse_m": null, "max_position_error_m": null, "gcs_rmse_m": null, "minimum_true_separation_m": null, "controller_status_counts": {"BLOCKED": 40}, "tracked_samples": 0, "simulation_only": true}
+[sdf_plant_node-2] [INFO] [1794259138.200966168] [swarm_sdf_plant]: SDF 6-DoF plant ready: 4 drones, viewer=gazebo, wind=True
+[metrics_node-6] [INFO] [1794259139.175215695] [swarm_bench_metrics]: {"phase": "PLANNING", "tracking_rmse_m": null, "max_position_error_m": null, "gcs_rmse_m": 0.008592712038834004, "minimum_true_separation_m": 0.569898511268851, "controller_status_counts": {"BLOCKED": 90}, "tracked_samples": 0, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259140.175515062] [swarm_bench_metrics]: {"phase": "PLANNING", "tracking_rmse_m": null, "max_position_error_m": null, "gcs_rmse_m": 0.009976609709591668, "minimum_true_separation_m": 0.569210812451082, "controller_status_counts": {"BLOCKED": 140}, "tracked_samples": 0, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259141.174964703] [swarm_bench_metrics]: {"phase": "PLANNING", "tracking_rmse_m": null, "max_position_error_m": null, "gcs_rmse_m": 0.009536663580412155, "minimum_true_separation_m": 0.5672604599778686, "controller_status_counts": {"BLOCKED": 190}, "tracked_samples": 0, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259142.175192574] [swarm_bench_metrics]: {"phase": "PLANNING", "tracking_rmse_m": null, "max_position_error_m": null, "gcs_rmse_m": 0.009049643585893294, "minimum_true_separation_m": 0.565891624990131, "controller_status_counts": {"BLOCKED": 240}, "tracked_samples": 0, "simulation_only": true}
+[planner_node-4] [INFO] [1794259143.139719910] [swarm_trajectory_planner]: Planned {'planned': True, 'planning_radius_m': 0.426, 'slot_assignment': {'D1': 1, 'D2': 2, 'D3': 0, 'D4': 3}, 'planned_transition_end_s': 3.33}
+[planner_node-4] [INFO] [1794259143.141839428] [swarm_trajectory_planner]: Planner state: ACQUIRE 
+[metrics_node-6] [INFO] [1794259143.175043668] [swarm_bench_metrics]: {"phase": "ACQUIRE", "tracking_rmse_m": 0.01376205806803329, "max_position_error_m": 0.017763982840391306, "gcs_rmse_m": 0.00895963162967429, "minimum_true_separation_m": 0.5617130823671099, "controller_status_counts": {"BLOCKED": 288, "SAFE_CANDIDATE": 2}, "tracked_samples": 4, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259144.175050505] [swarm_bench_metrics]: {"phase": "ACQUIRE", "tracking_rmse_m": 0.01126802814939724, "max_position_error_m": 0.017763982840391306, "gcs_rmse_m": 0.008651530810400966, "minimum_true_separation_m": 0.5505771583009715, "controller_status_counts": {"BLOCKED": 288, "SAFE_CANDIDATE": 52}, "tracked_samples": 8, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259145.175184908] [swarm_bench_metrics]: {"phase": "ACQUIRE", "tracking_rmse_m": 0.014233352064632929, "max_position_error_m": 0.025855021644203856, "gcs_rmse_m": 0.009596987128092479, "minimum_true_separation_m": 0.5505771583009715, "controller_status_counts": {"BLOCKED": 288, "SAFE_CANDIDATE": 102}, "tracked_samples": 12, "simulation_only": true}
+[planner_node-4] [INFO] [1794259145.813672807] [swarm_trajectory_planner]: Planner state: RECOVERY 
+[metrics_node-6] [INFO] [1794259146.175219228] [swarm_bench_metrics]: {"phase": "RECOVERY", "tracking_rmse_m": 0.013417280221419973, "max_position_error_m": 0.025855021644203856, "gcs_rmse_m": 0.009370975352248567, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 288, "SAFE_CANDIDATE": 152}, "tracked_samples": 16, "simulation_only": true}
+[planner_node-4] [INFO] [1794259146.411993252] [swarm_trajectory_planner]: Swarm safely settled in RECOVERY; triggering automatic replanning...
+[planner_node-4] [WARN] [1794259146.467222902] [swarm_trajectory_planner]: SAFETY HOLD engaged (replanning); replans used 0/5
+[planner_node-4] [INFO] [1794259146.470094723] [swarm_trajectory_planner]: Planned {'planned': True, 'planning_radius_m': 0.426, 'slot_assignment': {'D1': 1, 'D2': 2, 'D3': 0, 'D4': 3}, 'planned_transition_end_s': 0.86}
+[planner_node-4] [INFO] [1794259146.471808853] [swarm_trajectory_planner]: Planner state: ACQUIRE 
+[metrics_node-6] [INFO] [1794259147.175415892] [swarm_bench_metrics]: {"phase": "ACQUIRE", "tracking_rmse_m": 0.016818713575617955, "max_position_error_m": 0.03615221114621247, "gcs_rmse_m": 0.009525003144306711, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 288, "SAFE_CANDIDATE": 200}, "tracked_samples": 20, "simulation_only": true}
+[controller_node-5] [WARN] [1794259147.184937407] [swarm_cascaded_controller]: CONTROL_DEADLINE_MISSED
+[metrics_node-6] [INFO] [1794259148.175866303] [swarm_bench_metrics]: {"phase": "ACQUIRE", "tracking_rmse_m": 0.020536469535575592, "max_position_error_m": 0.04220132003223676, "gcs_rmse_m": 0.009279070054605503, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 250}, "tracked_samples": 24, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259149.175524184] [swarm_bench_metrics]: {"phase": "ACQUIRE", "tracking_rmse_m": 0.021834226471391948, "max_position_error_m": 0.04220132003223676, "gcs_rmse_m": 0.009094840658656619, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 300}, "tracked_samples": 28, "simulation_only": true}
+[planner_node-4] [INFO] [1794259149.853748665] [swarm_trajectory_planner]: Planner state: WAVE 
+[metrics_node-6] [INFO] [1794259150.175477449] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.024194930601226343, "max_position_error_m": 0.04220132003223676, "gcs_rmse_m": 0.008973925989956224, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 350}, "tracked_samples": 32, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259151.175290846] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.024804827020908946, "max_position_error_m": 0.048079585774333224, "gcs_rmse_m": 0.009107296852566877, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 400}, "tracked_samples": 36, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259152.175479238] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.025732436645710746, "max_position_error_m": 0.05204346190182168, "gcs_rmse_m": 0.009177499644999547, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 450}, "tracked_samples": 40, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259153.175213661] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.025545328387610585, "max_position_error_m": 0.05204346190182168, "gcs_rmse_m": 0.009354569077227157, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 500}, "tracked_samples": 44, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259154.175264868] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.025493786295968553, "max_position_error_m": 0.05204346190182168, "gcs_rmse_m": 0.009632914782342837, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 550}, "tracked_samples": 48, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259155.175424743] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.02567002190926879, "max_position_error_m": 0.05204346190182168, "gcs_rmse_m": 0.009928242905835197, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 600}, "tracked_samples": 52, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259156.175599597] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.026485462919648803, "max_position_error_m": 0.05204346190182168, "gcs_rmse_m": 0.009922670478643205, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 650}, "tracked_samples": 56, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259157.175967227] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.026710059181423308, "max_position_error_m": 0.05204346190182168, "gcs_rmse_m": 0.010151700792627205, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 700}, "tracked_samples": 60, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259158.175336960] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.027008125567617128, "max_position_error_m": 0.05204346190182168, "gcs_rmse_m": 0.01008872795766397, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 750}, "tracked_samples": 64, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259159.176433420] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.027283420990447307, "max_position_error_m": 0.05292357362408046, "gcs_rmse_m": 0.010104717378937, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 800}, "tracked_samples": 68, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259160.176387695] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.02779900911976152, "max_position_error_m": 0.05292357362408046, "gcs_rmse_m": 0.009969065187952366, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 850}, "tracked_samples": 72, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259161.175111393] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.028193377575031885, "max_position_error_m": 0.05292357362408046, "gcs_rmse_m": 0.010070775040804924, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 900}, "tracked_samples": 76, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259162.175384327] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.02786949201489334, "max_position_error_m": 0.05292357362408046, "gcs_rmse_m": 0.009953827800118201, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 950}, "tracked_samples": 80, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259163.175453297] [swarm_bench_metrics]: {"phase": "WAVE", "tracking_rmse_m": 0.027524555240901482, "max_position_error_m": 0.05292357362408046, "gcs_rmse_m": 0.010069330688659534, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 1000}, "tracked_samples": 84, "simulation_only": true}
+[planner_node-4] [INFO] [1794259163.335464711] [swarm_trajectory_planner]: Planner state: COMPLETE 
+[metrics_node-6] [INFO] [1794259164.175130420] [swarm_bench_metrics]: {"phase": "COMPLETE", "tracking_rmse_m": 0.027393321305586867, "max_position_error_m": 0.05292357362408046, "gcs_rmse_m": 0.010180023459241941, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 1050}, "tracked_samples": 88, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259165.175781018] [swarm_bench_metrics]: {"phase": "COMPLETE", "tracking_rmse_m": 0.027057242986168538, "max_position_error_m": 0.05292357362408046, "gcs_rmse_m": 0.01011221427081886, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 1100}, "tracked_samples": 92, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259166.175430732] [swarm_bench_metrics]: {"phase": "COMPLETE", "tracking_rmse_m": 0.026780749025134186, "max_position_error_m": 0.05292357362408046, "gcs_rmse_m": 0.010170687269632021, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 1150}, "tracked_samples": 96, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259167.175121717] [swarm_bench_metrics]: {"phase": "COMPLETE", "tracking_rmse_m": 0.026736248136898438, "max_position_error_m": 0.05292357362408046, "gcs_rmse_m": 0.010091848669483112, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 1200}, "tracked_samples": 100, "simulation_only": true}
+[metrics_node-6] [INFO] [1794259168.175558795] [swarm_bench_metrics]: {"phase": "COMPLETE", "tracking_rmse_m": 0.02644975440040261, "max_position_error_m": 0.05292357362408046, "gcs_rmse_m": 0.01003801552300376, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 289, "SAFE_CANDIDATE": 1250}, "tracked_samples": 104, "simulation_only": true}
+[controller_node-5] [WARN] [1794259168.765231516] [swarm_cascaded_controller]: D4:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259168.870749072] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [WARN] [1794259168.871181354] [swarm_trajectory_planner]: SAFETY HOLD engaged (BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m); replans used 0/5
+[planner_node-4] [INFO] [1794259168.890370331] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259168.910635725] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259168.930736833] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259168.950616058] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259168.970530160] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259168.990556721] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.010571919] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.030580641] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.050618754] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.070572707] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259169.085670987] [swarm_cascaded_controller]: D3:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259169.090374014] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259169.104833320] [swarm_cascaded_controller]: D4:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259169.110574310] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.130751953] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.150435326] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.170561842] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[metrics_node-6] [INFO] [1794259169.175089826] [swarm_bench_metrics]: {"phase": "HOLD", "tracking_rmse_m": 0.027251049767884308, "max_position_error_m": 0.061098184183175475, "gcs_rmse_m": 0.010743593628029877, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 305, "SAFE_CANDIDATE": 1284}, "tracked_samples": 108, "simulation_only": true}
+[planner_node-4] [INFO] [1794259169.190562976] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.210847035] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.230583379] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.250570780] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.270566397] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.290740513] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.310588600] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259169.324840993] [swarm_cascaded_controller]: D2:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259169.330400417] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259169.345438753] [swarm_cascaded_controller]: D4:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259169.350677780] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.370721167] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.390430069] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.410577414] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.430516729] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.450462967] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.470383692] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.490719491] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.510436904] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.530754292] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.550483147] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259169.565366288] [swarm_cascaded_controller]: D4:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259169.570733744] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.590447183] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.610580101] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.630575397] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.650766246] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.670428118] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.690754579] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.710568185] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.730432693] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.750523781] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.770505562] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259169.785084185] [swarm_cascaded_controller]: D2:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259169.790824273] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259169.805330443] [swarm_cascaded_controller]: D4:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259169.810500437] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.830345603] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.850566864] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.870565231] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.890618848] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.910592864] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.930517456] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.950587695] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.970581418] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259169.990583427] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.010742314] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259170.025007336] [swarm_cascaded_controller]: D4:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259170.030686514] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.050314567] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.070635768] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.090532488] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.110561638] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.130415146] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.150448034] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.170538681] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[metrics_node-6] [INFO] [1794259170.174958450] [swarm_bench_metrics]: {"phase": "HOLD", "tracking_rmse_m": 0.027796003362024244, "max_position_error_m": 0.061098184183175475, "gcs_rmse_m": 0.010803678338173237, "minimum_true_separation_m": 0.529671389705622, "controller_status_counts": {"BLOCKED": 334, "SAFE_CANDIDATE": 1305}, "tracked_samples": 112, "simulation_only": true}
+[planner_node-4] [INFO] [1794259170.190421123] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.210495309] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.230397038] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.250723680] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259170.264794492] [swarm_cascaded_controller]: D4:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259170.270586179] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.290709228] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.310406758] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.330803302] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.350686330] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.370340798] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.390347076] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.410552227] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.430520407] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.450549503] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.470501122] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259170.485708975] [swarm_cascaded_controller]: D2:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259170.490407143] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259170.505111680] [swarm_cascaded_controller]: D4:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259170.510443593] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.530330954] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.550377357] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.570582733] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.590277774] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.610577644] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.630414004] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.650366109] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.670820864] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.690399153] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[planner_node-4] [INFO] [1794259170.710299859] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259170.725102903] [swarm_cascaded_controller]: D3:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259170.730569838] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m
+[controller_node-5] [WARN] [1794259170.744935616] [swarm_cascaded_controller]: D4:XY_OBSERVATION_STALE
+[planner_node-4] [INFO] [1794259170.750531300] [swarm_trajectory_planner]: Planner state: BLOCKED: Unsafe actual separation D2/D1: 0.554m < hard 0.560m

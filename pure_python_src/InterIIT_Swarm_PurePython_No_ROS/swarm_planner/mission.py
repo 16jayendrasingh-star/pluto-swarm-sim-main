@@ -1,0 +1,506 @@
+"""Swarm trajectory reference coordinator; never directly commands motors/PID.
+
+Pipeline: validated states -> Hungarian slots -> collision-checked transition
+-> formation-ready gate -> COMMON moving wave -> bounded PER-DRONE phase recovery.
+
+Small errors belong to cascaded PID. Moderate along-trajectory timing lag can
+be addressed locally by a centralized relative-phase allocation (no collective
+pause). Safety overrides remain a separate, required flight-control subsystem.
+"""
+from __future__ import annotations
+import math
+from typing import Optional
+import numpy as np
+from .models import DroneState, PlannerConfig, Setpoint, PlannerOutput
+from .geometry import choose_formation
+from .paths import plan_transition, plan_transition_adaptive, quintic, valid_pair
+from .phase_sync import LocalPhaseCoordinator,PhaseSyncConfig,CoordinationInfeasible
+from .acquisition_safety import AcquisitionSafety
+
+
+def smooth_ramp(t, duration):
+    x=float(np.clip(t/max(duration,1e-6),0,1))
+    p,dp,ddp=quintic(x)
+    if not 0<t<duration:return float(p),0.0,0.0
+    return float(p),float(dp/duration),float(ddp/duration**2)
+
+
+def smooth_rotation(t,duration,omega):
+    """Angle and first two time derivatives, with a true zero-speed start."""
+    if t<=0:return 0.,0.,0.
+    if t>=duration:return omega*(t-duration/2),omega,0.
+    u=t/duration
+    integral=2.5*u**4-3*u**5+u**6
+    p,dp,_=smooth_ramp(t,duration)
+    return omega*duration*integral,omega*p,omega*dp
+
+
+class SwarmPlanner:
+    def __init__(self,cfg:PlannerConfig|None=None):
+        self.cfg=(cfg or PlannerConfig()).check()
+        self.states:dict[str,DroneState]={}
+        self.task:Optional[str]=None
+        self.status='IDLE';self.reason=''
+        self.paths={};self.formation=None;self.drone_slot={};self.ids=[]
+        self.last_now=None;self.motion_tau=0.;self.wave_tau=0.
+        self.settle_since=None;self.last_refs={}
+        self.sync:LocalPhaseCoordinator|None=None
+        self.last_sync=None
+        self.req_radius=None;self.req_spacing=None
+        self.stop_tau=None;self.hold_xy=None;self.prev_hold=None;self._sep_since={};self._after_plan=False
+        self.safety=AcquisitionSafety(self.cfg)
+        self.recovery_since=None;self.recovery_safe_since=None;self.recovery_detail={}
+
+    def update(self,state:DroneState):
+        self.states[state.drone_id]=state
+
+    def request(self,task:str,ids:list[str]|None=None,radius:float|None=None,
+                spacing:float|None=None):
+        """radius [m]: circle radius override (validated against N and arena at plan time).
+        spacing [m]: line slot spacing override (or minimum chord for auto-radius circle)."""
+        if task not in ('line','circle'):raise ValueError('Choose line or circle')
+        if self.status not in ('IDLE','BLOCKED','COMPLETE','REPLAN_REQUIRED'):
+            raise RuntimeError('Cannot switch formation during active choreography')
+        self.ids=sorted(ids or self.states)
+        if not self.cfg.n_min<=len(self.ids)<=self.cfg.n_max:
+            raise ValueError('Require 4 to 10 drones')
+        if len(set(self.ids))!=len(self.ids):raise ValueError('Duplicate drone ID')
+        if radius is not None:
+            import math as _m
+            if task!='circle':raise ValueError('radius only applies to circle')
+            chord=2*float(radius)*_m.sin(_m.pi/len(self.ids))
+            if chord<self.cfg.planning_clearance_m+0.02:
+                raise ValueError(f'radius {radius} m too small for N={len(self.ids)} (chord {chord:.3f} m)')
+        self.req_radius=None if radius is None else float(radius)
+        self.req_spacing=None if spacing is None else float(spacing)
+        self.prev_hold=self.hold_xy;self.stop_tau=None;self.hold_xy=None;self._sep_since={}
+        self.task=task;self.status='NEEDS_PLAN';self.reason=''
+        self.paths={};self.last_refs={};self.last_now=None
+        self.motion_tau=self.wave_tau=0.;self.settle_since=None
+        self.sync=None;self.last_sync=None
+        self.recovery_since=None;self.recovery_safe_since=None;self.recovery_detail={}
+
+    def _health(self,now,pair_checks=True):
+        c=self.cfg
+        for d in self.ids:
+            if d not in self.states:return f'Missing {d} state'
+            st=self.states[d]
+            if st.status not in ('TRACKING','PREDICTED'):
+                return f'{d} estimator status: {st.status}'
+            age=now-st.stamp
+            if age>c.localization_timeout_s or age < -.15:
+                return f'{d} state stale/future: {age:.3f}s'
+            if st.sigma_m>c.max_sigma_m:return f'{d} uncertainty too large'
+            if not c.inside(st.position):return f'{d} outside operating area'
+        if not pair_checks:return None
+        for k,d in enumerate(self.ids):
+            for e in self.ids[:k]:
+                a,b=self.states[d],self.states[e]
+                diff=b.position-a.position;dst=float(np.linalg.norm(diff))
+                closing=max(0.,float(np.dot(a.velocity-b.velocity,diff/max(dst,1e-9))))
+                sigma=math.sqrt(a.sigma_m**2+b.sigma_m**2)
+                hard=c.structural_sep()+c.safety_sigma_factor*sigma+closing*c.reaction_time_s
+                # Runtime gate is deliberately BELOW planned clearance (see PlannerConfig):
+                # measured separation includes sensor noise and normal PID error.
+                soft=hard+c.runtime_gate_pad_m
+                key=(d,e)
+                if dst<hard:
+                    return f'Unsafe actual separation {d}/{e}: {dst:.3f}m < hard {hard:.3f}m'
+                if not valid_pair(a.position,b.position,c,soft):
+                    t0=self._sep_since.setdefault(key,now)
+                    if now-t0>=c.sep_soft_debounce_s:
+                        return (f'Unsafe actual separation {d}/{e}: {dst:.3f}m < {soft:.3f}m '
+                                f'for {now-t0:.2f}s')
+                else:self._sep_since.pop(key,None)
+                # Constant-velocity closest approach is an additional basic
+                # actual-motion gate, not a certified collision predictor.
+                rel=a.position-b.position
+                rel_v=a.velocity-b.velocity
+                speed2=float(rel_v@rel_v)
+                horizon=c.actual_prediction_horizon_s
+                t_closest=float(np.clip(-float(rel@rel_v)/speed2,0.,horizon)) if speed2>1e-12 else 0.
+                for h in (t_closest,horizon):
+                    future_a=a.position+h*a.velocity
+                    future_b=b.position+h*b.velocity
+                    if not valid_pair(future_a,future_b,c,hard):
+                        return (f'Predicted actual collision risk {d}/{e} '
+                                f'in {h:.3f}s (constant velocity)')
+        return None
+
+    def _plan(self,now:float):
+        c=self.cfg
+        # Chained task: start the acquisition from the last COMMANDED hold pose (noise-free)
+        # when the measurement agrees with it, so the reference stream has no seam.
+        start_pos={}
+        for d in self.ids:
+            st=self.states[d]
+            if np.linalg.norm(st.velocity)>c.max_start_speed_m_s:
+                raise ValueError(f'{d} not settled before acquisition: '
+                                 f'{np.linalg.norm(st.velocity):.3f} m/s')
+            # GCS V3 estimates must share one planning timestamp. For a recent
+            # past stamp, project with the estimated world-frame velocity.
+            # Future-dated predicted states are already advanced to their stamp;
+            # health check bounds them, but cannot rewind reliably.
+            m=st.position_at(now,limit_s=c.localization_timeout_s) if st.stamp<=now else st.position
+            h=(self.prev_hold or {}).get(d)
+            start_pos[d]=h.copy() if h is not None and np.linalg.norm(h-m)<0.15 else m
+        self.prev_hold=None
+        starts=np.array([start_pos[d] for d in self.ids])
+        formation,assignment=choose_formation(starts,self.task,c,radius=self.req_radius,spacing=self.req_spacing)
+        goals={d:formation.slots[int(assignment[i])].copy() for i,d in enumerate(self.ids)}
+        try:
+            routes=plan_transition(start_pos,goals,c)
+        except ValueError:
+            routes=plan_transition_adaptive(start_pos,goals,c)
+        self.formation=formation
+        self.drone_slot={d:int(assignment[i]) for i,d in enumerate(self.ids)}
+        self.paths=routes
+        self.status='ACQUIRE';self.motion_tau=self.wave_tau=0.
+        self.last_refs={}
+        # Planning may block for seconds of wall time. That stall is NOT mission time and
+        # must not trip the planner-gap watchdog: the first step after planning treats an
+        # oversized dt as a planning stall (dt=0). Normal-size dt is left untouched.
+        self._after_plan=True;self.settle_since=None
+
+    def plan_now(self,now:float):
+        """Optional: run health check + planning OUTSIDE the real-time control loop
+        (drones hovering). step() then never blocks on planning."""
+        if self.status!='NEEDS_PLAN':raise RuntimeError('plan_now requires a pending request()')
+        bad=self._health(now)
+        if bad:
+            self.status='BLOCKED';self.reason=bad
+            return PlannerOutput('BLOCKED',{}, {'reason':bad})
+        try:self._plan(now)
+        except ValueError as e:
+            self.status='BLOCKED';self.reason=str(e)
+            return PlannerOutput('BLOCKED',{}, {'reason':self.reason})
+        return PlannerOutput('ACQUIRE',{}, {'planned':True,'planning_radius_m':
+                             round(self.formation.radius,4),'slot_assignment':self.drone_slot.copy(),
+                             'planned_transition_end_s':round(max(p.finish for p in self.paths.values()),2)})
+
+    def stop(self):
+        """Graceful end of WAVE: Z amplitude and circle rotation are ramped to zero with
+        quintic profiles, then status -> COMPLETE and the final formation is held.
+        After COMPLETE, request() may start the next task (e.g. line -> circle)."""
+        if self.status!='WAVE':raise RuntimeError('stop() is only valid during WAVE')
+        if self.stop_tau is None:
+            c=self.cfg
+            self.stop_tau=max(self.wave_tau+c.control_lead_s+0.1,c.wave_ramp_s,c.rotation_ramp_s)
+
+    def _acquire(self, elapsed:float, t_exec:float):
+        refs={}
+        for d in self.ids:
+            p,v,a=self.paths[d].sample(elapsed+self.cfg.control_lead_s)
+            refs[d]=Setpoint(d,p,v,a,t_exec,0.0,'ACQUIRE')
+        return refs
+
+    def _wave_reference(self,d:str,base_t:float,t_exec:float,
+                        offset_s:float=0.,rate:float=1.,rate_dot:float=0.):
+        c=self.cfg;n=len(self.ids);j=self.drone_slot[d]
+        local_t=base_t+offset_s
+        # The envelope is shared so drone-specific phase corrections cannot
+        # make individual drones start the wave at different times.
+        r,rd,rdd=smooth_ramp(base_t,c.wave_ramp_s)
+        if self.stop_tau is not None:      # envelope = ramp_up * (1 - ramp_down)
+            s_,sd,sdd=smooth_ramp(base_t-self.stop_tau,c.wave_ramp_s)
+            r,rd,rdd=r*(1-s_),rd*(1-s_)-r*sd,rdd*(1-s_)-2*rd*sd-r*sdd
+        w=2*math.pi/c.wave_period_s
+        arg=w*local_t-2*math.pi*j/n
+        adot=w*rate;addot=w*rate_dot
+        sa=math.sin(arg);ca=math.cos(arg)
+        z=c.hover_z+c.wave_amplitude*r*sa
+        vz=c.wave_amplitude*(rd*sa+r*ca*adot)
+        az=c.wave_amplitude*(rdd*sa+2*rd*ca*adot+r*(-sa*adot**2+ca*addot))
+        if self.task=='line':
+            xy=self.formation.slots[j,:2];vxy=np.zeros(2);axy=np.zeros(2)
+        else:
+            omega=2*math.pi/c.rotation_period_s
+            ang,wrot,arot=smooth_rotation(local_t,c.rotation_ramp_s,omega)
+            if self.stop_tau is not None and local_t>self.stop_tau:
+                Td=c.rotation_ramp_s;tt=local_t-self.stop_tau
+                u=min(tt/Td,1.0);p_,dp_,_=smooth_ramp(tt,Td)
+                ang=omega*(self.stop_tau-c.rotation_ramp_s/2)+omega*Td*(u-(2.5*u**4-3*u**5+u**6))
+                wrot=omega*(1-p_);arot=-omega*dp_
+            theta=self.formation.angle+2*math.pi*j/n+ang
+            theta_dot=wrot*rate
+            theta_ddot=arot*rate**2+wrot*rate_dot
+            R=self.formation.radius
+            cs=math.cos(theta);sn=math.sin(theta)
+            xy=self.formation.center_xy+R*np.array([cs,sn])
+            vxy=R*theta_dot*np.array([-sn,cs])
+            axy=R*np.array([-cs*theta_dot**2-sn*theta_ddot,
+                            -sn*theta_dot**2+cs*theta_ddot])
+        return Setpoint(d,np.array([*xy,z]),np.array([*vxy,vz]),
+                        np.array([*axy,az]),t_exec,arg,'WAVE')
+
+    def _nominal_wave_valid(self):
+        c=self.cfg
+        if self.task=='circle':
+            if 2*self.formation.radius*math.sin(math.pi/len(self.ids))<c.planning_clearance_m:
+                return False,'Circle chord spacing insufficient'
+        w=2*math.pi/c.wave_period_s
+        wz=2*math.pi/c.rotation_period_s if self.task=='circle' else 0.
+        r1=1.875/c.wave_ramp_s;r2=5.774/c.wave_ramp_s**2
+        vz=c.wave_amplitude*(r1+w)
+        az=c.wave_amplitude*(r2+2*r1*w+w*w)
+        vxy=self.formation.radius*wz
+        axy=self.formation.radius*(wz*wz+wz*1.875/c.rotation_ramp_s) if self.task=='circle' else 0
+        if math.hypot(vz,vxy)>c.velocity_max+1e-9 or math.hypot(az,axy)>c.accel_max+1e-9:
+            return False,'Nominal wave exceeds configured speed/acceleration'
+        return True,''
+
+    def _begin_wave(self):
+        self.status='WAVE';self.wave_tau=0.
+        self.sync=LocalPhaseCoordinator(self.ids,PhaseSyncConfig(
+            max_speed_delta=self.cfg.local_speed_fraction,
+            max_offset_s=self.cfg.local_max_offset_s,
+            speed_slew_per_s=self.cfg.local_speed_slew_per_s,
+            exp_gain=self.cfg.local_exp_gain))
+        self.last_sync=None
+        self.last_refs={}
+
+    def _wave(self,t_exec:float,dt:float):
+        c=self.cfg
+        future_t=self.wave_tau+c.control_lead_s
+        if dt>1e-6 and c.enable_local_phase_sync:
+            lag={}
+            for d in self.ids:
+                nominal=self._wave_reference(d,future_t,t_exec)
+                st=self.states[d]
+                lag[d]=self.sync.estimate_lag(nominal,st,t_exec,st.sigma_m)
+            self.last_sync=self.sync.update(
+                lag,min(dt,.15),
+                circle_radius=self.formation.radius if self.task=='circle' else None,
+                rotation_omega=(2*math.pi/c.rotation_period_s if self.task=='circle' else 0.),
+                horizontal_clearance=c.planning_clearance_m,
+                circle_order=([d for d,_ in sorted(self.drone_slot.items(),
+                                              key=lambda pair:pair[1])]
+                              if self.task=='circle' else None))
+        refs={}
+        for d in self.ids:
+            if self.sync is None:delta,rate,dr=0.,1.,0.
+            else:
+                k=self.sync.ids.index(d)
+                delta=float(self.sync.offset[k]);rate=float(1+self.sync.delta_rate[k])
+                dr=float(self.last_sync.accelerations[d]) if self.last_sync else 0.
+            # Predict the locally shifted trajectory to actuator execution time.
+            # Bounded slew provides approximate acceleration feedforward.
+            delta_future=delta+(rate-1)*c.control_lead_s+.5*dr*c.control_lead_s**2
+            rate_future=rate+dr*c.control_lead_s
+            refs[d]=self._wave_reference(d,future_t,t_exec,delta_future,rate_future,dr)
+        return refs
+
+    def _reference_validation(self,refs,recovery=False):
+        c=self.cfg
+        for d,r in refs.items():
+            if (np.linalg.norm(r.velocity)>c.velocity_max+1e-6 or
+                np.linalg.norm(r.acceleration)>c.accel_max+1e-6 or
+                not c.inside(r.position)):
+                return f'Infeasible velocity/acceleration/boundary for {d}'
+        for i,d in enumerate(self.ids):
+            for e in self.ids[:i]:
+                a,b=refs[d],refs[e]
+                for h in (0.,0.06,0.12):
+                    pa=a.position+a.velocity*h+.5*a.acceleration*h*h
+                    pb=b.position+b.velocity*h+.5*b.acceleration*h*h
+                    # During recovery, the nominal PLANNING clearance might
+                    # already be crossed. Use the hard structural+uncertainty
+                    # envelope, not an impossible instantaneous reset to the
+                    # larger nominal path-planning clearance.
+                    sep=(c.structural_sep()+c.safety_sigma_factor*math.hypot(
+                         self.states[d].sigma_m,self.states[e].sigma_m)
+                         if recovery else c.planning_clearance_m)
+                    if not valid_pair(pa,pb,c,sep):
+                        return f'Unsafe predicted reference separation {d}/{e} at +{h:.2f}s'
+        return None
+
+    def step(self,now:float)->PlannerOutput:
+        if not math.isfinite(now):raise ValueError('now must be finite')
+        if self.status=='IDLE':return PlannerOutput('IDLE',{}, {'reason':'No task requested'})
+        if self.status in ('BLOCKED','REPLAN_REQUIRED'):
+            return PlannerOutput(self.status,{}, {'reason':self.reason,
+                                                  'action':'external safety supervisor required'})
+        # COMPLETE/HOLD still needs current localization, separation and
+        # workspace checks. Do not skip safety when the choreography stops.
+        if self.status=='COMPLETE' and self.hold_xy:
+            if self.last_now is not None and now<self.last_now-1e-6:
+                self.status='BLOCKED';self.reason='Clock jumped backwards'
+                return PlannerOutput('BLOCKED',{}, {'reason':self.reason})
+            self.last_now=now
+            bad=self._health(now)
+            if bad:
+                self.status='BLOCKED';self.reason=bad
+                return PlannerOutput('BLOCKED',{}, {'reason':bad,
+                                      'action':'external safety supervisor required'})
+            te=now+self.cfg.control_lead_s;z3=np.zeros(3)
+            refs={d:Setpoint(d,p,z3,z3,te,0.0,'HOLD') for d,p in self.hold_xy.items()}
+            unsafe=self._reference_validation(refs)
+            if unsafe:
+                self.status='REPLAN_REQUIRED';self.reason=unsafe
+                return PlannerOutput(self.status,{}, {'reason':unsafe})
+            self.last_refs=refs
+            return PlannerOutput('COMPLETE',refs,
+                      {'reason':'wave stopped; holding final formation','task':self.task})
+        if self.status=='COMPLETE':return PlannerOutput('COMPLETE',{}, {'reason':self.reason})
+        if self.last_now is not None and now<self.last_now-1e-6:
+            self.status='BLOCKED';self.reason='Clock jumped backwards'
+            return PlannerOutput(self.status,{}, {'reason':self.reason})
+        dt=0. if self.last_now is None else now-self.last_now
+        if self._after_plan:
+            self._after_plan=False
+            if dt>self.cfg.max_planner_gap_s:dt=0.
+        self.last_now=now
+        if dt>self.cfg.max_planner_gap_s:
+            self.status='BLOCKED';self.reason='Planner execution gap exceeded watchdog limit'
+            return PlannerOutput(self.status,{}, {'reason':self.reason})
+        # During acquisition, a predicted collision is a CAUTION/RECOVERY event,
+        # not a command blackout. The CBF supervisor generates fresh bounded
+        # references; true estimator/geofence failure still blocks immediately.
+        bad=self._health(now,pair_checks=self.status not in ('ACQUIRE','RECOVERY'))
+        if bad:
+            self.status='BLOCKED';self.reason=bad
+            return PlannerOutput('BLOCKED',{}, {'reason':bad,'action':'external safety supervisor REQUIRED'})
+        if self.status=='NEEDS_PLAN':
+            try:self._plan(now)
+            except ValueError as e:
+                self.status='BLOCKED';self.reason=str(e)
+                return PlannerOutput('BLOCKED',{}, {'reason':self.reason})
+        t_exec=now+self.cfg.control_lead_s
+        if self.status in ('ACQUIRE','RECOVERY'):
+            self.motion_tau+=dt
+            refs=self._acquire(self.motion_tau,t_exec)
+            risks=self.safety.assess(self.states,self.ids)
+            critical=[r for r in risks if r.critical]
+            if critical:
+                r=critical[0]
+                self.status='BLOCKED'
+                self.reason=f'ACTUAL_SEPARATION_EMERGENCY {r.a}/{r.b}: {r.distance_m:.3f}m'
+                return PlannerOutput(self.status,{}, {'reason':self.reason,
+                    'action':'independent emergency supervisor required'})
+            warning=[r for r in risks if r.warning]
+            tracking=max(float(np.linalg.norm(self.states[d].position-refs[d].position))
+                         for d in self.ids)
+            # Gross tracking loss exceeds the validity of this local CBF model.
+            # Preserve the previous hard-abort contract rather than allowing
+            # RECOVERY to mask a multi-decimetre position error.
+            if tracking>self.cfg.tracking_abort_m:
+                self.status='REPLAN_REQUIRED'
+                self.reason=f'Extreme tracking error during acquisition: {tracking:.3f}m'
+                return PlannerOutput(self.status,{}, {'reason':self.reason,
+                    'action':'independent external safety supervisor required'})
+            # Only the pair involved in a predicted conflict may trigger an
+            # early intervention. An unrelated fast-moving D4 must not force
+            # D1/D2 into RECOVERY because of its own harmless velocity error.
+            def should_yield(r):
+                pair=(r.a,r.b)
+                err_p=max(np.linalg.norm(self.states[d].position-refs[d].position)
+                          for d in pair)
+                err_v=max(np.linalg.norm(self.states[d].velocity-refs[d].velocity)
+                          for d in pair)
+                sep=self.states[r.a].position-self.states[r.b].position
+                planned_v=refs[r.a].velocity-refs[r.b].velocity
+                planned_closing=max(0.,-float(sep@planned_v)/max(1e-9,float(np.linalg.norm(sep))))
+                # Abrupt UNPLANNED opposing velocities should be treated early.
+                # Planned close passes are already checked by time reservations
+                # and the controller's separate 0.4s QP; do not impose group
+                # recovery merely because their instantaneous speed is high.
+                unexpected_headon=(err_v>c.safety_velocity_warning_m_s and
+                    planned_closing<c.safety_unplanned_closing_m_s and
+                    r.closing_m_s>c.safety_unplanned_closing_m_s)
+                return (r.distance_m<r.required_m+0.035 or
+                        err_p>c.tracking_slow_m or unexpected_headon)
+            c=self.cfg
+            trigger=any(should_yield(r) for r in warning)
+            if self.status=='ACQUIRE' and (trigger or tracking>self.cfg.tracking_pause_m):
+                self.status='RECOVERY'
+                self.recovery_since=now;self.recovery_safe_since=None
+            if self.status=='RECOVERY':
+                elapsed=max(0.,now-self.recovery_since)
+                # Local resolution first: only the conflicting drones yield.
+                # Persistent drift escalates to a coordinated group settle so
+                # replanning can use a well-defined stationary start snapshot.
+                brake={d for r in warning for d in (r.a,r.b)}
+                if elapsed>=self.cfg.recovery_group_stop_s or not warning:
+                    brake=set(self.ids)
+                try:
+                    refs,detail=self.safety.project(self.states,refs,self.ids,risks,brake)
+                except ValueError as e:
+                    self.status='REPLAN_REQUIRED';self.reason=str(e)
+                    return PlannerOutput(self.status,{}, {'reason':self.reason,
+                        'action':'independent emergency supervisor; no feasible model-based command'})
+                stable=all(np.linalg.norm(self.states[d].velocity)<self.cfg.max_start_speed_m_s
+                           for d in self.ids)
+                if not warning and stable:
+                    if self.recovery_safe_since is None:self.recovery_safe_since=now
+                else:self.recovery_safe_since=None
+                ready=(self.recovery_safe_since is not None and
+                        now-self.recovery_safe_since>=self.cfg.recovery_settle_dwell_s)
+                detail.update({'safety_mode':'RECOVERY','replan_ready':ready,
+                               'recovery_elapsed_s':round(elapsed,3),
+                               'max_nominal_tracking_error_m':round(tracking,4)})
+                self.recovery_detail=detail
+            else:
+                maxfinish=max(p.finish for p in self.paths.values())
+                if self.motion_tau>=maxfinish:
+                    stable=all(np.linalg.norm(self.states[d].velocity)<self.cfg.settle_speed_m_s
+                               and np.linalg.norm(self.states[d].position-self.formation.slots[self.drone_slot[d]])
+                               <self.cfg.settle_tol_m for d in self.ids)
+                    if stable:
+                        if self.settle_since is None:self.settle_since=now
+                        if now-self.settle_since>=self.cfg.settle_dwell_s:
+                            ok,why=self._nominal_wave_valid()
+                            if not ok:
+                                self.status='BLOCKED';self.reason=why
+                                return PlannerOutput('BLOCKED',{}, {'reason':why})
+                            self._begin_wave();refs=self._wave(t_exec,0.)
+                    else:self.settle_since=None
+        elif self.status=='WAVE':
+            self.wave_tau+=dt            # NEVER gate shared time with tracking error
+            try:refs=self._wave(t_exec,dt)
+            except CoordinationInfeasible as e:
+                self.status='REPLAN_REQUIRED';self.reason=str(e)
+                return PlannerOutput(self.status,{}, {'reason':self.reason,'action':'safety watchdog'})
+            c=self.cfg
+            if self.stop_tau is not None:
+                ramp=max(c.wave_ramp_s,c.rotation_ramp_s)
+                if self.wave_tau>=self.stop_tau+ramp+c.local_max_offset_s+0.2:
+                    fin=self.stop_tau+ramp+1.0
+                    self.hold_xy={d:self._wave_reference(d,fin,t_exec).position.copy() for d in self.ids}
+                    self.status='COMPLETE';self.reason='wave stopped'
+                    z3=np.zeros(3)
+                    return PlannerOutput('COMPLETE',{d:Setpoint(d,p,z3,z3,t_exec,0.0,'HOLD')
+                                         for d,p in self.hold_xy.items()},{'task':self.task})
+        else:return PlannerOutput('BLOCKED',{}, {'reason':'Unknown mission state'})
+        # Gross loss of control is NOT a phase-correction problem. Enforce
+        # this in ACQUIRE too: the precomputed time reservations are only safe
+        # when drones track their assigned corridors.
+        if self.status in ('ACQUIRE','WAVE'):
+            worst=max(np.linalg.norm(self.states[d].position-r.position)
+                      for d,r in refs.items())
+            if worst>self.cfg.tracking_abort_m:
+                phase_name=self.status
+                self.status='REPLAN_REQUIRED'
+                self.reason=f'Extreme tracking error during {phase_name}: {worst:.3f}m'
+                return PlannerOutput(self.status,{},
+                         {'reason':self.reason,'action':'external safety supervisor required'})
+        unsafe=self._reference_validation(refs,recovery=self.status=='RECOVERY')
+        if unsafe:
+            self.status='REPLAN_REQUIRED';self.reason=unsafe
+            return PlannerOutput(self.status,{}, {'reason':self.reason,'action':'independent recovery'})
+        self.last_refs=refs
+        phase=2*math.pi/self.cfg.wave_period_s*self.wave_tau
+        info={'task':self.task,'N':len(self.ids),'phase_rad':round(phase,5),
+              'global_wave_time_s':round(self.wave_tau,4),
+              'nominal_wave_speed_fraction':1.0,
+              'planned_transition_end_s':round(max((p.finish for p in self.paths.values()),default=0),2),
+              'planning_radius_m':None if self.formation is None else round(self.formation.radius,4),
+              'slot_assignment':self.drone_slot.copy()}
+        if self.status=='RECOVERY':info.update(self.recovery_detail)
+        if self.last_sync:
+            info.update({'local_phase_rates':self.last_sync.rates,
+                         'local_time_offsets_s':self.last_sync.offset_seconds,
+                         'phase_lags_s':self.last_sync.raw_lag_seconds,
+                         'relative_lags_s':self.last_sync.relative_lag_seconds,
+                         'sync_degraded':self.last_sync.saturated,
+                         'phase_solver':self.last_sync.solver})
+        return PlannerOutput(self.status,refs,info)

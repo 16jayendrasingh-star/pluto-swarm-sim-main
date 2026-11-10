@@ -1,0 +1,1438 @@
+<?xml version="1.0" ?>
+<!--
+  Inter-IIT Tech Meet 15.0 · Drona Aviation PS E2
+  Gazebo Harmonic Swarm Arena
+-->
+<sdf version="1.9">
+  <world name="swarm_arena">
+    <physics name="1ms" type="dart">
+      <max_step_size>0.002</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <!-- Essential Gazebo Plugins -->
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics" />
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <!-- Natural Lighting -->
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.85 0.85 0.85 1</diffuse>
+      <specular>0.25 0.25 0.25 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <light type="directional" name="fill_light">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 6 0 0 0</pose>
+      <diffuse>0.3 0.3 0.35 1</diffuse>
+      <direction>0 0 -1</direction>
+    </light>
+
+    <!-- Flight Arena Floor with Origin Marker -->
+    <model name="arena_floor">
+      <static>true</static>
+      <link name="floor_link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>11.3 11.3</size></plane></geometry>
+        </collision>
+        <visual name="ground_tile">
+          <geometry><plane><normal>0 0 1</normal><size>11.3 11.3</size></plane></geometry>
+          <material>
+            <ambient>0.92 0.93 0.94 1</ambient>
+            <diffuse>0.92 0.93 0.94 1</diffuse>
+          </material>
+        </visual>
+        <!-- Flight Area Boundary Carpet -->
+        <visual name="arena_mat">
+          <pose>0 0 0.001 0 0 0</pose>
+          <geometry><box><size>6.300 2.680 0.001</size></box></geometry>
+          <material>
+            <ambient>0.80 0.84 0.88 1</ambient>
+            <diffuse>0.80 0.84 0.88 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Overhead Camera Mounted Looking Straight Down -->
+    <model name="overhead_camera">
+      <static>true</static>
+      <pose>0 0 4.72 0 1.5707963 0</pose>
+      <link name="cam_link">
+        <sensor name="overhead_cam" type="camera">
+          <always_on>1</always_on>
+          <update_rate>40</update_rate>
+          <camera>
+            <horizontal_fov>1.25</horizontal_fov>
+            <image><width>1280</width><height>720</height></image>
+            <clip><near>0.1</near><far>15</far></clip>
+          </camera>
+          <topic>/overhead_camera/image_raw</topic>
+        </sensor>
+      </link>
+    </model>
+
+    <!-- Yellow Geofence Wireframe Bounds -->
+
+    <model name="fence_post_-3.15_-1.34"><static>true</static><link name="l">
+      <visual name="v"><pose>-3.150 -1.340 0.925 0 0 0</pose>
+        <geometry><cylinder><radius>0.005</radius><length>1.050</length></cylinder></geometry>
+
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <model name="fence_post_-3.15_+1.34"><static>true</static><link name="l">
+      <visual name="v"><pose>-3.150 1.340 0.925 0 0 0</pose>
+        <geometry><cylinder><radius>0.005</radius><length>1.050</length></cylinder></geometry>
+
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <model name="fence_post_+3.15_-1.34"><static>true</static><link name="l">
+      <visual name="v"><pose>3.150 -1.340 0.925 0 0 0</pose>
+        <geometry><cylinder><radius>0.005</radius><length>1.050</length></cylinder></geometry>
+
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <model name="fence_post_+3.15_+1.34"><static>true</static><link name="l">
+      <visual name="v"><pose>3.150 1.340 0.925 0 0 0</pose>
+        <geometry><cylinder><radius>0.005</radius><length>1.050</length></cylinder></geometry>
+
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <model name="fence_x1_lo"><static>true</static><link name="l">
+      <visual name="v"><pose>0.000 -1.340 0.400 0 0 0</pose>
+        <geometry><box><size>6.300 0.005 0.005</size></box></geometry>
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <model name="fence_x2_lo"><static>true</static><link name="l">
+      <visual name="v"><pose>0.000 1.340 0.400 0 0 0</pose>
+        <geometry><box><size>6.300 0.005 0.005</size></box></geometry>
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <model name="fence_y1_lo"><static>true</static><link name="l">
+      <visual name="v"><pose>-3.150 0.000 0.400 0 0 0</pose>
+        <geometry><box><size>0.005 2.680 0.005</size></box></geometry>
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <model name="fence_y2_lo"><static>true</static><link name="l">
+      <visual name="v"><pose>3.150 0.000 0.400 0 0 0</pose>
+        <geometry><box><size>0.005 2.680 0.005</size></box></geometry>
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <model name="fence_x1_hi"><static>true</static><link name="l">
+      <visual name="v"><pose>0.000 -1.340 1.450 0 0 0</pose>
+        <geometry><box><size>6.300 0.005 0.005</size></box></geometry>
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <model name="fence_x2_hi"><static>true</static><link name="l">
+      <visual name="v"><pose>0.000 1.340 1.450 0 0 0</pose>
+        <geometry><box><size>6.300 0.005 0.005</size></box></geometry>
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <model name="fence_y1_hi"><static>true</static><link name="l">
+      <visual name="v"><pose>-3.150 0.000 1.450 0 0 0</pose>
+        <geometry><box><size>0.005 2.680 0.005</size></box></geometry>
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <model name="fence_y2_hi"><static>true</static><link name="l">
+      <visual name="v"><pose>3.150 0.000 1.450 0 0 0</pose>
+        <geometry><box><size>0.005 2.680 0.005</size></box></geometry>
+          <material>
+            <ambient>1.0 0.85 0.0 0.8</ambient>
+            <diffuse>1.0 0.85 0.0 0.8</diffuse>
+          </material>
+      </visual></link></model>
+
+    <!-- Nano-Quadcopter Swarm Models -->
+<model name="drone_0">
+  <pose>-2.7000 0.0000 0.0150 0 0 0</pose>
+  <link name="base_link">
+    <gravity>false</gravity>
+    <inertial>
+      <mass>0.048</mass>
+      <inertia>
+        <ixx>1.4e-5</ixx><iyy>1.4e-5</iyy><izz>2.2e-5</izz>
+        <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+      </inertia>
+    </inertial>
+
+    <!-- Central Fuselage -->
+    <visual name="body_vis">
+      <pose>0 0 0.005 0 0 0</pose>
+      <geometry><box><size>0.06 0.06 0.02</size></box></geometry>
+      <material>
+        <ambient>0.0 0.55 1.0 1.0</ambient>
+        <diffuse>0.0 0.55 1.0 1.0</diffuse>
+        <specular>0.4 0.4 0.4 1</specular>
+      </material>
+    </visual>
+
+    <!-- Drone ID Top Plate with High Visibility Indicator -->
+    <visual name="id_plate">
+      <pose>0 0 0.0160 0 0 0</pose>
+      <geometry><cylinder><radius>0.018</radius><length>0.002</length></cylinder></geometry>
+      <material>
+        <ambient>0.00 0.66 1.00 1</ambient>
+        <diffuse>0.00 0.66 1.00 1</diffuse>
+      </material>
+    </visual>
+
+    <!-- Forward Heading Indicator -->
+    <visual name="heading_vis">
+      <pose>0.022 0 0.008 0 0 0</pose>
+      <geometry><box><size>0.012 0.006 0.006</size></box></geometry>
+      <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+    </visual>
+
+    <!-- X-arms -->
+    <visual name="arm_diag1">
+      <pose>0 0 0.004 0 0 0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+    <visual name="arm_diag2">
+      <pose>0 0 0.004 0 0 -0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+
+
+    <visual name="rotor_0_vis">
+      <pose>0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_0_vis">
+      <pose>0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_1_vis">
+      <pose>-0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_1_vis">
+      <pose>-0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_2_vis">
+      <pose>-0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_2_vis">
+      <pose>-0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_3_vis">
+      <pose>0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_3_vis">
+      <pose>0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+
+    <collision name="body_col">
+      <geometry><sphere><radius>0.045</radius></sphere></geometry>
+    </collision>
+  </link>
+</model>
+
+<model name="drone_1">
+  <pose>-2.1000 0.0000 0.0150 0 0 0</pose>
+  <link name="base_link">
+    <gravity>false</gravity>
+    <inertial>
+      <mass>0.048</mass>
+      <inertia>
+        <ixx>1.4e-5</ixx><iyy>1.4e-5</iyy><izz>2.2e-5</izz>
+        <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+      </inertia>
+    </inertial>
+
+    <!-- Central Fuselage -->
+    <visual name="body_vis">
+      <pose>0 0 0.005 0 0 0</pose>
+      <geometry><box><size>0.06 0.06 0.02</size></box></geometry>
+      <material>
+        <ambient>1.0 0.5 0.0 1.0</ambient>
+        <diffuse>1.0 0.5 0.0 1.0</diffuse>
+        <specular>0.4 0.4 0.4 1</specular>
+      </material>
+    </visual>
+
+    <!-- Drone ID Top Plate with High Visibility Indicator -->
+    <visual name="id_plate">
+      <pose>0 0 0.0160 0 0 0</pose>
+      <geometry><cylinder><radius>0.018</radius><length>0.002</length></cylinder></geometry>
+      <material>
+        <ambient>1.00 0.60 0.00 1</ambient>
+        <diffuse>1.00 0.60 0.00 1</diffuse>
+      </material>
+    </visual>
+
+    <!-- Forward Heading Indicator -->
+    <visual name="heading_vis">
+      <pose>0.022 0 0.008 0 0 0</pose>
+      <geometry><box><size>0.012 0.006 0.006</size></box></geometry>
+      <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+    </visual>
+
+    <!-- X-arms -->
+    <visual name="arm_diag1">
+      <pose>0 0 0.004 0 0 0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+    <visual name="arm_diag2">
+      <pose>0 0 0.004 0 0 -0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+
+
+    <visual name="rotor_0_vis">
+      <pose>0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_0_vis">
+      <pose>0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_1_vis">
+      <pose>-0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_1_vis">
+      <pose>-0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_2_vis">
+      <pose>-0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_2_vis">
+      <pose>-0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_3_vis">
+      <pose>0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_3_vis">
+      <pose>0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+
+    <collision name="body_col">
+      <geometry><sphere><radius>0.045</radius></sphere></geometry>
+    </collision>
+  </link>
+</model>
+
+<model name="drone_2">
+  <pose>-1.5000 0.0000 0.0150 0 0 0</pose>
+  <link name="base_link">
+    <gravity>false</gravity>
+    <inertial>
+      <mass>0.048</mass>
+      <inertia>
+        <ixx>1.4e-5</ixx><iyy>1.4e-5</iyy><izz>2.2e-5</izz>
+        <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+      </inertia>
+    </inertial>
+
+    <!-- Central Fuselage -->
+    <visual name="body_vis">
+      <pose>0 0 0.005 0 0 0</pose>
+      <geometry><box><size>0.06 0.06 0.02</size></box></geometry>
+      <material>
+        <ambient>0.1 0.85 0.25 1.0</ambient>
+        <diffuse>0.1 0.85 0.25 1.0</diffuse>
+        <specular>0.4 0.4 0.4 1</specular>
+      </material>
+    </visual>
+
+    <!-- Drone ID Top Plate with High Visibility Indicator -->
+    <visual name="id_plate">
+      <pose>0 0 0.0160 0 0 0</pose>
+      <geometry><cylinder><radius>0.018</radius><length>0.002</length></cylinder></geometry>
+      <material>
+        <ambient>0.12 1.00 0.30 1</ambient>
+        <diffuse>0.12 1.00 0.30 1</diffuse>
+      </material>
+    </visual>
+
+    <!-- Forward Heading Indicator -->
+    <visual name="heading_vis">
+      <pose>0.022 0 0.008 0 0 0</pose>
+      <geometry><box><size>0.012 0.006 0.006</size></box></geometry>
+      <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+    </visual>
+
+    <!-- X-arms -->
+    <visual name="arm_diag1">
+      <pose>0 0 0.004 0 0 0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+    <visual name="arm_diag2">
+      <pose>0 0 0.004 0 0 -0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+
+
+    <visual name="rotor_0_vis">
+      <pose>0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_0_vis">
+      <pose>0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_1_vis">
+      <pose>-0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_1_vis">
+      <pose>-0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_2_vis">
+      <pose>-0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_2_vis">
+      <pose>-0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_3_vis">
+      <pose>0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_3_vis">
+      <pose>0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+
+    <collision name="body_col">
+      <geometry><sphere><radius>0.045</radius></sphere></geometry>
+    </collision>
+  </link>
+</model>
+
+<model name="drone_3">
+  <pose>-0.9000 0.0000 0.0150 0 0 0</pose>
+  <link name="base_link">
+    <gravity>false</gravity>
+    <inertial>
+      <mass>0.048</mass>
+      <inertia>
+        <ixx>1.4e-5</ixx><iyy>1.4e-5</iyy><izz>2.2e-5</izz>
+        <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+      </inertia>
+    </inertial>
+
+    <!-- Central Fuselage -->
+    <visual name="body_vis">
+      <pose>0 0 0.005 0 0 0</pose>
+      <geometry><box><size>0.06 0.06 0.02</size></box></geometry>
+      <material>
+        <ambient>0.95 0.15 0.2 1.0</ambient>
+        <diffuse>0.95 0.15 0.2 1.0</diffuse>
+        <specular>0.4 0.4 0.4 1</specular>
+      </material>
+    </visual>
+
+    <!-- Drone ID Top Plate with High Visibility Indicator -->
+    <visual name="id_plate">
+      <pose>0 0 0.0160 0 0 0</pose>
+      <geometry><cylinder><radius>0.018</radius><length>0.002</length></cylinder></geometry>
+      <material>
+        <ambient>1.00 0.18 0.24 1</ambient>
+        <diffuse>1.00 0.18 0.24 1</diffuse>
+      </material>
+    </visual>
+
+    <!-- Forward Heading Indicator -->
+    <visual name="heading_vis">
+      <pose>0.022 0 0.008 0 0 0</pose>
+      <geometry><box><size>0.012 0.006 0.006</size></box></geometry>
+      <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+    </visual>
+
+    <!-- X-arms -->
+    <visual name="arm_diag1">
+      <pose>0 0 0.004 0 0 0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+    <visual name="arm_diag2">
+      <pose>0 0 0.004 0 0 -0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+
+
+    <visual name="rotor_0_vis">
+      <pose>0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_0_vis">
+      <pose>0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_1_vis">
+      <pose>-0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_1_vis">
+      <pose>-0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_2_vis">
+      <pose>-0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_2_vis">
+      <pose>-0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_3_vis">
+      <pose>0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_3_vis">
+      <pose>0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+
+    <collision name="body_col">
+      <geometry><sphere><radius>0.045</radius></sphere></geometry>
+    </collision>
+  </link>
+</model>
+
+<model name="drone_4">
+  <pose>-0.3000 0.0000 0.0150 0 0 0</pose>
+  <link name="base_link">
+    <gravity>false</gravity>
+    <inertial>
+      <mass>0.048</mass>
+      <inertia>
+        <ixx>1.4e-5</ixx><iyy>1.4e-5</iyy><izz>2.2e-5</izz>
+        <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+      </inertia>
+    </inertial>
+
+    <!-- Central Fuselage -->
+    <visual name="body_vis">
+      <pose>0 0 0.005 0 0 0</pose>
+      <geometry><box><size>0.06 0.06 0.02</size></box></geometry>
+      <material>
+        <ambient>0.65 0.2 0.9 1.0</ambient>
+        <diffuse>0.65 0.2 0.9 1.0</diffuse>
+        <specular>0.4 0.4 0.4 1</specular>
+      </material>
+    </visual>
+
+    <!-- Drone ID Top Plate with High Visibility Indicator -->
+    <visual name="id_plate">
+      <pose>0 0 0.0160 0 0 0</pose>
+      <geometry><cylinder><radius>0.018</radius><length>0.002</length></cylinder></geometry>
+      <material>
+        <ambient>0.78 0.24 1.00 1</ambient>
+        <diffuse>0.78 0.24 1.00 1</diffuse>
+      </material>
+    </visual>
+
+    <!-- Forward Heading Indicator -->
+    <visual name="heading_vis">
+      <pose>0.022 0 0.008 0 0 0</pose>
+      <geometry><box><size>0.012 0.006 0.006</size></box></geometry>
+      <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+    </visual>
+
+    <!-- X-arms -->
+    <visual name="arm_diag1">
+      <pose>0 0 0.004 0 0 0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+    <visual name="arm_diag2">
+      <pose>0 0 0.004 0 0 -0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+
+
+    <visual name="rotor_0_vis">
+      <pose>0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_0_vis">
+      <pose>0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_1_vis">
+      <pose>-0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_1_vis">
+      <pose>-0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_2_vis">
+      <pose>-0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_2_vis">
+      <pose>-0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_3_vis">
+      <pose>0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_3_vis">
+      <pose>0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+
+    <collision name="body_col">
+      <geometry><sphere><radius>0.045</radius></sphere></geometry>
+    </collision>
+  </link>
+</model>
+
+<model name="drone_5">
+  <pose>0.3000 0.0000 0.0150 0 0 0</pose>
+  <link name="base_link">
+    <gravity>false</gravity>
+    <inertial>
+      <mass>0.048</mass>
+      <inertia>
+        <ixx>1.4e-5</ixx><iyy>1.4e-5</iyy><izz>2.2e-5</izz>
+        <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+      </inertia>
+    </inertial>
+
+    <!-- Central Fuselage -->
+    <visual name="body_vis">
+      <pose>0 0 0.005 0 0 0</pose>
+      <geometry><box><size>0.06 0.06 0.02</size></box></geometry>
+      <material>
+        <ambient>1.0 0.85 0.0 1.0</ambient>
+        <diffuse>1.0 0.85 0.0 1.0</diffuse>
+        <specular>0.4 0.4 0.4 1</specular>
+      </material>
+    </visual>
+
+    <!-- Drone ID Top Plate with High Visibility Indicator -->
+    <visual name="id_plate">
+      <pose>0 0 0.0160 0 0 0</pose>
+      <geometry><cylinder><radius>0.018</radius><length>0.002</length></cylinder></geometry>
+      <material>
+        <ambient>1.00 1.00 0.00 1</ambient>
+        <diffuse>1.00 1.00 0.00 1</diffuse>
+      </material>
+    </visual>
+
+    <!-- Forward Heading Indicator -->
+    <visual name="heading_vis">
+      <pose>0.022 0 0.008 0 0 0</pose>
+      <geometry><box><size>0.012 0.006 0.006</size></box></geometry>
+      <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+    </visual>
+
+    <!-- X-arms -->
+    <visual name="arm_diag1">
+      <pose>0 0 0.004 0 0 0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+    <visual name="arm_diag2">
+      <pose>0 0 0.004 0 0 -0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+
+
+    <visual name="rotor_0_vis">
+      <pose>0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_0_vis">
+      <pose>0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_1_vis">
+      <pose>-0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_1_vis">
+      <pose>-0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_2_vis">
+      <pose>-0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_2_vis">
+      <pose>-0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_3_vis">
+      <pose>0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_3_vis">
+      <pose>0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+
+    <collision name="body_col">
+      <geometry><sphere><radius>0.045</radius></sphere></geometry>
+    </collision>
+  </link>
+</model>
+
+<model name="drone_6">
+  <pose>0.9000 0.0000 0.0150 0 0 0</pose>
+  <link name="base_link">
+    <gravity>false</gravity>
+    <inertial>
+      <mass>0.048</mass>
+      <inertia>
+        <ixx>1.4e-5</ixx><iyy>1.4e-5</iyy><izz>2.2e-5</izz>
+        <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+      </inertia>
+    </inertial>
+
+    <!-- Central Fuselage -->
+    <visual name="body_vis">
+      <pose>0 0 0.005 0 0 0</pose>
+      <geometry><box><size>0.06 0.06 0.02</size></box></geometry>
+      <material>
+        <ambient>0.0 0.85 0.85 1.0</ambient>
+        <diffuse>0.0 0.85 0.85 1.0</diffuse>
+        <specular>0.4 0.4 0.4 1</specular>
+      </material>
+    </visual>
+
+    <!-- Drone ID Top Plate with High Visibility Indicator -->
+    <visual name="id_plate">
+      <pose>0 0 0.0160 0 0 0</pose>
+      <geometry><cylinder><radius>0.018</radius><length>0.002</length></cylinder></geometry>
+      <material>
+        <ambient>0.00 1.00 1.00 1</ambient>
+        <diffuse>0.00 1.00 1.00 1</diffuse>
+      </material>
+    </visual>
+
+    <!-- Forward Heading Indicator -->
+    <visual name="heading_vis">
+      <pose>0.022 0 0.008 0 0 0</pose>
+      <geometry><box><size>0.012 0.006 0.006</size></box></geometry>
+      <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+    </visual>
+
+    <!-- X-arms -->
+    <visual name="arm_diag1">
+      <pose>0 0 0.004 0 0 0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+    <visual name="arm_diag2">
+      <pose>0 0 0.004 0 0 -0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+
+
+    <visual name="rotor_0_vis">
+      <pose>0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_0_vis">
+      <pose>0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_1_vis">
+      <pose>-0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_1_vis">
+      <pose>-0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_2_vis">
+      <pose>-0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_2_vis">
+      <pose>-0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_3_vis">
+      <pose>0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_3_vis">
+      <pose>0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+
+    <collision name="body_col">
+      <geometry><sphere><radius>0.045</radius></sphere></geometry>
+    </collision>
+  </link>
+</model>
+
+<model name="drone_7">
+  <pose>1.5000 0.0000 0.0150 0 0 0</pose>
+  <link name="base_link">
+    <gravity>false</gravity>
+    <inertial>
+      <mass>0.048</mass>
+      <inertia>
+        <ixx>1.4e-5</ixx><iyy>1.4e-5</iyy><izz>2.2e-5</izz>
+        <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+      </inertia>
+    </inertial>
+
+    <!-- Central Fuselage -->
+    <visual name="body_vis">
+      <pose>0 0 0.005 0 0 0</pose>
+      <geometry><box><size>0.06 0.06 0.02</size></box></geometry>
+      <material>
+        <ambient>1.0 0.4 0.7 1.0</ambient>
+        <diffuse>1.0 0.4 0.7 1.0</diffuse>
+        <specular>0.4 0.4 0.4 1</specular>
+      </material>
+    </visual>
+
+    <!-- Drone ID Top Plate with High Visibility Indicator -->
+    <visual name="id_plate">
+      <pose>0 0 0.0160 0 0 0</pose>
+      <geometry><cylinder><radius>0.018</radius><length>0.002</length></cylinder></geometry>
+      <material>
+        <ambient>1.00 0.48 0.84 1</ambient>
+        <diffuse>1.00 0.48 0.84 1</diffuse>
+      </material>
+    </visual>
+
+    <!-- Forward Heading Indicator -->
+    <visual name="heading_vis">
+      <pose>0.022 0 0.008 0 0 0</pose>
+      <geometry><box><size>0.012 0.006 0.006</size></box></geometry>
+      <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+    </visual>
+
+    <!-- X-arms -->
+    <visual name="arm_diag1">
+      <pose>0 0 0.004 0 0 0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+    <visual name="arm_diag2">
+      <pose>0 0 0.004 0 0 -0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+
+
+    <visual name="rotor_0_vis">
+      <pose>0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_0_vis">
+      <pose>0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_1_vis">
+      <pose>-0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_1_vis">
+      <pose>-0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_2_vis">
+      <pose>-0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_2_vis">
+      <pose>-0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_3_vis">
+      <pose>0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_3_vis">
+      <pose>0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+
+    <collision name="body_col">
+      <geometry><sphere><radius>0.045</radius></sphere></geometry>
+    </collision>
+  </link>
+</model>
+
+<model name="drone_8">
+  <pose>2.1000 0.0000 0.0150 0 0 0</pose>
+  <link name="base_link">
+    <gravity>false</gravity>
+    <inertial>
+      <mass>0.048</mass>
+      <inertia>
+        <ixx>1.4e-5</ixx><iyy>1.4e-5</iyy><izz>2.2e-5</izz>
+        <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+      </inertia>
+    </inertial>
+
+    <!-- Central Fuselage -->
+    <visual name="body_vis">
+      <pose>0 0 0.005 0 0 0</pose>
+      <geometry><box><size>0.06 0.06 0.02</size></box></geometry>
+      <material>
+        <ambient>0.4 0.8 0.6 1.0</ambient>
+        <diffuse>0.4 0.8 0.6 1.0</diffuse>
+        <specular>0.4 0.4 0.4 1</specular>
+      </material>
+    </visual>
+
+    <!-- Drone ID Top Plate with High Visibility Indicator -->
+    <visual name="id_plate">
+      <pose>0 0 0.0160 0 0 0</pose>
+      <geometry><cylinder><radius>0.018</radius><length>0.002</length></cylinder></geometry>
+      <material>
+        <ambient>0.48 0.96 0.72 1</ambient>
+        <diffuse>0.48 0.96 0.72 1</diffuse>
+      </material>
+    </visual>
+
+    <!-- Forward Heading Indicator -->
+    <visual name="heading_vis">
+      <pose>0.022 0 0.008 0 0 0</pose>
+      <geometry><box><size>0.012 0.006 0.006</size></box></geometry>
+      <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+    </visual>
+
+    <!-- X-arms -->
+    <visual name="arm_diag1">
+      <pose>0 0 0.004 0 0 0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+    <visual name="arm_diag2">
+      <pose>0 0 0.004 0 0 -0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+
+
+    <visual name="rotor_0_vis">
+      <pose>0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_0_vis">
+      <pose>0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_1_vis">
+      <pose>-0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_1_vis">
+      <pose>-0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_2_vis">
+      <pose>-0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_2_vis">
+      <pose>-0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_3_vis">
+      <pose>0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_3_vis">
+      <pose>0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+
+    <collision name="body_col">
+      <geometry><sphere><radius>0.045</radius></sphere></geometry>
+    </collision>
+  </link>
+</model>
+
+<model name="drone_9">
+  <pose>2.7000 0.0000 0.0150 0 0 0</pose>
+  <link name="base_link">
+    <gravity>false</gravity>
+    <inertial>
+      <mass>0.048</mass>
+      <inertia>
+        <ixx>1.4e-5</ixx><iyy>1.4e-5</iyy><izz>2.2e-5</izz>
+        <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+      </inertia>
+    </inertial>
+
+    <!-- Central Fuselage -->
+    <visual name="body_vis">
+      <pose>0 0 0.005 0 0 0</pose>
+      <geometry><box><size>0.06 0.06 0.02</size></box></geometry>
+      <material>
+        <ambient>0.85 0.65 0.15 1.0</ambient>
+        <diffuse>0.85 0.65 0.15 1.0</diffuse>
+        <specular>0.4 0.4 0.4 1</specular>
+      </material>
+    </visual>
+
+    <!-- Drone ID Top Plate with High Visibility Indicator -->
+    <visual name="id_plate">
+      <pose>0 0 0.0160 0 0 0</pose>
+      <geometry><cylinder><radius>0.018</radius><length>0.002</length></cylinder></geometry>
+      <material>
+        <ambient>1.00 0.78 0.18 1</ambient>
+        <diffuse>1.00 0.78 0.18 1</diffuse>
+      </material>
+    </visual>
+
+    <!-- Forward Heading Indicator -->
+    <visual name="heading_vis">
+      <pose>0.022 0 0.008 0 0 0</pose>
+      <geometry><box><size>0.012 0.006 0.006</size></box></geometry>
+      <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+    </visual>
+
+    <!-- X-arms -->
+    <visual name="arm_diag1">
+      <pose>0 0 0.004 0 0 0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+    <visual name="arm_diag2">
+      <pose>0 0 0.004 0 0 -0.785398</pose>
+      <geometry><box><size>0.0920 0.004 0.004</size></box></geometry>
+      <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+    </visual>
+
+
+    <visual name="rotor_0_vis">
+      <pose>0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_0_vis">
+      <pose>0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_1_vis">
+      <pose>-0.0325 0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_1_vis">
+      <pose>-0.0325 0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_2_vis">
+      <pose>-0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.15 0.15 0.15 0.8</ambient>
+        <diffuse>0.15 0.15 0.15 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_2_vis">
+      <pose>-0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+    <visual name="rotor_3_vis">
+      <pose>0.0325 -0.0325 0.0120 0 0 0</pose>
+      <geometry><cylinder><radius>0.023</radius><length>0.003</length></cylinder></geometry>
+      <material>
+        <ambient>0.9 0.9 0.9 0.8</ambient>
+        <diffuse>0.9 0.9 0.9 0.8</diffuse>
+      </material>
+    </visual>
+    <visual name="motor_3_vis">
+      <pose>0.0325 -0.0325 0.0040 0 0 0</pose>
+      <geometry><cylinder><radius>0.005</radius><length>0.014</length></cylinder></geometry>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.2 0.2 0.2 1</diffuse>
+      </material>
+    </visual>
+
+    <collision name="body_col">
+      <geometry><sphere><radius>0.045</radius></sphere></geometry>
+    </collision>
+  </link>
+</model>
+
+
+  </world>
+</sdf>

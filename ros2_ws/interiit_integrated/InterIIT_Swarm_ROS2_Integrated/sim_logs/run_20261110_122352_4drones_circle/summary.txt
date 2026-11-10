@@ -1,0 +1,24 @@
+====================================================================================================
+SUMMARY (FINAL)
+====================================================================================================
+duration            : 4.6 s     drones: 4     task/config: circle / wind=True gust=0.15
+VERDICT             : NEVER_STARTED   flags: none
+final phase         : PLANNING   last controller state: BLOCKED/MISSION_NOT_ACTIVE
+max tracking error  : 0.000 m      closest approach: 0.570 m at t=0.6s
+max tilt            : 0.0 deg   max |xy| excursion: 0.85 m (arena +/-2.78 m)
+safety HOLD entries : 0      REPLAN_REQUIRED seen: 0
+plant               : {}
+last metrics        : {"phase": "PLANNING", "tracking_rmse_m": null, "max_position_error_m": null, "gcs_rmse_m": 0.010028852826857572, "minimum_true_separation_m": 0.57}
+
+phase timeline (t seconds):
+  WAITING_FOR_GCS@0.27 -> PLANNING@1.01
+
+phase            samples   time_s  err_mean  err_max  tilt_max  min_sep
+WAITING_FOR_GCS        4      0.8     0.000    0.000       0.0    0.570
+PLANNING              36      3.6     0.000    0.000       0.0    0.570
+
+per-drone maxima:  D1: track 0.000 m, gcs 0.021 m   D2: track 0.000 m, gcs 0.026 m   D3: track 0.000 m, gcs 0.054 m   D4: track 0.000 m, gcs 0.035 m
+
+controller status counts (messages, ~50 Hz):
+      217  BLOCKED/MISSION_NOT_ACTIVE
+====================================================================================================

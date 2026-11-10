@@ -1,0 +1,47 @@
+=== A. what each raw input adds (nominal flight, 4 drones, mean of 2 seeds) ===
+camera only (ArUco+WhyCon)                   pos xy   2.8 z   1.8 cm | vel xy 0.174 z 0.120 m/s
++ onboard altitude                           pos xy   2.9 z   1.8 cm | vel xy 0.178 z 0.122 m/s
++ altitude + vario                           pos xy   2.9 z   1.3 cm | vel xy 0.178 z 0.088 m/s
++ altitude + vario + raw IMU accel (FULL)    pos xy   1.4 z   1.3 cm | vel xy 0.052 z 0.088 m/s
+
+=== B. camera outage 12-15 s: error INSIDE outage is what the onboard sensors buy you ===
+camera only (ArUco+WhyCon)                   pos xy  36.5 z  16.4 cm | vel xy 0.319 z 0.163 m/s
++ onboard altitude                           pos xy  36.7 z   2.3 cm | vel xy 0.315 z 0.131 m/s
++ altitude + vario                           pos xy  36.7 z   1.9 cm | vel xy 0.315 z 0.088 m/s
++ altitude + vario + raw IMU accel (FULL)    pos xy   6.0 z   1.9 cm | vel xy 0.066 z 0.088 m/s
+
+=== C. gross onboard faults (full config): estimate should stay near camera-only ===
+vario sign flipped                           pos xy   1.4 z   3.6 cm | vel xy 0.052 z 0.161 m/s
+vario scale x1.5                             pos xy   1.4 z   1.8 cm | vel xy 0.052 z 0.083 m/s
+IMU accel sign flipped                       pos xy   3.9 z   1.3 cm | vel xy 0.301 z 0.088 m/s
+IMU yaw offset wrong by 60 deg               pos xy   3.1 z   1.3 cm | vel xy 0.196 z 0.088 m/s
+baro re-zero +0.35 m at 12 s                 pos xy   1.4 z   1.3 cm | vel xy 0.052 z 0.088 m/s
+(reference: camera only)                     pos xy   2.8 z   1.8 cm | vel xy 0.174 z 0.120 m/s
+
+=== D. ablation: remove one algorithm feature from the FULL config (nominal flight) ===
+FULL (final)                                         pos xy   1.4 z   1.3 cm | vel xy 0.052 z 0.088 m/s
+no measurement-time replay (use arrival time)        pos xy   1.9 z   1.6 cm | vel xy 0.051 z 0.104 m/s
+fixed process noise (no adaptive q, 2.5/0.9)         pos xy   1.4 z   1.9 cm | vel xy 0.052 z 0.128 m/s
+no adaptive trust / camera-conflict                  pos xy   1.4 z   1.4 cm | vel xy 0.052 z 0.086 m/s
+no vario bias state                                  pos xy   1.4 z   1.3 cm | vel xy 0.052 z 0.084 m/s
+no accel bias state                                  pos xy   2.1 z   1.3 cm | vel xy 0.087 z 0.088 m/s
+no cam2 (WhyCon) bias state                          pos xy   1.4 z   1.6 cm | vel xy 0.052 z 0.088 m/s
+no accel supervision (guard off)                     pos xy   1.4 z   1.3 cm | vel xy 0.052 z 0.088 m/s
+baro lag assumed 300 ms (not measured)               pos xy   1.4 z   1.9 cm | vel xy 0.052 z 0.139 m/s
+no WhyCon                                            pos xy   1.9 z   1.5 cm | vel xy 0.059 z 0.085 m/s
+legacy v2 tuning (fixed q .9, no adapt, no vario/imu) pos xy   4.7 z   3.2 cm | vel xy 0.232 z 0.173 m/s
+
+=== E. the same gross faults with the protections REMOVED (adaptive trust, camera conflict, accel guard) ===
+vario sign flipped                 with protection: pos xy   1.4 z   3.6 cm | vel xy 0.052 z 0.161 m/s
+                                   WITHOUT:         pos xy   1.4 z  10.7 cm | vel xy 0.052 z 0.302 m/s
+vario scale x1.5                   with protection: pos xy   1.4 z   1.8 cm | vel xy 0.052 z 0.083 m/s
+                                   WITHOUT:         pos xy   1.4 z   3.1 cm | vel xy 0.052 z 0.092 m/s
+IMU accel sign flipped             with protection: pos xy   3.9 z   1.3 cm | vel xy 0.301 z 0.088 m/s
+                                   WITHOUT:         pos xy   3.9 z   1.5 cm | vel xy 0.310 z 0.081 m/s
+IMU yaw offset wrong by 60 deg     with protection: pos xy   3.1 z   1.3 cm | vel xy 0.196 z 0.088 m/s
+                                   WITHOUT:         pos xy   3.1 z   1.5 cm | vel xy 0.196 z 0.081 m/s
+vario bias +0.08 m/s               with protection: pos xy   1.4 z   1.3 cm | vel xy 0.052 z 0.088 m/s
+                                   WITHOUT:         pos xy   1.4 z   2.7 cm | vel xy 0.052 z 0.095 m/s
+
+=== F. timing: 10 drones, every input channel, estimate() called per drone at 50 Hz ===
+whole 10-drone tick (ingest + 10 estimates): mean 9.3 ms, p95 13.8 ms, p99 18.6 ms, max 20.4 ms (budget at 50 Hz: 20 ms)

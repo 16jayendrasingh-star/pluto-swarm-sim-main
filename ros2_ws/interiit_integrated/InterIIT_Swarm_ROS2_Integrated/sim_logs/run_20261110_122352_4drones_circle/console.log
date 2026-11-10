@@ -1,0 +1,18 @@
+[INFO] [launch]: All log files can be found below /home/joker/.ros/log/2026-11-10-12-23-52-940038-LAPTOP-NJC9LBKJ-4940
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [logger_node-1]: process started with pid [4946]
+[INFO] [pybullet_plant_node-2]: process started with pid [4947]
+[INFO] [estimator_node-3]: process started with pid [4948]
+[INFO] [planner_node-4]: process started with pid [4949]
+[INFO] [controller_node-5]: process started with pid [4950]
+[INFO] [metrics_node-6]: process started with pid [4951]
+[pybullet_plant_node-2] pybullet build time: Nov  9 2026 11:25:08
+[logger_node-1] [INFO] [1794313433.594586120] [swarm_sim_logger]: Run log directory: /home/joker/ros2_ws/interiit_integrated/InterIIT_Swarm_ROS2_Integrated/sim_logs/run_20261110_122352_4drones_circle
+[controller_node-5] [WARN] [1794313433.688124695] [swarm_cascaded_controller]: TEST-ONLY PREVIEW: NO ROS /drone_command or actual arming
+[controller_node-5] [WARN] [1794313433.691279801] [swarm_cascaded_controller]: MISSION_NOT_ACTIVE
+[estimator_node-3] [WARN] [1794313433.878996633] [swarm_gcs_v3]: GCS V3: synthetic camera/barometer adapters only; not hardware validated
+[pybullet_plant_node-2] [INFO] [1794313434.083256406] [swarm_pybullet_plant]: PyBullet 3D Swarm Plant ready with 4 Pluto drones (GUI=False, Wind=True).
+[metrics_node-6] [INFO] [1794313434.702599908] [swarm_bench_metrics]: {"phase": "PLANNING", "tracking_rmse_m": null, "max_position_error_m": null, "gcs_rmse_m": 0.006489369277178179, "minimum_true_separation_m": 0.57, "controller_status_counts": {"BLOCKED": 51}, "tracked_samples": 0, "simulation_only": true}
+[metrics_node-6] [INFO] [1794313435.683146641] [swarm_bench_metrics]: {"phase": "PLANNING", "tracking_rmse_m": null, "max_position_error_m": null, "gcs_rmse_m": 0.008648668582924653, "minimum_true_separation_m": 0.57, "controller_status_counts": {"BLOCKED": 101}, "tracked_samples": 0, "simulation_only": true}
+[metrics_node-6] [INFO] [1794313436.683133323] [swarm_bench_metrics]: {"phase": "PLANNING", "tracking_rmse_m": null, "max_position_error_m": null, "gcs_rmse_m": 0.009776293895415648, "minimum_true_separation_m": 0.57, "controller_status_counts": {"BLOCKED": 151}, "tracked_samples": 0, "simulation_only": true}
+[metrics_node-6] [INFO] [1794313437.683286256] [swarm_bench_metrics]: {"phase": "PLANNING", "tracking_rmse_m": null, "max_position_error_m": null, "gcs_rmse_m": 0.010028852826857572, "minimum_true_separation_m": 0.57, "controller_status_counts": {"BLOCKED": 201}, "tracked_samples": 0, "simulation_only": true}

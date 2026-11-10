@@ -1,0 +1,233 @@
+Here is a comprehensive summary of the changes made from the earlier baseline version, what was added, and where each component lives.
+  ──────
+  ### 1. High-Level Evolution
+  The project progressed across three major stages:
+  1. Legacy Baseline: An initial bridge connecting the three standalone components (GCS Z-Estimation V3, Planner V2.1, and Cascaded PID V2.1) using an idealized point-
+  mass plant (75 ms lag), no realistic aerodynamics, and no ground start or visual perception.
+  2. Pluto 1.2 (Primus V5) 6-DoF SDF Plant Upgrade: Replaced the toy point-mass dynamics with full 6-DoF rigid-body simulation driven by Pluto’s real SDF model, adding
+  emulated angle-mode flight control, wind gusts, and position-hold failsafes.
+  3. v4 Full Mission Integration (InterIIT_Swarm_Standalone_Python_Corrected_v4): Integrated the complete ground-to-landing pipeline: simulated overhead RGB-D ray-cast
+  camera, ArUco detection + depth back-projection, camera auto-calibration, multi-phase mission executive, and an independent FaultSupervisor.
+  ──────
+  ### 2. What Was Added & Where
+
+  #### A. Pluto 1.2 SDF Dynamics & Aerodynamics
+  Previously: Toy point-mass with lag; drones had no attitude dynamics and drifted away if commands paused.
+
+  • Location:
+      • model.sdf: Real Pluto airframe geometry, 54 g mass, 3×3 inertia tensor (Iₓₓ, I_{yy}, I_{zz}), and rotor hub positions.
+      • pluto_dynamics.py: 6-DoF rigid-body equations, linear/quadratic drag, motor lag (30 ms), travelling-wave wind field, and onboard FC emulator (Angle P → body-
+      rate PID → mixer).
+      • sdf_plant_node.py: Truth node running physics at 500 Hz (2 ms sub-stepping).
+      • pluto_viewer.py: Created ThreadedViewer so PyBullet/Gazebo GUI rendering runs in a separate thread and cannot starve the real-time physics loops.
+  • Key Fixes:
+      • Start-up drift trim: Pre-trims the FC integrators before release to eliminate the 0.6 m drift caused by slight COM asymmetry.
+      • Attitude wobble compensation: Compares top-mounted ArUco marker height against airframe tilt to prevent false altitude drift in the GCS filter.
+      • Auto-Hold & Auto-Replan: planner_node.py now issues position-hold targets whenever replanning or sensor dropouts occur, preventing wind from carrying the swarm
+      away.
+
+  ──────
+  #### B. Overhead RGB-D Perception & Vision Pipeline (v4)
+
+  Previously: Ideal ground-truth positions fed directly to the estimator.
+  • Location:
+      • v4_rgbd_camera_node.py & v4_render_worker.py: Simulates the overhead RGB-D camera. Performs parallel sliced horizontal-band rendering across multi-core workers
+      to keep frame latency under target thresholds (~60 ms). Publishes standard sensor_msgs/Image.
+      • v4_perception_node.py: Detects ArUco markers, samples metric depth, and back-projects 2D pixels to 3D world coordinates with covariance σ and quality metrics.
+      • rgbd_perception.py: Core perception algorithms from v4.
+      • cv_aruco_compat.py: Compatibility layer bridging Ubuntu 24.04's OpenCV 4.6 with OpenCV 4.7+ ArUco dictionary APIs.
+      • Calibration: Self-calibrates camera intrinsics/extrinsics on startup and caches them in ~/.ros/swarm_v4/ to avoid repeated 1-minute initializations.
+
+  ──────
+  #### C. Mission Executive & Fault Supervisor (v4)
+
+  Previously: Simple direct transitions without preflight checks, identity validation, or safe landing.
+
+  • Location:
+      • v4_executive_node.py: Full finite state machine:
+
+
+    DISCOVER → Preflight → Staggered TAKEOFF (ID check) → SETTLE → PLAN (Hungarian + A*) → ACQUIRE → WAVE → TRANSITION → LAND
+
+  • v4_supervisor_node.py & supervisor.py: Independent safety watchdog placed between the mission executive and the controller. Manages safety gates (CONTINUE → HOLD →
+  LAND) and triggers immediate disarming on touchdown, flip, or runaway detection.
+  • v4_plant_node.py: Drones start disarmed on the ground, simulates delayed RC link, and acts as the simulation's /clock authority so host/WSL2 CPU stalls don't
+  trigger false failsafes.
+  ──────
+  #### D. Controller & Estimator Upgrades
+
+  • Location:
+      • core.py & timing.py: Upgraded with the v4 tiered CoupledSafety gate (0.8 s horizon), support for TAKEOFF, SETTLE, HOLD, and LAND phases, and fallback hover.
+      • estimator_node.py: Added v4_mode:=true switch to fuse metric RGB-D observations with bias-corrected baro data (no vario reliance).
+
+  ──────
+  #### E. Test Suite, Launchers & Logging
+
+  • Location:
+      • standalone_v4/: Full suite of 196 unit/integration tests and offline diagnostics from the pure-Python v4 package.
+      • run_v4_mission.sh: Single command launcher for the end-to-end v4 ROS 2 mission.
+      • run_simulation.sh: Launcher for the legacy 6-DoF SDF/PyBullet simulation pipeline.
+      • sim_logs/: Automated logging containing run logs, console.log, timeseries.csv, and run summaries in index.txt.
+      • Detailed documentation in V4_INTEGRATION.md and PLUTO_SDF_PLANT.md.*
+
+
+
+
+I'll pull the exact diff and current line numbers so I can point to precise locations.
+
+  Made 1 scratchpad edit +11, ran 1 shell command
+
+The changes come in two groups. Most were made by the previous Claude session in its last half hour before the crash. One small fix is mine, from this session. Everything is under ~/ros2_ws/interiit_integrated/InterIIT_Swarm_ROS2_Integrated/src/.
+
+The main change: event-driven controller (tick_on_estimate)
+
+The problem. The controller ran on its own fixed 20 ms timer, while the estimator publishes on its own schedule. The two were out of step, so the controller often acted on an estimate that was already up to one tick old. With the camera delay on top, that extra lag was enough to make the drones bob up and down at about 0.4 Hz, with roughly 40–50 mm of vertical oscillation. The standalone v4 sim avoids this because it computes the estimate and the command in the same step.
+
+The fix. The controller now runs its control step as soon as the estimator's update for every drone has arrived. The timer is kept only as a backup.
+
+swarm_cascaded_controller/swarm_cascaded_controller/ros_node.py
+
+┌─────────┬────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┬────────────────────────────────────┐
+│  Line   │                                                        What                                                        │                Who                 │
+├─────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────┤
+│ 57      │ New parameter tick_on_estimate (default False inside the node)                                                     │ previous session                   │
+├─────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────┤
+│ 115–117 │ Reads the parameter and sets up last_tick_t (time of last control step) and batch_pending                          │ previous session; batch_pending is │
+│         │                                                                                                                    │  mine                              │
+├─────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────┤
+│ 118     │ Timer now calls timer_tick instead of tick directly                                                                │ previous session                   │
+├─────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────┤
+│ 123–126 │ New timer_tick(), the backup timer: in event mode it only runs a control step if none has happened for 1.5× the    │ previous session                   │
+│         │ tick period (30 ms), i.e. the estimator went quiet                                                                 │                                    │
+├─────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────┤
+│ 136–141 │ Trigger in on_health(): each drone's health message marks that drone as received; once all drones are in, run the  │ previous session; trigger rule     │
+│         │ control step (at most one step per 0.6× the tick period)                                                           │ rewritten by me                    │
+├─────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────────────────────────────────┤
+│ 196–197 │ tick() records when it ran and clears the received set                                                             │ previous session; clearing line is │
+│         │                                                                                                                    │  mine                              │
+└─────────┴────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┴────────────────────────────────────┘
+
+My fix (this session). The previous version ran the control step when the health message for self.ids[-1] arrived. self.ids is sorted as text, so with 10 drones the last entry is D9, not D10. The estimator publishes D1…D10 in order, so the step would have run before D10's data arrived, and D10 would always be one cycle behind. Now the step only runs once every drone's health has arrived, whatever the order. 4 lines changed.
+
+swarm_integration/launch/v4_mission.launch.py
+
+┌─────────┬────────────────────────────────────────────────────┐
+│  Line   │                        What                        │
+├─────────┼────────────────────────────────────────────────────┤
+│ 87      │ Passes tick_on_estimate to the controller node     │
+├─────────┼────────────────────────────────────────────────────┤
+│ 145–146 │ New launch argument tick_on_estimate, default true │
+└─────────┴────────────────────────────────────────────────────┘
+
+So every v4 launch now uses the event-driven mode. Use tick_on_estimate:=false to get the old timer behaviour back.
+
+Other changes the previous session made while diagnosing the oscillation
+
+These were added to narrow down the cause. They don't change default behaviour.
+
+v4_mission.launch.py
+- Lines 60 and 143: launch argument baro_report_sigma_m (default 0.04 m), the barometer noise level the estimator assumes. Raising it effectively makes the estimator ignore the barometer. It was used to test whether the baro caused the oscillation; it didn't.
+- Lines 61 and 144: launch argument heading_zero (default false), passed to the plant node.
+
+swarm_integration/swarm_integration/v4_plant_node.py
+- Lines 78, 119 and 365: the heading_zero parameter. When true, the plant reports a heading of 0 instead of the drone's real yaw, matching the standalone sim. It was used to test whether yaw feedback mattered; it helped a little but wasn't the cause.
+- Lines 116, 178 and 391–392: a diagnostic that measures how long a controller command takes to reach the plant (rc_transport_ms_mean/max) and adds it to the plant status. It measured about 0 ms on average, which ruled out transport delay.
+
+swarm_integration/swarm_integration/estimator_node.py
+- Lines 134–135: four extra fields in each /swarm/<id>/estimator_health message: rejected (counts of rejected sensor readings), adaptive (filter scaling factors), baro_bias_m and filter_ms (filter compute time). These are diagnostics only and ruled out rejected readings and slow filter compute.
+
+Non-code changes (this session)
+
+- Backup: ~/backups/src_20261110_post_crash_pre_event_test/ is a copy of src/ taken after the crash and before my fix. Running diff -ru against it shows exactly my 4-line change. It sits outside the workspace so colcon doesn't find duplicate packages.
+- Rebuild: I rebuilt both packages with colcon build --symlink-install. pyflakes was clean and all 39 controller tests pass.
+- Results: everything is in ~/swarm_sim_logs/event_driven_20261110/.
+- Helper scripts: these are temporary and live in my scratchpad, not your project.
+
+One caveat: the workspace isn't under git, so the "past version" is only recorded in that backup and in the previous session's history. Running git init and committing now would give you a proper baseline for future changes. Want me to set that up?
+
+✻ Cooked for 34s · done 6:04 PM
+
+※ recap: We're fixing the drones' vertical wobble in the ROS simulation, and the event-driven controller roughly halved it and got the 4-drone circle mission completing. Next, once your own simulation run has finished, I'll re-run the interrupted occlusion_D2 test. (disable recaps in /config)
+
+❯ C:\Users\Jayendra\OneDrive\Desktop\InterIIT_Swarm_Standalone_Python_Corrected_v4 (1).zip have u added every functionaltiy of this file to our prvious one or not
+
+I'll take inventory of the zip first, without executing anything from it, then map each part to the integrated workspace.
+
+  Ran 1 shell command
+
+I'm comparing every Python file in the zip by content hash against its intended spot, both under src/ and in the standalone_v4/ copy. · summary
+
+  Made 1 scratchpad edit +43, ran 1 shell command
+
+30 library files match the zip and 4 differ slightly, with none missing; the README and docs still need locating, and next I'll check the 4 differing files and whether features are reachable from ROS. · summary
+
+  Made 1 scratchpad edit +43, ran 1 shell command
+
+Two things still to check: the outlier_packet fault doesn't appear in any ROS node, and the run.py regex didn't catch its options. I'll also map the MissionConfig fields to launch arguments.
+
+  Made 1 scratchpad edit +27, ran 1 shell command
+
+Yes, essentially everything from the zip is in the integrated workspace. I checked all 182 files in the zip by content hash, then checked feature by feature. There are 4 small, intentional compatibility edits and a handful of tuning knobs that aren't exposed as launch arguments.
+
+Where each part of the zip lives
+
+┌───────────────────────────────────────────────────────────────────────┬──────────────────────────────────────────────────────────┬────────────────────────────────┐
+│                             Zip contents                              │                     In the workspace                     │             Status             │
+├───────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────┼────────────────────────────────┤
+│ swarm_simulation/, swarm_state_layer/, swarm_planner/, swarm_mission/ │ src/swarm_integration/<same names>/                      │ 26 files identical, 4 differ   │
+│  (library code)                                                       │                                                          │ slightly (below)               │
+├───────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────┼────────────────────────────────┤
+│ swarm_cascaded_controller/ (core, supervisor, timing)                 │ src/swarm_cascaded_controller/swarm_cascaded_controller/ │ identical                      │
+├───────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────┼────────────────────────────────┤
+│ run.py, examples/, tests/, tools/, diagnostics/, validation/,         │ standalone_v4/                                           │ 142 files identical;           │
+│ calibrations/, legacy/, sample_output/                                │                                                          │ pytest.ini differs             │
+├───────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────────┼────────────────────────────────┤
+│ README.md and the 4 docs files                                        │ docs/v4/ (README renamed STANDALONE_V4_README.md)        │ identical                      │
+└───────────────────────────────────────────────────────────────────────┴──────────────────────────────────────────────────────────┴────────────────────────────────┘
+
+The 4 differences are compatibility and performance fixes, not changes to the algorithms. They're needed because ROS 2 Jazzy on Ubuntu 24.04 ships OpenCV 4.6 and pytest 7.4, while the zip assumes newer versions:
+1. swarm_simulation/__init__.py and swarm_state_layer/__init__.py load an adapter (cv_aruco_compat) for OpenCV 4.6's older marker-detection (aruco) API.
+2. swarm_simulation/rgbd_camera.py falls back to cv2.undistortPointsIter on older OpenCV; it's the same solver under an older name.
+3. swarm_state_layer/rgbd_perception.py draws each marker mask inside its bounding box instead of a full-frame image. This selects exactly the same pixels, just faster.
+4. standalone_v4/pytest.ini adds -p no:nose, so pytest 7.4 doesn't mistake a test helper named setup() for a module hook.
+
+Each part of the standalone mission → ROS node
+
+┌────────────────────────────────────────────────────────────────────────────────────────────┬─────────────────────┐
+│                                      Standalone part                                       │      ROS node       │
+├────────────────────────────────────────────────────────────────────────────────────────────┼─────────────────────┤
+│ Mission executive (phases, preflight, Hungarian planning, wave, transitions, landing)      │ v4_executive_node   │
+├────────────────────────────────────────────────────────────────────────────────────────────┼─────────────────────┤
+│ Fault supervisor (CONTINUE → HOLD → LAND)                                                  │ v4_supervisor_node  │
+├────────────────────────────────────────────────────────────────────────────────────────────┼─────────────────────┤
+│ 6-DoF plant, RC link delay/jitter/loss, model mismatch, barometer model, firmware failsafe │ v4_plant_node       │
+├────────────────────────────────────────────────────────────────────────────────────────────┼─────────────────────┤
+│ Ray-cast RGB-D camera and its calibration                                                  │ v4_rgbd_camera_node │
+├────────────────────────────────────────────────────────────────────────────────────────────┼─────────────────────┤
+│ Camera marker detection (RGB-D perception)                                                 │ v4_perception_node  │
+├────────────────────────────────────────────────────────────────────────────────────────────┼─────────────────────┤
+│ State estimator (camera + barometer fusion)                                                │ estimator_node      │
+├────────────────────────────────────────────────────────────────────────────────────────────┼─────────────────────┤
+│ Cascaded controller                                                                        │ controller_node     │
+└────────────────────────────────────────────────────────────────────────────────────────────┴─────────────────────┘
+
+All 3 fault types are supported through faults_json:=:
+- marker_occlusion (camera node)
+- baro_jump (plant node)
+- outlier_packet (perception node)
+
+What isn't exposed as a ROS option
+
+Standalone settings with no launch argument. The ROS version uses the library defaults:
+- ctl_overrides / est_overrides: the standalone mission's controller/estimator tuning hooks. In ROS you'd change the node parameters instead.
+- depth_noise: the camera depth-noise level.
+- start_bounds: the area where random start positions are generated. You can still set exact starts with starts_json:=.
+- control_dt: replaced by the controller's own publish_hz parameter (same effect).
+
+The other run.py modes are standalone-only. These are the older v3 benchmarks: nominal, headon, planner, estimator, vision-ground and full-flight. They aren't ROS launches, but the code is all there and still runs from standalone_v4/ with plain Python. Only --mode mission has a ROS equivalent (run_v4_mission.sh).
+
+Caveat
+
+"Present" isn't the same as "behaves identically". As the earlier tests showed, the ROS pipeline still has more vertical oscillation than the standalone (about 21 mm vs 7–15 mm) and fails the 6-drone circle → line transition. That's the timing behaviour between nodes, not missing code.
+
+If you want any of those missing settings exposed as launch arguments, I can add them. I can also run the standalone test suite against the integrated libraries to confirm they still pass, once your simulation run has finished so the two don't compete for CPU.

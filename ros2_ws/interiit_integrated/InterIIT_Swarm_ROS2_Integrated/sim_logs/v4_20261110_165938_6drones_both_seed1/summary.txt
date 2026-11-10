@@ -1,0 +1,30 @@
+====================================================================================================
+SUMMARY (FINAL)
+====================================================================================================
+duration            : 64.6 s     drones: 6     task/config: None / wind=None gust=None
+VERDICT             : NEVER_REACHED_WAVE   flags: none
+final phase         : ACQUIRE   last controller state: SAFE_CANDIDATE/-
+max tracking error  : 0.121 m      closest approach: 0.564 m at t=22.8s
+max tilt            : 4.0 deg   max |xy| excursion: 2.04 m (arena +/-2.78 m)
+safety HOLD entries : 0      REPLAN_REQUIRED seen: 0
+plant               : {"model": "v4 RigidBodyQuad 6-DoF (PROVISIONAL parameters)", "armed": {"D1": true, "D2": true, "D3": true, "D4": true, "D5": true, "D6": true}, "on_ground": 0, "max_tilt_deg": 1.29, "touchdown_impact_speeds_m_s": {"D1": 0.0, "D2": 0.0, "D3": 0.0, "D4": 0.0, "D5": 0.0, "D6": 0.0}, "hard_landings": [], "rc_packets_sent": 17580, "rc_packets_lost": 0, "faults_injected": [], "sim_time_s": 1794330047.523954, "host_stall_paused_s": 0.0, "real_time_factor": 0.5, "rc_transport_ms_mean": 3.1, "rc_transport_ms_max": 20.0, "physics_tick_ms_p50": 1.08, "physics_tick_ms_p99": 12.39, "viewer_ms_p50": 0.5, "viewer_ms_p99": 10.2, "viewer_errors": 0}
+last metrics        : {"phase": "ACQUIRE", "tracking_rmse_m": 0.03867760187027281, "max_position_error_m": 0.10394530871321352, "gcs_rmse_m": 0.013522620072093781, "minimum_true_separation_m": 0.5639889965710709}
+
+phase timeline (t seconds):
+  WAITING_FOR_GCS@0.0 -> WAIT_SENSORS@0.21 -> DISCOVER@3.97 -> TAKEOFF@4.19 -> SETTLE@10.71 -> ACQUIRE@11.91 -> RECOVERY@15.81 -> ACQUIRE@17.69 -> RECOVERY@19.13 -> ACQUIRE@20.61 -> RECOVERY@21.79 -> ACQUIRE@23.81 -> RECOVERY@25.11 -> ACQUIRE@26.85 -> RECOVERY@48.35 -> ACQUIRE@49.39 -> RECOVERY@61.95 -> ACQUIRE@63.23
+
+phase            samples   time_s  err_mean  err_max  tilt_max  min_sep
+WAITING_FOR_GCS        2      0.5     0.000    0.000       0.0    1.048
+WAIT_SENSORS          37      3.7     0.000    0.000       0.0    1.048
+DISCOVER               2      0.2     0.000    0.000       0.0    1.048
+TAKEOFF               66      6.6     0.080    0.108       0.6    1.045
+SETTLE                12      1.2     0.055    0.081       0.8    1.029
+ACQUIRE              433     43.3     0.059    0.121       3.9    0.575
+RECOVERY              94      9.4     0.039    0.068       4.0    0.564
+
+per-drone maxima:  D1: track 0.092 m, gcs 0.052 m   D2: track 0.119 m, gcs 0.056 m   D3: track 0.108 m, gcs 0.051 m   D4: track 0.107 m, gcs 0.049 m   D5: track 0.104 m, gcs 0.053 m   D6: track 0.121 m, gcs 0.056 m
+
+controller status counts (messages, ~50 Hz):
+     3015  SAFE_CANDIDATE/-
+      206  BLOCKED/MISSION_NOT_ACTIVE
+====================================================================================================

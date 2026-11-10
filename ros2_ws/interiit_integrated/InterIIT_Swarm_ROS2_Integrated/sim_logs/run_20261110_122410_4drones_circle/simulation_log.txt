@@ -1,0 +1,240 @@
+====================================================================================================
+SWARM SIMULATION RUN LOG
+====================================================================================================
+run directory : /home/joker/ros2_ws/interiit_integrated/InterIIT_Swarm_ROS2_Integrated/sim_logs/run_20261110_122410_4drones_circle
+started       : 2026-11-10T12:24:11
+host          : LAPTOP-NJC9LBKJ  python 3.12.3  Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39
+drones        : 4  ['D1', 'D2', 'D3', 'D4']
+
+-- launch configuration --
+  command_delay_s          = 0.03
+  drones                   = 4
+  dropout_start            = -1.0
+  enable_wind              = True
+  gui                      = True
+  headon_speed             = 0.3
+  inject_headon_start      = -1.0
+  plant_lag(legacy)        = 0.075
+  schedule                 = parallel
+  simulator                = pybullet
+  task                     = circle
+  tau_motor_s              = 0.03
+  thrust_scale             = 1.0
+  twr                      = 2.0
+  viewer                   = pybullet
+  wave_seconds             = 8.0
+  wind_gust_amp            = 0.15
+  wind_mean_x              = 0.4
+  wind_mean_y              = 0.2
+
+-- Pluto 1.2 (Primus V5) model from SDF --
+  source                 : /home/joker/ros2_ws/interiit_integrated/InterIIT_Swarm_ROS2_Integrated/install/swarm_integration/share/swarm_integration/models/pluto_1_2/model.sdf
+  mass                   : 54.00 g
+  inertia diag (kg m^2)  : Ixx 6.8549e-05  Iyy 7.0321e-05  Izz 1.3220e-04
+  COM offset (mm)        : [-0.015, -0.013, 0.373]
+  rotor hubs (m, vs COM) : [[0.0455, -0.0463, 0.0107], [0.0455, 0.0456, 0.0107], [-0.0464, 0.0456, 0.0109], [-0.0464, -0.0463, 0.0099]]
+  ground clearance       : 23.6 mm   marker height 24.8 mm
+-- ASSUMED propulsion / flight-controller defaults (not in SDF; launch overrides listed above) --
+  motor.twr              = 2.0
+  motor.omega_max        = 3000.0
+  motor.c_q              = 0.012
+  motor.tau_motor_s      = 0.03
+  motor.drag_lin         = 0.01
+  motor.drag_quad        = 0.012
+  motor.rot_drag         = 2e-06
+  motor.spin             = (1.0, -1.0, 1.0, -1.0)
+  motor.thrust_scale     = 1.0
+  fc.rc_per_rad_roll     = 350.0
+  fc.rc_per_rad_pitch    = 350.0
+  fc.rc_per_radps_yaw    = 100.0
+  fc.rc_per_mps2_thrust  = 75.0
+  fc.hover_rc            = 1500.0
+  fc.roll_sign           = 1.0
+  fc.pitch_sign          = 1.0
+  fc.yaw_sign            = 1.0
+  fc.k_angle             = 10.0
+  fc.rate_max            = 6.0
+  fc.kp_rate             = 35.0
+  fc.ki_rate             = 25.0
+  fc.kd_rate             = 0.25
+  fc.kp_yaw              = 20.0
+  fc.ki_yaw              = 10.0
+  fc.i_limit             = 40.0
+  fc.gyro_sigma          = 0.004
+  fc.att_sigma           = 0.0035
+  fc.d_lpf_hz            = 60.0
+
+-- column guide --
+  SNAPSHOT: phase | ctrl status | max tracking err (truth vs planner ref) | min pairwise separation |
+            max tilt | wind | motor saturation | physics tick ms | GCS(estimate) error
+  EVENT kinds: PHASE (planner state change), CTRL (controller status change), HOLD, TILT, SAT, SEP, ARENA, HEALTH, NOTE
+====================================================================================================
+
+[t=    0.16s 12:24:11] CTRL       NONE/- -> BLOCKED/MISSION_NOT_ACTIVE
+[t=    0.17s 12:24:11] PHASE      NO_STATUS -> WAITING_FOR_GCS  (after 0.17s)  Need fresh flight-ready estimates
+[t=    1.02s] SNAPSHOT waiting for ground truth from all 4 drones
+[t=    2.02s 12:24:13] SNAPSHOT phase=WAITING_FOR_GCS ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.570m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0  phys_ms_p99=-  gcs_err_max=0.013m
+[t=    2.08s 12:24:13] PHASE      WAITING_FOR_GCS -> PLANNING  (after 1.91s)  Planning worker started
+[t=    3.02s 12:24:14] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.570m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0  phys_ms_p99=-  gcs_err_max=0.008m
+[t=    4.02s 12:24:15] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.570m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0  phys_ms_p99=-  gcs_err_max=0.010m
+[t=    5.02s 12:24:16] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.570m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0  phys_ms_p99=-  gcs_err_max=0.008m
+    per-drone @ t=5.0s (phase PLANNING, ref none/stale)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( -0.855, +0.000,+0.900)  (+0.000,+0.000,+0.000)  ( +nan, +nan,  +nan)       nan       0.008
+    D2   ( -0.285, +0.000,+0.900)  (+0.000,+0.000,+0.000)  ( +nan, +nan,  +nan)       nan       0.006
+    D3   ( +0.285, +0.000,+0.900)  (+0.000,+0.000,+0.000)  ( +nan, +nan,  +nan)       nan       0.004
+    D4   ( +0.855, +0.000,+0.900)  (+0.000,+0.000,+0.000)  ( +nan, +nan,  +nan)       nan       0.007
+[t=    6.02s 12:24:17] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.570m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0  phys_ms_p99=-  gcs_err_max=0.012m
+[t=    6.75s 12:24:17] PHASE      PLANNING -> ACQUIRE  (after 4.67s)  
+[t=    6.77s 12:24:17] CTRL       BLOCKED/MISSION_NOT_ACTIVE -> SAFE_CANDIDATE/-
+[t=    7.02s 12:24:18] SNAPSHOT phase=ACQUIRE         ctrl=SAFE_CANDIDATE/-                        err_max=0.016m  min_sep=0.565m  tilt_max=0.0deg  wind=(+0.58,+0.22)  sat=0  phys_ms_p99=-  gcs_err_max=0.012m
+[t=    7.24s 12:24:18] PHASE      ACQUIRE -> RECOVERY  (after 0.49s)  
+[t=    7.24s 12:24:18] NOTE       planner warning pairs ['D1/D2'] yield=['D1', 'D2'] max_nominal_tracking_error=0.0301
+[t=    8.02s 12:24:19] SNAPSHOT phase=RECOVERY        ctrl=SAFE_CANDIDATE/-                        err_max=0.022m  min_sep=0.540m  tilt_max=0.0deg  wind=(+0.57,+0.24)  sat=0  phys_ms_p99=-  gcs_err_max=0.012m
+[t=    8.14s 12:24:19] CTRL       SAFE_CANDIDATE/- -> BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH
+[t=    8.18s 12:24:19] PHASE      RECOVERY -> HOLD  (after 0.94s)  replanning while holding position
+[t=    8.18s 12:24:19] HOLD       safety hold #1: replanning while holding position
+[t=    8.21s 12:24:19] CTRL       BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH -> SAFE_CANDIDATE/-
+[t=    9.02s 12:24:20] SNAPSHOT phase=HOLD            ctrl=SAFE_CANDIDATE/-                        err_max=0.038m  min_sep=0.546m  tilt_max=0.0deg  wind=(+0.58,+0.18)  sat=0  phys_ms_p99=-  gcs_err_max=0.012m
+[t=    9.86s 12:24:20] CTRL       SAFE_CANDIDATE/- -> BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH
+[t=    9.87s 12:24:20] CTRL       BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH -> SAFE_CANDIDATE/-
+[t=   10.02s 12:24:21] SNAPSHOT phase=HOLD            ctrl=SAFE_CANDIDATE/-                        err_max=0.032m  min_sep=0.553m  tilt_max=0.0deg  wind=(+0.58,+0.19)  sat=0  phys_ms_p99=-  gcs_err_max=0.020m
+    per-drone @ t=10.0s (phase HOLD, ref fresh)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( -0.748, +0.040,+0.887)  (-0.010,+0.006,-0.012)  ( +nan, +nan,  +nan)     0.025       0.020
+    D2   ( -0.200, -0.068,+0.886)  (+0.004,+0.003,+0.002)  ( +nan, +nan,  +nan)     0.024       0.005
+    D3   ( +0.310, +0.144,+0.881)  (+0.002,-0.001,-0.006)  ( +nan, +nan,  +nan)     0.032       0.010
+    D4   ( +0.858, +0.015,+0.906)  (+0.002,-0.009,-0.004)  ( +nan, +nan,  +nan)     0.026       0.005
+[t=   10.50s 12:24:21] CTRL       SAFE_CANDIDATE/- -> BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH
+[t=   10.53s 12:24:21] CTRL       BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH -> SAFE_CANDIDATE/-
+[t=   11.02s 12:24:22] SNAPSHOT phase=HOLD            ctrl=SAFE_CANDIDATE/-                        err_max=0.030m  min_sep=0.546m  tilt_max=0.0deg  wind=(+0.59,+0.17)  sat=0  phys_ms_p99=-  gcs_err_max=0.011m
+[t=   11.76s 12:24:22] CTRL       SAFE_CANDIDATE/- -> BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH
+[t=   11.79s 12:24:22] CTRL       BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH -> SAFE_CANDIDATE/-
+[t=   12.02s 12:24:23] SNAPSHOT phase=HOLD            ctrl=SAFE_CANDIDATE/-                        err_max=0.019m  min_sep=0.547m  tilt_max=0.0deg  wind=(+0.55,+0.19)  sat=0  phys_ms_p99=-  gcs_err_max=0.012m
+[t=   12.92s 12:24:23] PHASE      HOLD -> ACQUIRE  (after 4.74s)  
+[t=   13.02s 12:24:24] SNAPSHOT phase=ACQUIRE         ctrl=SAFE_CANDIDATE/-                        err_max=0.035m  min_sep=0.543m  tilt_max=0.0deg  wind=(+0.56,+0.16)  sat=0  phys_ms_p99=-  gcs_err_max=0.011m
+[t=   13.10s 12:24:24] PHASE      ACQUIRE -> RECOVERY  (after 0.18s)  
+[t=   13.10s 12:24:24] NOTE       planner warning pairs ['D2/D3'] yield=['D2', 'D3'] max_nominal_tracking_error=0.0316
+[t=   13.55s 12:24:24] PHASE      RECOVERY -> HOLD  (after 0.45s)  replanning while holding position
+[t=   13.55s 12:24:24] HOLD       safety hold #2: replanning while holding position
+[t=   14.02s 12:24:25] SNAPSHOT phase=HOLD            ctrl=SAFE_CANDIDATE/-                        err_max=0.038m  min_sep=0.544m  tilt_max=0.0deg  wind=(+0.55,+0.15)  sat=0  phys_ms_p99=-  gcs_err_max=0.015m
+[t=   15.02s 12:24:26] SNAPSHOT phase=HOLD            ctrl=SAFE_CANDIDATE/-                        err_max=0.009m  min_sep=0.532m  tilt_max=0.0deg  wind=(+0.55,+0.24)  sat=0  phys_ms_p99=-  gcs_err_max=0.011m
+    per-drone @ t=15.0s (phase HOLD, ref fresh)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( -0.716, +0.034,+0.895)  (+0.000,-0.006,+0.003)  ( +nan, +nan,  +nan)     0.002       0.006
+    D2   ( -0.192, -0.064,+0.889)  (-0.016,+0.005,-0.000)  ( +nan, +nan,  +nan)     0.007       0.011
+    D3   ( +0.313, +0.187,+0.903)  (+0.003,+0.020,-0.003)  ( +nan, +nan,  +nan)     0.005       0.005
+    D4   ( +0.846, -0.013,+0.905)  (+0.004,+0.004,-0.010)  ( +nan, +nan,  +nan)     0.009       0.011
+[t=   16.02s 12:24:27] SNAPSHOT phase=HOLD            ctrl=SAFE_CANDIDATE/-                        err_max=0.010m  min_sep=0.528m  tilt_max=0.0deg  wind=(+0.57,+0.22)  sat=0  phys_ms_p99=-  gcs_err_max=0.014m
+[t=   17.02s 12:24:28] SNAPSHOT phase=HOLD            ctrl=SAFE_CANDIDATE/-                        err_max=0.010m  min_sep=0.526m  tilt_max=0.0deg  wind=(+0.63,+0.18)  sat=0  phys_ms_p99=-  gcs_err_max=0.015m
+[t=   17.42s 12:24:28] CTRL       SAFE_CANDIDATE/- -> BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH
+[t=   17.45s 12:24:28] CTRL       BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH -> SAFE_CANDIDATE/-
+[t=   18.02s 12:24:29] SNAPSHOT phase=HOLD            ctrl=SAFE_CANDIDATE/-                        err_max=0.010m  min_sep=0.527m  tilt_max=0.0deg  wind=(+0.55,+0.17)  sat=0  phys_ms_p99=-  gcs_err_max=0.010m
+[t=   18.54s 12:24:29] PHASE      HOLD -> ACQUIRE  (after 4.99s)  
+[t=   19.02s 12:24:30] SNAPSHOT phase=ACQUIRE         ctrl=SAFE_CANDIDATE/-                        err_max=0.024m  min_sep=0.535m  tilt_max=0.0deg  wind=(+0.52,+0.16)  sat=0  phys_ms_p99=-  gcs_err_max=0.007m
+[t=   20.02s 12:24:31] SNAPSHOT phase=ACQUIRE         ctrl=SAFE_CANDIDATE/-                        err_max=0.024m  min_sep=0.592m  tilt_max=0.0deg  wind=(+0.50,+0.18)  sat=0  phys_ms_p99=-  gcs_err_max=0.010m
+    per-drone @ t=20.0s (phase ACQUIRE, ref fresh)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( -0.435, +0.119,+0.896)  (+0.212,+0.055,+0.006)  ( +nan, +nan,  +nan)     0.019       0.010
+    D2   ( -0.075, -0.351,+0.900)  (+0.081,-0.158,+0.005)  ( +nan, +nan,  +nan)     0.019       0.008
+    D3   ( +0.177, +0.421,+0.900)  (-0.067,+0.143,-0.013)  ( +nan, +nan,  +nan)     0.024       0.010
+    D4   ( +0.545, -0.064,+0.897)  (-0.217,-0.053,-0.004)  ( +nan, +nan,  +nan)     0.009       0.009
+[t=   20.72s 12:24:31] PHASE      ACQUIRE -> RECOVERY  (after 2.18s)  
+[t=   21.02s 12:24:32] SNAPSHOT phase=RECOVERY        ctrl=SAFE_CANDIDATE/-                        err_max=0.019m  min_sep=0.565m  tilt_max=0.0deg  wind=(+0.56,+0.23)  sat=0  phys_ms_p99=-  gcs_err_max=0.010m
+[t=   21.16s 12:24:32] PHASE      RECOVERY -> HOLD  (after 0.44s)  replanning while holding position
+[t=   21.16s 12:24:32] HOLD       safety hold #3: replanning while holding position
+[t=   21.18s 12:24:32] PHASE      HOLD -> ACQUIRE  (after 0.02s)  
+[t=   21.76s 12:24:32] PHASE      ACQUIRE -> RECOVERY  (after 0.58s)  
+[t=   21.76s 12:24:32] NOTE       planner warning pairs ['D1/D3'] yield=['D1', 'D3'] max_nominal_tracking_error=0.0311
+[t=   21.80s 12:24:32] NOTE       planner warning pairs ['D2/D4'] yield=['D2', 'D4'] max_nominal_tracking_error=0.0263
+[t=   22.02s 12:24:33] SNAPSHOT phase=RECOVERY        ctrl=SAFE_CANDIDATE/-                        err_max=0.028m  min_sep=0.577m  tilt_max=0.0deg  wind=(+0.54,+0.18)  sat=0  phys_ms_p99=-  gcs_err_max=0.013m
+[t=   22.40s 12:24:33] PHASE      RECOVERY -> HOLD  (after 0.65s)  replanning while holding position
+[t=   22.40s 12:24:33] HOLD       safety hold #4: replanning while holding position
+[t=   22.40s 12:24:33] PHASE      HOLD -> ACQUIRE  (after 0.00s)  
+[t=   23.02s 12:24:34] SNAPSHOT phase=ACQUIRE         ctrl=SAFE_CANDIDATE/-                        err_max=0.018m  min_sep=0.577m  tilt_max=0.0deg  wind=(+0.58,+0.25)  sat=0  phys_ms_p99=-  gcs_err_max=0.016m
+[t=   23.06s 12:24:34] PHASE      ACQUIRE -> RECOVERY  (after 0.65s)  
+[t=   23.06s 12:24:34] NOTE       planner warning pairs ['D3/D4'] yield=['D3', 'D4'] max_nominal_tracking_error=0.0326
+[t=   23.50s 12:24:34] PHASE      RECOVERY -> HOLD  (after 0.45s)  replanning while holding position
+[t=   23.50s 12:24:34] HOLD       safety hold #5: replanning while holding position
+[t=   23.51s 12:24:34] PHASE      HOLD -> ACQUIRE  (after 0.00s)  
+[t=   24.02s 12:24:35] SNAPSHOT phase=ACQUIRE         ctrl=SAFE_CANDIDATE/-                        err_max=0.018m  min_sep=0.598m  tilt_max=0.0deg  wind=(+0.53,+0.22)  sat=0  phys_ms_p99=-  gcs_err_max=0.012m
+[t=   24.68s 12:24:35] PHASE      ACQUIRE -> WAVE  (after 1.17s)  
+[t=   25.02s 12:24:36] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.007m  min_sep=0.597m  tilt_max=0.0deg  wind=(+0.49,+0.14)  sat=0  phys_ms_p99=-  gcs_err_max=0.006m
+    per-drone @ t=25.0s (phase WAVE, ref fresh)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( -0.358, +0.141,+0.893)  (+0.003,-0.000,-0.019)  ( +nan, +nan,  +nan)     0.006       0.005
+    D2   ( -0.053, -0.382,+0.893)  (+0.006,+0.006,-0.027)  ( +nan, +nan,  +nan)     0.007       0.004
+    D3   ( +0.161, +0.441,+0.901)  (-0.012,+0.001,+0.005)  ( +nan, +nan,  +nan)     0.004       0.005
+    D4   ( +0.466, -0.087,+0.903)  (-0.009,+0.010,+0.006)  ( +nan, +nan,  +nan)     0.005       0.006
+[t=   26.02s 12:24:37] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.011m  min_sep=0.598m  tilt_max=0.0deg  wind=(+0.58,+0.15)  sat=0  phys_ms_p99=-  gcs_err_max=0.014m
+[t=   27.02s 12:24:38] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.019m  min_sep=0.598m  tilt_max=0.0deg  wind=(+0.53,+0.21)  sat=0  phys_ms_p99=-  gcs_err_max=0.009m
+[t=   28.02s 12:24:39] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.022m  min_sep=0.600m  tilt_max=0.0deg  wind=(+0.51,+0.23)  sat=0  phys_ms_p99=-  gcs_err_max=0.011m
+[t=   29.02s 12:24:40] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.025m  min_sep=0.598m  tilt_max=0.0deg  wind=(+0.55,+0.23)  sat=0  phys_ms_p99=-  gcs_err_max=0.012m
+[t=   30.02s 12:24:41] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.029m  min_sep=0.595m  tilt_max=0.0deg  wind=(+0.56,+0.17)  sat=0  phys_ms_p99=-  gcs_err_max=0.016m
+    per-drone @ t=30.0s (phase WAVE, ref fresh)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( -0.260, -0.248,+0.811)  (+0.092,-0.119,-0.050)  ( +nan, +nan,  +nan)     0.012       0.007
+    D2   ( +0.327, -0.290,+0.951)  (+0.106,+0.104,-0.077)  ( +nan, +nan,  +nan)     0.027       0.016
+    D3   ( -0.213, +0.345,+0.848)  (-0.107,-0.079,+0.088)  ( +nan, +nan,  +nan)     0.029       0.007
+    D4   ( +0.373, +0.303,+0.981)  (-0.104,+0.119,+0.060)  ( +nan, +nan,  +nan)     0.019       0.007
+[t=   31.02s 12:24:42] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.030m  min_sep=0.591m  tilt_max=0.0deg  wind=(+0.55,+0.25)  sat=0  phys_ms_p99=-  gcs_err_max=0.013m
+[t=   32.02s 12:24:43] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.024m  min_sep=0.598m  tilt_max=0.0deg  wind=(+0.53,+0.22)  sat=0  phys_ms_p99=-  gcs_err_max=0.014m
+[t=   33.02s 12:24:44] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.023m  min_sep=0.591m  tilt_max=0.0deg  wind=(+0.55,+0.20)  sat=0  phys_ms_p99=-  gcs_err_max=0.013m
+[t=   34.02s 12:24:45] SNAPSHOT phase=WAVE            ctrl=SAFE_CANDIDATE/-                        err_max=0.031m  min_sep=0.601m  tilt_max=0.0deg  wind=(+0.56,+0.22)  sat=0  phys_ms_p99=-  gcs_err_max=0.011m
+[t=   34.63s 12:24:45] HEALTH     D1 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   34.63s 12:24:45] HEALTH     D2 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   34.63s 12:24:45] HEALTH     D3 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   34.63s 12:24:45] HEALTH     D4 estimator TRACKING -> PREDICTED  flight_ready=True
+[t=   34.64s 12:24:45] CTRL       SAFE_CANDIDATE/- -> BLOCKED/D3:XY_OBSERVATION_STALE
+[t=   34.66s 12:24:45] CTRL       BLOCKED/D3:XY_OBSERVATION_STALE -> BLOCKED/D4:XY_OBSERVATION_STALE
+[t=   34.80s 12:24:45] PHASE      WAVE -> HOLD  (after 10.12s)  BLOCKED: Unsafe actual separation D2/D1: 0.599m < hard 0.600m
+[t=   34.80s 12:24:45] HOLD       safety hold #6: BLOCKED: Unsafe actual separation D2/D1: 0.599m < hard 0.600m
+[t=   34.91s 12:24:45] HEALTH     D1 estimator PREDICTED -> DEGRADED  flight_ready=False
+[t=   34.91s 12:24:45] HEALTH     D2 estimator PREDICTED -> DEGRADED  flight_ready=False
+[t=   34.91s 12:24:45] HEALTH     D3 estimator PREDICTED -> DEGRADED  flight_ready=False
+[t=   34.91s 12:24:45] HEALTH     D4 estimator PREDICTED -> DEGRADED  flight_ready=False
+[t=   35.02s 12:24:46] SNAPSHOT phase=HOLD            ctrl=BLOCKED/D4:XY_OBSERVATION_STALE  err_max=0.170m  min_sep=0.599m  tilt_max=0.0deg  wind=(+0.52,+0.19)  sat=0  phys_ms_p99=-  gcs_err_max=0.129m
+    per-drone @ t=35.0s (phase HOLD, ref fresh)
+    id   pos(x,y,z) m              vel(m/s)                 rpy(deg)               ref err(m)  gcs err(m)
+    D1   ( +0.315, -0.303,+0.896)  (+0.095,+0.065,-0.066)  ( +nan, +nan,  +nan)     0.085       0.061
+    D2   ( +0.388, +0.292,+0.913)  (-0.072,+0.085,-0.068)  ( +nan, +nan,  +nan)     0.066       0.048
+    D3   ( -0.280, -0.243,+0.886)  (+0.079,-0.090,+0.076)  ( +nan, +nan,  +nan)     0.126       0.095
+    D4   ( -0.207, +0.359,+0.902)  (-0.096,-0.079,+0.054)  ( +nan, +nan,  +nan)     0.170       0.129
+[t=   35.27s 12:24:46] HEALTH     D1 estimator DEGRADED -> LOST  flight_ready=False
+[t=   35.27s 12:24:46] HEALTH     D2 estimator DEGRADED -> LOST  flight_ready=False
+[t=   35.27s 12:24:46] HEALTH     D3 estimator DEGRADED -> LOST  flight_ready=False
+[t=   35.27s 12:24:46] HEALTH     D4 estimator DEGRADED -> LOST  flight_ready=False
+[t=   36.02s 12:24:47] SNAPSHOT phase=HOLD            ctrl=BLOCKED/D4:XY_OBSERVATION_STALE  err_max=0.170m  min_sep=0.599m  tilt_max=0.0deg  wind=(+0.52,+0.19)  sat=0  phys_ms_p99=-  gcs_err_max=0.357m
+
+====================================================================================================
+SUMMARY (FINAL)
+====================================================================================================
+duration            : 36.1 s     drones: 4     task/config: circle / wind=True gust=0.15
+VERDICT             : REACHED_WAVE_NOT_COMPLETED   flags: HOLD_USED(6)
+final phase         : HOLD   last controller state: BLOCKED/D4:XY_OBSERVATION_STALE
+max tracking error  : 0.170 m      closest approach: 0.525 m at t=15.6s
+max tilt            : 0.0 deg   max |xy| excursion: 0.86 m (arena +/-2.78 m)
+safety HOLD entries : 6      REPLAN_REQUIRED seen: 0
+plant               : {}
+last metrics        : {"phase": "HOLD", "tracking_rmse_m": 0.035626591019091804, "max_position_error_m": 0.1704710141745071, "gcs_rmse_m": 0.04861442149969766, "minimum_true_separation_m": 0.524525191760692}
+
+phase timeline (t seconds):
+  WAITING_FOR_GCS@0.17 -> PLANNING@2.08 -> ACQUIRE@6.75 -> RECOVERY@7.24 -> HOLD@8.18 -> ACQUIRE@12.92 -> RECOVERY@13.1 -> HOLD@13.55 -> ACQUIRE@18.54 -> RECOVERY@20.72 -> HOLD@21.16 -> ACQUIRE@21.18 -> RECOVERY@21.76 -> HOLD@22.4 -> ACQUIRE@22.4 -> RECOVERY@23.06 -> HOLD@23.5 -> ACQUIRE@23.51 -> WAVE@24.68 -> HOLD@34.8
+
+phase            samples   time_s  err_mean  err_max  tilt_max  min_sep
+WAITING_FOR_GCS        4      0.8     0.000    0.000       0.0    0.570
+PLANNING              47      4.7     0.000    0.000       0.0    0.570
+ACQUIRE               53      5.3     0.020    0.041       0.0    0.527
+RECOVERY              29      2.9     0.025    0.047       0.0    0.536
+HOLD                 110     11.0     0.039    0.170       0.0    0.525
+WAVE                 101     10.1     0.023    0.041       0.0    0.586
+
+per-drone maxima:  D1: track 0.085 m, gcs 0.192 m   D2: track 0.066 m, gcs 0.148 m   D3: track 0.126 m, gcs 0.270 m   D4: track 0.170 m, gcs 0.357 m
+
+controller status counts (messages, ~50 Hz):
+     1387  SAFE_CANDIDATE/-
+      330  BLOCKED/MISSION_NOT_ACTIVE
+       71  BLOCKED/D4:XY_OBSERVATION_STALE
+        7  BLOCKED/REFERENCE_EXECUTION_TIME_MISMATCH
+        1  BLOCKED/D3:XY_OBSERVATION_STALE
+====================================================================================================

@@ -1,0 +1,104 @@
+====================================================================================================
+SWARM SIMULATION RUN LOG
+====================================================================================================
+run directory : /home/joker/ros2_ws/interiit_integrated/InterIIT_Swarm_ROS2_Integrated/sim_logs/run_20261110_122352_4drones_circle
+started       : 2026-11-10T12:23:53
+host          : LAPTOP-NJC9LBKJ  python 3.12.3  Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39
+drones        : 4  ['D1', 'D2', 'D3', 'D4']
+
+-- launch configuration --
+  command_delay_s          = 0.03
+  drones                   = 4
+  dropout_start            = -1.0
+  enable_wind              = True
+  gui                      = False
+  headon_speed             = 0.3
+  inject_headon_start      = -1.0
+  plant_lag(legacy)        = 0.075
+  schedule                 = parallel
+  simulator                = pybullet
+  task                     = circle
+  tau_motor_s              = 0.03
+  thrust_scale             = 1.0
+  twr                      = 2.0
+  viewer                   = none
+  wave_seconds             = 8.0
+  wind_gust_amp            = 0.15
+  wind_mean_x              = 0.4
+  wind_mean_y              = 0.2
+
+-- Pluto 1.2 (Primus V5) model from SDF --
+  source                 : /home/joker/ros2_ws/interiit_integrated/InterIIT_Swarm_ROS2_Integrated/install/swarm_integration/share/swarm_integration/models/pluto_1_2/model.sdf
+  mass                   : 54.00 g
+  inertia diag (kg m^2)  : Ixx 6.8549e-05  Iyy 7.0321e-05  Izz 1.3220e-04
+  COM offset (mm)        : [-0.015, -0.013, 0.373]
+  rotor hubs (m, vs COM) : [[0.0455, -0.0463, 0.0107], [0.0455, 0.0456, 0.0107], [-0.0464, 0.0456, 0.0109], [-0.0464, -0.0463, 0.0099]]
+  ground clearance       : 23.6 mm   marker height 24.8 mm
+-- ASSUMED propulsion / flight-controller defaults (not in SDF; launch overrides listed above) --
+  motor.twr              = 2.0
+  motor.omega_max        = 3000.0
+  motor.c_q              = 0.012
+  motor.tau_motor_s      = 0.03
+  motor.drag_lin         = 0.01
+  motor.drag_quad        = 0.012
+  motor.rot_drag         = 2e-06
+  motor.spin             = (1.0, -1.0, 1.0, -1.0)
+  motor.thrust_scale     = 1.0
+  fc.rc_per_rad_roll     = 350.0
+  fc.rc_per_rad_pitch    = 350.0
+  fc.rc_per_radps_yaw    = 100.0
+  fc.rc_per_mps2_thrust  = 75.0
+  fc.hover_rc            = 1500.0
+  fc.roll_sign           = 1.0
+  fc.pitch_sign          = 1.0
+  fc.yaw_sign            = 1.0
+  fc.k_angle             = 10.0
+  fc.rate_max            = 6.0
+  fc.kp_rate             = 35.0
+  fc.ki_rate             = 25.0
+  fc.kd_rate             = 0.25
+  fc.kp_yaw              = 20.0
+  fc.ki_yaw              = 10.0
+  fc.i_limit             = 40.0
+  fc.gyro_sigma          = 0.004
+  fc.att_sigma           = 0.0035
+  fc.d_lpf_hz            = 60.0
+
+-- column guide --
+  SNAPSHOT: phase | ctrl status | max tracking err (truth vs planner ref) | min pairwise separation |
+            max tilt | wind | motor saturation | physics tick ms | GCS(estimate) error
+  EVENT kinds: PHASE (planner state change), CTRL (controller status change), HOLD, TILT, SAT, SEP, ARENA, HEALTH, NOTE
+====================================================================================================
+
+[t=    0.24s 12:23:53] CTRL       NONE/- -> BLOCKED/MISSION_NOT_ACTIVE
+[t=    0.27s 12:23:53] PHASE      NO_STATUS -> WAITING_FOR_GCS  (after 0.27s)  Need fresh flight-ready estimates
+[t=    1.01s 12:23:54] PHASE      WAITING_FOR_GCS -> PLANNING  (after 0.74s)  Planning worker started
+[t=    1.04s 12:23:54] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.570m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0  phys_ms_p99=-  gcs_err_max=0.007m
+[t=    2.04s 12:23:55] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.570m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0  phys_ms_p99=-  gcs_err_max=0.017m
+[t=    3.04s 12:23:56] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.570m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0  phys_ms_p99=-  gcs_err_max=0.012m
+[t=    4.04s 12:23:57] SNAPSHOT phase=PLANNING        ctrl=BLOCKED/MISSION_NOT_ACTIVE       err_max=nanm  min_sep=0.570m  tilt_max=0.0deg  wind=(+0.00,+0.00)  sat=0  phys_ms_p99=-  gcs_err_max=0.012m
+
+====================================================================================================
+SUMMARY (FINAL)
+====================================================================================================
+duration            : 4.6 s     drones: 4     task/config: circle / wind=True gust=0.15
+VERDICT             : NEVER_STARTED   flags: none
+final phase         : PLANNING   last controller state: BLOCKED/MISSION_NOT_ACTIVE
+max tracking error  : 0.000 m      closest approach: 0.570 m at t=0.6s
+max tilt            : 0.0 deg   max |xy| excursion: 0.85 m (arena +/-2.78 m)
+safety HOLD entries : 0      REPLAN_REQUIRED seen: 0
+plant               : {}
+last metrics        : {"phase": "PLANNING", "tracking_rmse_m": null, "max_position_error_m": null, "gcs_rmse_m": 0.010028852826857572, "minimum_true_separation_m": 0.57}
+
+phase timeline (t seconds):
+  WAITING_FOR_GCS@0.27 -> PLANNING@1.01
+
+phase            samples   time_s  err_mean  err_max  tilt_max  min_sep
+WAITING_FOR_GCS        4      0.8     0.000    0.000       0.0    0.570
+PLANNING              36      3.6     0.000    0.000       0.0    0.570
+
+per-drone maxima:  D1: track 0.000 m, gcs 0.021 m   D2: track 0.000 m, gcs 0.026 m   D3: track 0.000 m, gcs 0.054 m   D4: track 0.000 m, gcs 0.035 m
+
+controller status counts (messages, ~50 Hz):
+      217  BLOCKED/MISSION_NOT_ACTIVE
+====================================================================================================

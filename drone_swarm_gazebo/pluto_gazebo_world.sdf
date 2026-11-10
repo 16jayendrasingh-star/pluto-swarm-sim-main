@@ -1,0 +1,208 @@
+<?xml version="1.0" ?>
+<sdf version="1.6">
+  <world name="pluto_swarm_world">
+    <physics name="4ms" type="ignored">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <gravity>0 0 0</gravity>
+
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <!-- Sun Lighting -->
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 15 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.4 0.4 0.4 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>-0.5 0.3 -1.0</direction>
+    </light>
+
+    <!-- Indoor Arena Floor -->
+    <model name="arena_ground">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>30 30</size></plane></geometry>
+        </collision>
+        <visual name="floor_visual">
+          <geometry><plane><normal>0 0 1</normal><size>30 30</size></plane></geometry>
+          <material>
+            <ambient>0.2 0.22 0.25 1</ambient>
+            <diffuse>0.25 0.28 0.32 1</diffuse>
+            <specular>0.1 0.1 0.1 1</specular>
+          </material>
+        </visual>
+        <!-- Flight Arena Circle Visual Target (R=0.65m) -->
+        <visual name="arena_ring">
+          <pose>0 0 0.005 0 0 0</pose>
+          <geometry><cylinder><radius>0.65</radius><length>0.005</length></cylinder></geometry>
+          <material>
+            <ambient>0.2 0.4 0.6 0.3</ambient>
+            <diffuse>0.3 0.5 0.8 0.4</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- ==================================================== -->
+    <!-- DRONE 1 (Red: #f43f5e) -->
+    <!-- ==================================================== -->
+    <model name="drone_0">
+      <pose>0.65 0.0 0.8 0 0 0</pose>
+      <link name="base_link">
+        <inertial>
+          <mass>0.048</mass>
+          <inertia><ixx>1e-4</ixx><ixy>0</ixy><ixz>0</ixz><iyy>1e-4</iyy><iyz>0</iyz><izz>2e-4</izz></inertia>
+        </inertial>
+        <visual name="fuselage">
+          <geometry><box><size>0.12 0.12 0.03</size></box></geometry>
+          <material><ambient>0.9 0.2 0.3 1</ambient><diffuse>0.95 0.25 0.35 1</diffuse></material>
+        </visual>
+        <visual name="beacon">
+          <pose>0 0 0.03 0 0 0</pose>
+          <geometry><sphere><radius>0.025</radius></sphere></geometry>
+          <material><ambient>1 0 0 1</ambient><diffuse>1 0.1 0.1 1</diffuse></material>
+        </visual>
+        <visual name="arms">
+          <geometry><box><size>0.24 0.015 0.008</size></box></geometry>
+          <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+        </visual>
+        <visual name="arms_cross">
+          <geometry><box><size>0.015 0.24 0.008</size></box></geometry>
+          <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+        </visual>
+        <collision name="collision">
+          <geometry><sphere><radius>0.14</radius></sphere></geometry>
+        </collision>
+      </link>
+      <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+        <dimensions>3</dimensions>
+        <odom_topic>/drone_0/odometry</odom_topic>
+      </plugin>
+    </model>
+
+    <!-- ==================================================== -->
+    <!-- DRONE 2 (OVERSHOOT DRONE - Bright Amber/Orange) -->
+    <!-- ==================================================== -->
+    <model name="drone_1">
+      <pose>0.0 0.65 0.8 0 0 0</pose>
+      <link name="base_link">
+        <inertial>
+          <mass>0.048</mass>
+          <inertia><ixx>1e-4</ixx><ixy>0</ixy><ixz>0</ixz><iyy>1e-4</iyy><iyz>0</iyz><izz>2e-4</izz></inertia>
+        </inertial>
+        <visual name="fuselage">
+          <geometry><box><size>0.12 0.12 0.03</size></box></geometry>
+          <material><ambient>1.0 0.5 0.0 1</ambient><diffuse>1.0 0.6 0.1 1</diffuse></material>
+        </visual>
+        <visual name="beacon">
+          <pose>0 0 0.03 0 0 0</pose>
+          <geometry><sphere><radius>0.025</radius></sphere></geometry>
+          <material><ambient>1.0 0.6 0.0 1</ambient><diffuse>1.0 0.7 0.0 1</diffuse></material>
+        </visual>
+        <visual name="arms">
+          <geometry><box><size>0.24 0.015 0.008</size></box></geometry>
+          <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+        </visual>
+        <visual name="arms_cross">
+          <geometry><box><size>0.015 0.24 0.008</size></box></geometry>
+          <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+        </visual>
+        <collision name="collision">
+          <geometry><sphere><radius>0.14</radius></sphere></geometry>
+        </collision>
+      </link>
+      <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+        <dimensions>3</dimensions>
+        <odom_topic>/drone_1/odometry</odom_topic>
+      </plugin>
+    </model>
+
+    <!-- ==================================================== -->
+    <!-- DRONE 3 (Green: #10b981) -->
+    <!-- ==================================================== -->
+    <model name="drone_2">
+      <pose>-0.65 0.0 0.8 0 0 0</pose>
+      <link name="base_link">
+        <inertial>
+          <mass>0.048</mass>
+          <inertia><ixx>1e-4</ixx><ixy>0</ixy><ixz>0</ixz><iyy>1e-4</iyy><iyz>0</iyz><izz>2e-4</izz></inertia>
+        </inertial>
+        <visual name="fuselage">
+          <geometry><box><size>0.12 0.12 0.03</size></box></geometry>
+          <material><ambient>0.1 0.8 0.4 1</ambient><diffuse>0.15 0.9 0.45 1</diffuse></material>
+        </visual>
+        <visual name="beacon">
+          <pose>0 0 0.03 0 0 0</pose>
+          <geometry><sphere><radius>0.025</radius></sphere></geometry>
+          <material><ambient>0 1 0.3 1</ambient><diffuse>0 1 0.4 1</diffuse></material>
+        </visual>
+        <visual name="arms">
+          <geometry><box><size>0.24 0.015 0.008</size></box></geometry>
+          <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+        </visual>
+        <visual name="arms_cross">
+          <geometry><box><size>0.015 0.24 0.008</size></box></geometry>
+          <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+        </visual>
+        <collision name="collision">
+          <geometry><sphere><radius>0.14</radius></sphere></geometry>
+        </collision>
+      </link>
+      <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+        <dimensions>3</dimensions>
+        <odom_topic>/drone_2/odometry</odom_topic>
+      </plugin>
+    </model>
+
+    <!-- ==================================================== -->
+    <!-- DRONE 4 (Purple: #8b5cf6) -->
+    <!-- ==================================================== -->
+    <model name="drone_3">
+      <pose>0.0 -0.65 0.8 0 0 0</pose>
+      <link name="base_link">
+        <inertial>
+          <mass>0.048</mass>
+          <inertia><ixx>1e-4</ixx><ixy>0</ixy><ixz>0</ixz><iyy>1e-4</iyy><iyz>0</iyz><izz>2e-4</izz></inertia>
+        </inertial>
+        <visual name="fuselage">
+          <geometry><box><size>0.12 0.12 0.03</size></box></geometry>
+          <material><ambient>0.6 0.2 0.9 1</ambient><diffuse>0.7 0.3 0.95 1</diffuse></material>
+        </visual>
+        <visual name="beacon">
+          <pose>0 0 0.03 0 0 0</pose>
+          <geometry><sphere><radius>0.025</radius></sphere></geometry>
+          <material><ambient>0.6 0.1 1 1</ambient><diffuse>0.7 0.2 1 1</diffuse></material>
+        </visual>
+        <visual name="arms">
+          <geometry><box><size>0.24 0.015 0.008</size></box></geometry>
+          <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+        </visual>
+        <visual name="arms_cross">
+          <geometry><box><size>0.015 0.24 0.008</size></box></geometry>
+          <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+        </visual>
+        <collision name="collision">
+          <geometry><sphere><radius>0.14</radius></sphere></geometry>
+        </collision>
+      </link>
+      <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+        <dimensions>3</dimensions>
+        <odom_topic>/drone_3/odometry</odom_topic>
+      </plugin>
+    </model>
+
+  </world>
+</sdf>

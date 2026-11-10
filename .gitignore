@@ -1,0 +1,37 @@
+# Whitelist-only: ignore everything in $HOME, then re-include project files.
+/*
+/.*
+
+# --- Project code ---
+!/.gitignore
+!/ros2_ws/
+!/swarm_gazebo/
+!/drone_swarm_gazebo/
+!/my_package/
+!/pure_python_src/
+!/sensor_ws/
+!/worlds/
+!/textures/
+!/plots/
+!/config.yaml
+!/summary.txt
+!/pluto_swarm_sim.py
+!/run.sh
+!/pluto_drone.obj
+!/pluto_drone.stl
+!/pluto.step
+!/pluto_swarm_overshoot_sim.png
+!/performance_summary_upgraded.png
+
+# --- Generated / duplicate content inside included folders ---
+build/
+install/
+log/
+logs/
+__pycache__/
+*.pyc
+*.zip
+*.egg-info/
+/ros2_ws/interiit_integrated/backups/
+/swarm_gazebo/logs/
+.scan_tmp.sh

@@ -1,0 +1,6 @@
+{"config":"n=10 seed=1 circle->line wave_s=8, ctl prediction_horizon_s varied (same seed, same noise stream, save_images=True)",
+ "note":"nom_n10_s1 fails (tier-2 controller emergency in the line wave -> supervisor HOLD -> LAND) at every horizon tried, so the failure is NOT caused by the 0.8 s horizon change. With save_images=False the noise stream differs and the same configuration completed: outcome is sensitive to the noise realisation.",
+ "results":[{"horizon_s":0.4,"outcome":"FAULT_LANDING_COMPLETED","emergency_ticks":117,"min_sep_m":0.4683},
+            {"horizon_s":0.6,"outcome":"FAULT_LANDING_COMPLETED","emergency_ticks":89,"min_sep_m":0.4524},
+            {"horizon_s":0.7,"outcome":"FAULT_LANDING_COMPLETED","emergency_ticks":146,"min_sep_m":0.5539},
+            {"horizon_s":0.8,"outcome":"FAULT_LANDING_COMPLETED","emergency_ticks":119,"min_sep_m":0.5152}]}
