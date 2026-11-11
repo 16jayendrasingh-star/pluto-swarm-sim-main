@@ -2,6 +2,7 @@
 import os,json,math
 import numpy as np
 from .ros_helpers import seconds,odom_vectors
+from swarm_v4.swarm_size import min_pairwise_distance
 
 
 def find_pluto_mesh():
@@ -55,8 +56,8 @@ def main():
             except ValueError:return
             if all(k in self.truth for k in self.ids):
                 positions=[self.truth[k] for k in self.ids]
-                self.min_separation=min(self.min_separation,min(float(np.linalg.norm(positions[i]-positions[j]))
-                    for i in range(len(positions)) for j in range(i+1,len(positions))))
+                sep=min_pairwise_distance(positions)            # None for a single drone (no pair)
+                if sep is not None:self.min_separation=min(self.min_separation,sep)
         def on_est(self,d,m):
             try:p,_,_,_=odom_vectors(m);self.est[d]=p
             except ValueError:return

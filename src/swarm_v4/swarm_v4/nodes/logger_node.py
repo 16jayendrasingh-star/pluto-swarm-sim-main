@@ -269,6 +269,8 @@ def main(args=None):
             for i in range(self.n):
                 for j in range(i + 1, self.n):
                     sep = min(sep, float(np.linalg.norm(P[i] - P[j])))
+            if sep == math.inf:
+                sep = float('nan')            # a single drone has no neighbour
             fresh = (self.now() - self.ref_t) < FRESH_REF_S and all(d in self.ref for d in self.ids)
             errs = {d: float(np.linalg.norm(self.gt[d] - self.ref[d])) if fresh else float('nan') for d in self.ids}
             est_errs = {d: float(np.linalg.norm(self.gt[d] - self.est[d])) if d in self.est else float('nan') for d in self.ids}

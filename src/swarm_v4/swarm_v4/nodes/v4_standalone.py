@@ -36,8 +36,9 @@ def main(argv=None):
     p.add_argument('--marker-side', type=float, default=.16)
     p.add_argument('--plant-params', default=None)
     a = p.parse_args(argv)
-    if not 4 <= a.drones <= 10:
-        p.error('--drones must be between 4 and 10')
+    from swarm_v4.swarm_size import MIN_DRONES, MAX_DRONES
+    if not MIN_DRONES <= a.drones <= MAX_DRONES:
+        p.error(f'--drones must be between {MIN_DRONES} and {MAX_DRONES}')
     if a.seconds <= 0:
         p.error('--seconds must be positive')
     import swarm_v4.simulation  # noqa: F401  (installs the OpenCV aruco adapter)

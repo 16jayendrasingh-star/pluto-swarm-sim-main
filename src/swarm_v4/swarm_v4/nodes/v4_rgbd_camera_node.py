@@ -42,7 +42,8 @@ def main(args=None):
     from rclpy.node import Node
     from geometry_msgs.msg import PoseArray
     from sensor_msgs.msg import Image, CameraInfo
-    from std_msgs.msg import String
+    from std_msgs.msg import String, Header
+    from .ros_helpers import to_stamp
     import cv2
     from swarm_v4.simulation.rgbd_camera import (Intrinsics, CameraPose, RGBDCameraSim, RGBDSensor, DepthNoiseModel,
                                               SensorTiming, Scene, Quad, Disc, PROVISIONAL_NOTE)
@@ -99,6 +100,7 @@ def main(args=None):
             self.calib_pub = self.create_publisher(String, '/camera/rgbd/estimated_calibration', latched_qos())
             self.info_pub = self.create_publisher(CameraInfo, '/camera/rgbd/camera_info', latched_qos())
             self.status_pub = self.create_publisher(String, '/camera/rgbd/status', 10)
+            self.capture_pub = self.create_publisher(Header, '/sim/vision_pacing/captured', 20)
             self.create_subscription(PoseArray, '/sim/truth_poses', self.on_truth_all, 20)
             self.create_subscription(String, '/swarm/mission_status', self.on_mission, 10)
 
@@ -312,6 +314,12 @@ def main(args=None):
                 self.inflight.append((self.seq, t_exp, t_exp + lat, futs))
             for f in futs:
                 f.add_done_callback(lambda f: self.wake.set())
+            # timing-only signal for the plant's VisionPacer (sim_pacing.py): "a frame exposed at t_exp is in flight".
+            # Carries no image or truth; same stamp conversion as the image headers so the times match exactly.
+            hdr = Header()
+            hdr.frame_id = self.frame_id
+            hdr.stamp = to_stamp(t_exp)
+            self.capture_pub.publish(hdr)
 
         def deliver_loop(self):
             """Publish each frame at max(render done, capture + simulated latency); arrival order, like RGBDSensor.poll."""

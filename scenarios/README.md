@@ -118,3 +118,9 @@ There is no direct "phase offset" fault. The `phase_lag_*` scenarios make one dr
 | `combo_wind_and_motor` | Gusty wind at t0 and D4 motor 1 degraded 10 s later. | Disturbance plus a weak drone: tests the safety tiers and the phase coordinator together. |
 | `combo_cascade` | Everything in sequence: outlier, occlusion, tilt kick, short camera blackout, baro jump. | Stress test of the whole supervisor ladder. Read faults_logged in the report for the order of reactions. |
 | `six_drones_line_rc_blackout` | 6 drones, line formation, D5 loses RC for 2 s (checks non-default layout). | Wave timing differs for a line; check WAVE_STARTED first and move t0 if it falls outside the wave. |
+
+## Phase scenario (added later)
+
+| name | what | observed |
+|---|---|---|
+| `phase_offset_90deg_one_drone` | D3 runs +90 degrees (1.5 s) ahead of the wave phase from t+28 s. New fault kind `phase_offset {drone, degrees, t0[, t1]}`, applied by the executive to the planner after the planner's own reference validation (on the circle the planner would otherwise reject the shifted reference). | COMPLETED; D3 really flew about 83 degrees out of phase; D3 tracking error peaked at 0.28 m then returned to 0.03 m; no BLOCKED, no emergency; minimum separation 0.50 m. See the `observed` field in the JSON for details and limits. |

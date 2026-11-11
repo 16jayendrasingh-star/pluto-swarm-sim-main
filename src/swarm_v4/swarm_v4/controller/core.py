@@ -30,6 +30,7 @@ from typing import Dict, Optional
 import math,time
 import numpy as np
 from scipy.optimize import minimize,linprog
+from swarm_v4.swarm_size import MIN_DRONES,MAX_DRONES,min_pairwise_distance
 
 G = 9.80665
 
@@ -567,7 +568,7 @@ class SwarmController:
         if not refs:return block('NO_PLANNER_REFERENCES')
         ids=sorted(refs)
         if not all(d in states and d in headings for d in ids):return block('MISSING_STATE_OR_HEADING')
-        if not (4<=len(ids)<=10):return block('REQUIRES_4_TO_10_DRONES')
+        if not (MIN_DRONES<=len(ids)<=MAX_DRONES):return block(f'REQUIRES_{MIN_DRONES}_TO_{MAX_DRONES}_DRONES')
         if self.last_phase is not None and self.last_phase!=phase:
             self.reset(keep_trim=True)  # held position output re-initialises; trim and yaw hold kept
         self.last_phase=phase
@@ -697,8 +698,7 @@ class SwarmController:
             self.last_good_t=now
             diag.pop('verify_rows',None)
             diag.update({'modified_by_safety':modified,'n':len(ids),'t_exec':t_exec,
-                         'min_distance_m':min(float(np.linalg.norm(pos[i]-pos[j]))
-                                           for i in range(len(ids)) for j in range(i+1,len(ids))),
+                         'min_distance_m':min_pairwise_distance(pos),     # None for a single drone
                          'max_position_error_m':max(float(np.linalg.norm(ep[d])) for d in ids),
                          'position_outer_updated':outer_due,'outer_hz':c.outer_hz,
                          'inner_hz':c.inner_hz,'dt_inner_s':dt,

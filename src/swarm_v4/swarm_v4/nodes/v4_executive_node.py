@@ -35,7 +35,8 @@ from swarm_v4.planner.models import DroneState, PlannerConfig
 from swarm_v4.planner.geometry import choose_formation
 from swarm_v4.state_layer import rgbd_perception as P
 from swarm_v4.simulation.marker_vision import CameraConfig
-from .v4_common import EstimateCache, make_traj_msg, json_msg
+from .v4_common import EstimateCache, make_traj_msg, json_msg, parse_faults
+from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
 
 FLYING_PHASES = ('TAKEOFF', 'SETTLE', 'PLAN', 'ACQUIRE', 'RECOVERY', 'WAVE', 'COMPLETE', 'TRANSITION')
 
@@ -80,11 +81,11 @@ def main(args=None):
                          ('takeoff_stagger_s', 0.60), ('takeoff_speed_mps', 0.30), ('min_start_sep_m', 0.84),
                          ('preflight_timeout_s', 3.0), ('preflight_frames', 5),
                          ('camera_height_m', 5.01), ('hfov_deg', 100.0), ('report_dir', ''),
-                         ('autostart', True), ('startup_settle_s', 2.0)]:
+                         ('autostart', True), ('startup_settle_s', 2.0), ('faults_json', '')]:
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
             self.ids = sorted(g('drone_ids'))
-            self.n = len(self.ids)
+            self.n = check_drone_count(len(self.ids), 'v4_executive_node')
             self.tasks = [str(t) for t in g('tasks')]
             if not self.tasks or any(t not in ('circle', 'line') for t in self.tasks):
                 raise ValueError('tasks must be a list of circle/line')
@@ -107,6 +108,14 @@ def main(args=None):
             pc.camera_wave_bounds_xy = cam.visible_bounds(pc.hover_z + pc.wave_amplitude, buffer_m=P.MARKER_SIDE_M * .7)
             self.pcfg = pc
             self.planner = SwarmPlanner(pc)
+            # phase_offset fault: {"kind":"phase_offset","drone":"D3","degrees":90,"t0":28[,"t1":40]}
+            # shifts that drone's WAVE phase by degrees/360 of a wave period (planner.phase_fault_s); + = runs ahead.
+            self.phase_faults = [f for f in parse_faults(g('faults_json')) if f['kind'] == 'phase_offset']
+            for f in self.phase_faults:
+                if f['drone'] not in self.ids:
+                    raise ValueError(f"phase_offset: unknown drone {f['drone']}")
+            self.phase_fault_on = {}
+            self.latency_warned = False
             self.ident = P.IdentityMonitor(self.ids)
             self.pool = ThreadPoolExecutor(max_workers=1)
             self.future = None
@@ -187,6 +196,15 @@ def main(args=None):
         def on_perc_status(self, m):
             self._store(m, 'perception_status')
             self.perc_ready = bool(self.perception_status.get('ready'))
+            # The camera model allows ~55 ms capture->detection (simulated time). The python renderer costs wall time,
+            # so a higher --speed turns that into MORE simulated latency; beyond ~70 ms expect PERCEPTION_GAP holds.
+            lat = self.perception_status.get('capture_to_detection_ms_mean')
+            if lat is not None and lat > 70.0 and not self.latency_warned:
+                self.latency_warned = True
+                self.get_logger().warning(
+                    f'vision latency is {lat:.0f} ms of simulated time (model allows ~55 ms): the simulation is running '
+                    f'faster than the python RGB-D pipeline can serve. Expect perception-gap HOLD/LAND. Lower --speed '
+                    f'(0.5x or below is known to work).')
 
         def on_det(self, m):
             if self.phase != 'DISCOVER':
@@ -311,6 +329,7 @@ def main(args=None):
             if sm == 'LAND' and self.phase not in ('LAND',):
                 self.set_phase('LAND')
             t_exec = now + self.lead
+            self.apply_phase_faults(rel)
 
             # ===== phase machine (executive.Mission.run) =========================================
             if self.phase == 'DISCOVER':
@@ -335,6 +354,22 @@ def main(args=None):
                             ('FAULT_LANDING_COMPLETED' if fault_land else 'COMPLETED'), self.stop_reason)
             self.status(now)
 
+        # Fault injection: switch the planner's per-drone wave phase shift on/off on mission time (rel = s since MISSION_START).
+        def apply_phase_faults(self, rel):
+            if not self.phase_faults:
+                return
+            shifts = {}
+            for i, f in enumerate(self.phase_faults):
+                active = f['t0'] <= rel and ('t1' not in f or rel < f['t1'])
+                seconds = float(f['degrees']) / 360.0 * self.pcfg.wave_period_s
+                if active:
+                    shifts[f['drone']] = shifts.get(f['drone'], 0.0) + seconds
+                if active != self.phase_fault_on.get(i, False):
+                    self.phase_fault_on[i] = active
+                    self.event('PHASE_FAULT_ON' if active else 'PHASE_FAULT_OFF',
+                               f"{f['drone']} {f['degrees']:+g} deg = {seconds:+.3f} s of a {self.pcfg.wave_period_s:g} s wave")
+            self.planner.phase_fault_s = shifts
+
         # Runs preflight ground checks (marker stability, initial separation, geofence, altitude).
         def discover(self, now, rel, fused):
             if rel > self.pf_timeout and self.preflight_ok < self.pf_frames:
@@ -344,7 +379,7 @@ def main(args=None):
                                                            fused[d].status in ('TRACKING', 'PREDICTED') for d in self.ids):
                 pc = self.pcfg
                 obs = {d: fused[d].position.copy() for d in self.ids}
-                mind = min(float(np.linalg.norm(obs[a][:2] - obs[b][:2])) for i, a in enumerate(self.ids) for b in self.ids[i + 1:])
+                mind = min_pairwise_distance([obs[d][:2] for d in self.ids], default=math.inf)   # inf for one drone
                 within = all(pc.x_min + .30 < p[0] < pc.x_max - .30 and pc.y_min + .30 < p[1] < pc.y_max - .30 for p in obs.values())
                 grounded = all(abs(p[2]) < 0.08 for p in obs.values())
                 why = None

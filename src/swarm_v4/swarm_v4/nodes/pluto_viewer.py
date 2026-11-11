@@ -11,10 +11,8 @@ import tempfile
 import numpy as np
 
 from .pluto_dynamics import quat_to_R
-
-_PALETTE = [(0.10, 0.42, 0.95), (0.92, 0.16, 0.16), (0.85, 0.35, 0.78), (0.05, 0.75, 0.78),
-            (0.95, 0.60, 0.10), (0.35, 0.75, 0.25), (0.55, 0.25, 0.75), (0.25, 0.85, 0.55),
-            (0.85, 0.85, 0.15), (0.45, 0.45, 0.45)]
+from ..viz.palette import PALETTE as _PALETTE, drone_color, darker
+from ..viz.trails import TrailBuffer
 
 
 def models_dir():
@@ -25,9 +23,10 @@ def models_dir():
     return os.path.dirname(os.path.dirname(sdf))          # .../models
 
 
-def make_viewer(kind, ids, swarm):
+def make_viewer(kind, ids, swarm, show_paths=True, trail_len=150):
+    """show_paths / trail_len only apply to the PyBullet window (desired + actual trails and target balls)."""
     if kind in ('pybullet', 'bullet', 'true'):
-        return ThreadedViewer(lambda: PyBulletViewer(ids, swarm), swarm)
+        return ThreadedViewer(lambda: PyBulletViewer(ids, swarm, show_paths=show_paths, trail_len=trail_len), swarm)
     if kind in ('gazebo', 'gz'):
         return ThreadedViewer(lambda: GazeboViewer(ids, swarm), swarm)
     raise ValueError(f'unknown viewer {kind!r} (use none|pybullet|gazebo)')
@@ -53,9 +52,10 @@ class ThreadedViewer:
         self._thread = threading.Thread(target=self._run, name='pluto-viewer', daemon=True)
         self._thread.start()
 
-    def update(self, p, q, om, dt):
+    def update(self, p, q, om, dt, desired=None):
+        """desired: (n,3) array of the positions the controller is currently being told to fly to (NaN = none yet)."""
         with self._lock:
-            self._state = (p.copy(), q.copy(), om.copy())
+            self._state = (p.copy(), q.copy(), om.copy(), None if desired is None else np.array(desired, float))
 
     def _run(self):
         import time
@@ -73,7 +73,7 @@ class ThreadedViewer:
                 continue
             t0 = time.perf_counter()
             try:
-                inner.update(st[0], st[1], st[2], t0 - last)
+                inner.update(st[0], st[1], st[2], t0 - last, st[3])
             except Exception:                 # noqa: BLE001
                 self.errors += 1
             last = t0
@@ -95,12 +95,20 @@ class ThreadedViewer:
 
 
 class PyBulletViewer:
-    def __init__(self, ids, swarm, direct=False):
+    """PyBullet window. Besides the drone bodies it can draw, per drone:
+         bright line  = where the drone ACTUALLY went (true position)
+         dark line    = the DESIRED path (the setpoints the controller was told to track)
+         dark ball    = the desired position right now (the target the drone is chasing)
+    """
+
+    def __init__(self, ids, swarm, direct=False, show_paths=True, trail_len=150):
         import pybullet as pb
         import pybullet_data
         self.pb = pb
         self.ids = ids
         self.sw = swarm
+        self.show_paths = bool(show_paths)
+        self.trail_len = max(2, int(trail_len))
         self.cid = pb.connect(pb.DIRECT if direct else pb.GUI)
         pb.setAdditionalSearchPath(pybullet_data.getDataPath())
         pb.loadURDF('plane.urdf')
@@ -130,8 +138,34 @@ class PyBulletViewer:
         self.angle = np.zeros((len(ids), 4))
         # slow-motion factor for rotor visual spin so it is visible at 30 fps
         self.spin_visual_scale = 0.02
+        self.actual_trail = [TrailBuffer(self.trail_len) for _ in ids]
+        self.desired_trail = [TrailBuffer(self.trail_len) for _ in ids]
+        self.target_ball = []
+        if self.show_paths:
+            for k in range(len(ids)):
+                vis = pb.createVisualShape(pb.GEOM_SPHERE, radius=0.035, rgbaColor=[*darker(drone_color(k)), 1.0])
+                self.target_ball.append(pb.createMultiBody(baseMass=0, baseVisualShapeIndex=vis,
+                                                           basePosition=[0, 0, -10]))   # parked until a target exists
 
-    def update(self, p, q, om, dt):
+    def _extend_trail(self, trail, point, color, width):
+        """Draw the new segment (if the point moved enough) and delete the segment that fell off the far end."""
+        seg = trail.step(point)
+        if seg is None:
+            return
+        item = self.pb.addUserDebugLine(seg[0].tolist(), seg[1].tolist(), list(color), lineWidth=width)
+        old = trail.push_item(item)
+        if old is not None:
+            self.pb.removeUserDebugItem(old)
+
+    def _draw_paths(self, p, desired):
+        for k in range(len(self.ids)):
+            col = drone_color(k)
+            self._extend_trail(self.actual_trail[k], p[k], col, 3.0)
+            if desired is not None and np.all(np.isfinite(desired[k])):
+                self.pb.resetBasePositionAndOrientation(self.target_ball[k], desired[k].tolist(), [0, 0, 0, 1])
+                self._extend_trail(self.desired_trail[k], desired[k], darker(col), 1.5)
+
+    def update(self, p, q, om, dt, desired=None):
         pb = self.pb
         R = quat_to_R(q)
         self.angle += self.sw.s[None, :] * om * dt * self.spin_visual_scale
@@ -140,6 +174,8 @@ class PyBulletViewer:
             pb.resetBasePositionAndOrientation(body, origin.tolist(), [q[k, 1], q[k, 2], q[k, 3], q[k, 0]])
             for j in range(4):
                 pb.resetJointState(body, j, float(self.angle[k, j]))
+        if self.show_paths:
+            self._draw_paths(p, desired)
 
     def close(self):
         try:
@@ -186,7 +222,7 @@ class GazeboViewer:
         self.srv = f'/world/{self.WORLD}/set_pose_vector'
         self.com = np.asarray(swarm.sdf.get('com_offset', np.zeros(3)), float)
 
-    def update(self, p, q, om, dt):
+    def update(self, p, q, om, dt, desired=None):          # `desired` (path overlay) is PyBullet-only
         from gz.msgs10.pose_pb2 import Pose
         req = self.Pose_V()
         R = quat_to_R(q)

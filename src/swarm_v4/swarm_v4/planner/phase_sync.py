@@ -28,6 +28,7 @@ from dataclasses import dataclass
 import math
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, minimize
+from ..swarm_size import check_drone_count
 
 
 class CoordinationInfeasible(RuntimeError):
@@ -68,8 +69,9 @@ class PhaseSyncResult:
 class LocalPhaseCoordinator:
     """One global optimizer for N relative time corrections, never peer commands."""
     def __init__(self, ids: list[str], cfg: PhaseSyncConfig | None=None):
-        if not 4 <= len(ids) <= 10 or len(ids) != len(set(ids)):
-            raise ValueError('Phase coordinator needs 4-10 distinct drone IDs')
+        check_drone_count(len(ids), 'Phase coordinator')
+        if len(ids) != len(set(ids)):
+            raise ValueError('Phase coordinator needs distinct drone IDs')
         self.ids=list(ids)
         self.cfg=cfg or PhaseSyncConfig()
         n=len(ids)

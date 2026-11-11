@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 import math
 import numpy as np
+from ..swarm_size import MIN_DRONES, MAX_DRONES
 
 
 # Validate and return a finite 3-element float array; raises ValueError otherwise.
@@ -75,8 +76,8 @@ class Setpoint:
 
 @dataclass
 class PlannerConfig:
-    n_min: int = 4
-    n_max: int = 10
+    n_min: int = MIN_DRONES
+    n_max: int = MAX_DRONES
     x_min: float = -3.0
     x_max: float = 3.0
     y_min: float = -3.0
@@ -163,7 +164,7 @@ class PlannerConfig:
 
     # Sanity-check the whole config for internal consistency; returns self so it can be chained.
     def check(self):
-        assert 4 <= self.n_min <= self.n_max <= 10
+        assert MIN_DRONES <= self.n_min <= self.n_max <= MAX_DRONES
         assert self.planning_clearance_m >= self.structural_sep() > 0
         if self.camera_wave_bounds_xy is not None:
             assert len(self.camera_wave_bounds_xy)==4

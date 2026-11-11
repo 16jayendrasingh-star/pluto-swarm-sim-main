@@ -31,7 +31,7 @@ def test_scenario_valid(name):
 def test_fault_kind_table_matches_nodes():
     """tools/scenario.py must know exactly the kinds the nodes implement."""
     camera = {'camera_blackout', 'marker_occlusion', 'depth_bias', 'identity_swap'}
-    assert set(PLANT_FAULTS) | camera | {'outlier_packet'} == set(scenario.FAULT_KINDS)
+    assert set(PLANT_FAULTS) | camera | {'outlier_packet', 'phase_offset'} == set(scenario.FAULT_KINDS)
 
 
 def test_every_fault_kind_is_covered_by_a_scenario():

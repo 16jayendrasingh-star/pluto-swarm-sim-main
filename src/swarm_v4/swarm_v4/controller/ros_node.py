@@ -28,6 +28,7 @@ import json,math,time
 import numpy as np
 from .core import Config,State,Reference,Heading,SwarmController
 from .timing import TimingMonitor,effective_sensor_ages
+from swarm_v4.swarm_size import check_drone_count
 
 # COMPLETE = planner stop(): hold the final formation (do not go silent).
 # HOLD = simulation safety supervisor in planner_node: position-hold references while the planner is
@@ -76,8 +77,9 @@ def main():
             self.declare_parameter('compute_deadline_s',0.0)    # 0 = one inner-loop period (legacy behaviour)
             self.declare_parameter('tick_on_estimate',False)
             ids=list(self.get_parameter('drone_ids').value)
-            if not 4<=len(ids)<=10 or len(ids)!=len(set(ids)):
-                raise ValueError('Must configure unique 4-10 drones')
+            check_drone_count(len(ids),'controller_node')
+            if len(ids)!=len(set(ids)):
+                raise ValueError('Must configure unique drone IDs')
             self.ids=sorted(ids)
             cfg=Config()
             cfg.inner_hz=float(self.get_parameter('publish_hz').value)

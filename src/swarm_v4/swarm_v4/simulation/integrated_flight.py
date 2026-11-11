@@ -85,7 +85,8 @@ def run(n=4,task='circle',seconds=22,seed=22,output_dir=None,
         camera_hfov=100.,camera_height=5.,camera_drop_after=None,
         image_noise=0.,physics_dt=.01,control_dt=.02,visualize=True,
         plant_parameters_path=None):
-    if not 4<=n<=10:raise ValueError('4..10 drones required')
+    from swarm_v4.swarm_size import check_drone_count
+    check_drone_count(n,'integrated_flight')
     if seconds<=0 or physics_dt<=0 or control_dt<=0:raise ValueError('Positive time required')
     ids=[f'D{i+1}' for i in range(n)]
     rng=np.random.default_rng(seed)

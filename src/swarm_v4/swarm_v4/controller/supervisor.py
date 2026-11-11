@@ -23,6 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass,field
 import math
 import numpy as np
+from swarm_v4.swarm_size import min_flying_drones
 
 
 @dataclass
@@ -209,8 +210,9 @@ class FaultSupervisor:
         if self._breach_since is not None and t-self._breach_since>c.breach_land_after_s:esc='separation breach persists'
         if self._emerg_since is not None and t-self._emerg_since>c.emergency_land_after_s:esc='controller emergency persists'
         if self.swarm_mode=='HOLD' and self._hold_since is not None and t-self._hold_since>c.hold_timeout_s:esc='hold timeout'
-        if sum(1 for d in self.ids if self.mode[d] in ('LAND','DISARMED'))>len(self.ids)-4 and self.swarm_mode!='LAND':
-            esc='fewer than 4 drones remain flying'
+        need=min_flying_drones(len(self.ids))        # 4 for n>=4; for a smaller swarm every drone is needed
+        if sum(1 for d in self.ids if self.mode[d] in ('LAND','DISARMED'))>len(self.ids)-need and self.swarm_mode!='LAND':
+            esc=f'fewer than {need} drones remain flying'
         if esc and self.swarm_mode!='LAND':
             self.swarm_mode='LAND'
             note(self._log(t,None,'SWARM_LAND','LAND',esc))

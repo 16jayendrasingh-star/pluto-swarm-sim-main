@@ -20,6 +20,7 @@ import numpy as np
 from .models import PlannerConfig
 from .geometry import min_circle_radius
 from .simulate import run_sequence
+from ..swarm_size import MIN_DRONES, MAX_DRONES
 
 
 # Summarise arena, wave and formation geometry for the chosen task and drone count.
@@ -32,7 +33,8 @@ def describe(task:str,n:int,cfg:PlannerConfig)->dict:
         info['formation']={'spacing_m':cfg.nominal_spacing,'length_m':round((n-1)*cfg.nominal_spacing,3)}
     else:
         R=min_circle_radius(n,cfg.nominal_spacing)+0.03
-        info['formation']={'radius_m':round(R,3),'neighbour_chord_m':round(2*R*math.sin(math.pi/n),3),
+        info['formation']={'radius_m':round(R,3),
+                           'neighbour_chord_m':round(2*R*math.sin(math.pi/n),3) if n>1 else None,
                            'rotation_period_s':cfg.rotation_period_s,
                            'tangential_speed_m_s':round(R*2*math.pi/cfg.rotation_period_s,3)}
     return info
@@ -50,8 +52,8 @@ def main():
     while task not in ('line','circle'):
         task=input('Task (line / circle): ').strip().lower()
     n=a.drones
-    while n is None or not 4<=n<=10:
-        try:n=int(input('Number of drones (4-10): '))
+    while n is None or not MIN_DRONES<=n<=MAX_DRONES:
+        try:n=int(input(f'Number of drones ({MIN_DRONES}-{MAX_DRONES}): '))
         except ValueError:n=None
     cfg=PlannerConfig()
     print(json.dumps(describe(task,n,cfg),indent=1))

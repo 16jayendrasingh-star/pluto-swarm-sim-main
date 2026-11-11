@@ -13,10 +13,28 @@ This is a cleaned copy of `InterIIT_Swarm_ROS2_Integrated`. The legacy v3 nodes 
 
 ```bash
 cd ~/ros2_ws/interiit_integrated/InterIIT_Swarm_v4
-./run_v4_mission.sh                                   # 4 drones, circle, seed 3, PyBullet window
-./run_v4_mission.sh 6 both 10 1 true rviz:=true image_view:=true
-./run_v4_mission.sh 4 circle 6 3 false hide_camera:=true   # anti-leak test: must end PREFLIGHT_REJECTED
+./run_v4_mission.sh                                   # 4 drones, circle, seed 3, PyBullet window, 0.5x speed
+./run_v4_mission.sh --drones 1                        # 1..10 drones
+./run_v4_mission.sh -n 10 --task both --wave 10       # circle then line
+./run_v4_mission.sh -n 6 --rviz                       # also RViz: desired vs actual paths on /swarm/viz/paths
+./run_v4_mission.sh -n 3 --speed 0.25x                # slower, easier to watch
+./run_v4_mission.sh --no-gui -n 3 --wave 6            # headless
+./run_v4_mission.sh -n 4 hide_camera:=true            # anti-leak test: must end PREFLIGHT_REJECTED
+./run_v4_mission.sh --help                            # every flag
 ```
+
+Flags: `-n/--drones 1..10`, `--task circle|line|both`, `--wave S`, `--seed N`, `--speed 0.5x`, `--gui/--no-gui`,
+`--paths/--no-paths`, `--trail N`, `--rviz`, `--image-view`, `--faults JSON`; any `key:=value` goes to the launch file.
+The old positional form (`DRONES TASK WAVE SEED GUI`) still works.
+
+**Window legend:** bright line = where each drone actually went, dark line = desired path, dark ball = target now.
+
+**Speed limits (measured, 4 drones, one run each):** 0.5x completes (vision latency ~35 ms of simulated time);
+1x does not (~88 ms, perception-gap holds, mission aborted); 2x does not (~430 ms, drones never took off).
+Simulated time itself does run at 1x/2x; the python RGB-D renderer is what cannot keep up. Use 0.5x or lower.
+
+**Known issue:** 3 drones with `--task both` (circle then line) refuses the line transition
+(`D2 not settled before acquisition: ~0.18 m/s`) and lands; reproduced 3/3 with seed 3. 4 drones passed.
 
 The first run calibrates the camera (~1 min), then caches it in `~/.ros/swarm_v4/`.
 

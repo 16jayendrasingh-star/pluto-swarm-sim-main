@@ -26,8 +26,10 @@ import numpy as np
 
 from swarm_v4.simulation.rigid_body import (RigidBodyQuad, QuadParameters, LinkModel, PlantMismatch,
                                          PROVISIONAL_PARAMETER_NOTE)
+from swarm_v4.swarm_size import check_drone_count
+from swarm_v4.sim_pacing import VisionPacer
 from .ros_helpers import to_stamp
-from .v4_common import euler_to_quat, parse_faults, parse_starts, start_layout, json_msg
+from .v4_common import euler_to_quat, parse_faults, parse_starts, start_layout, json_msg, read_traj_msg
 
 PLANT_FAULTS = ('rc_blackout', 'motor_degrade', 'wind', 'tilt_kick', 'baro_jump')
 
@@ -50,6 +52,8 @@ def main(args=None):
     from nav_msgs.msg import Odometry
     from std_msgs.msg import String
     from rosgraph_msgs.msg import Clock
+    from trajectory_msgs.msg import MultiDOFJointTrajectory
+    from std_msgs.msg import Header
 
     rclpy.init(args=args)
 
@@ -69,6 +73,11 @@ def main(args=None):
                          ('drag_scale', 1.0), ('hover_rc_bias', 0.0), ('rc_per_mps2_scale', 1.0),
                          ('rc_per_rad_scale', 1.0), ('wind_x', 0.0), ('wind_y', 0.0), ('gust_sd_mps', 0.0),
                          ('inertia_scale', 1.0), ('faults_json', ''), ('viewer', 'none'),
+                         # PyBullet window overlays: desired + actual trails and the target ball per drone
+                         ('show_paths', True), ('trail_len', 150),
+                         # VisionPacer (sim_pacing.py): never let simulated time outrun the python vision pipeline by
+                         # more than camera_latency_s + vision_max_lag_s, so any requested speed stays valid
+                         ('vision_pacing', True), ('vision_max_lag_s', 0.06), ('camera_latency_s', 0.0),
                          ('publish_clock', True), ('max_catchup_steps', 3),
                          # simulated seconds per wall second. <1 gives the Python RGB-D/perception pipeline time
                          # so that its compute delay (in SIMULATED time) stays within the modelled sensor latency
@@ -79,8 +88,7 @@ def main(args=None):
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
             self.ids = sorted(g('drone_ids'))
-            if not 4 <= len(self.ids) <= 10:
-                raise ValueError('4..10 drones required')
+            check_drone_count(len(self.ids), 'v4_plant_node')
             self.seed = int(g('seed'))
             self.dt = float(g('physics_dt'))
             starts = start_layout(self.ids, self.seed, parse_starts(g('starts_json'), len(self.ids)))
@@ -120,6 +128,13 @@ def main(args=None):
             if not 0.05 <= self.rtf <= 2.0:
                 raise ValueError('real_time_factor must be within 0.05..2')
             self.step_ms = deque(maxlen=500)
+            self.rate_mark = None
+            self.rate_start = 0.0
+            self.achieved_rtf = None
+            self.slow_warned = False
+            self.paced_s = 0.0
+            self.pacer = VisionPacer(max_lag_s=float(g('camera_latency_s')) + float(g('vision_max_lag_s')),
+                                     enabled=bool(g('vision_pacing')))
             if self.get_parameter('use_sim_time').value:
                 raise RuntimeError('v4_plant_node is the /clock source: run it with use_sim_time:=false')
             self.clock_pub = self.create_publisher(Clock, '/clock', 10) if bool(g('publish_clock')) else None
@@ -137,14 +152,27 @@ def main(args=None):
             self.create_subscription(String, '/swarm/rc_candidates', self.on_rc, 10)
             self.create_subscription(String, '/swarm/arm_cmd', self.on_arm, 10)
             self.create_subscription(String, '/swarm/mission_status', self.on_mission, 10)
+            # timing signals only (never fed into the dynamics): frame in flight / frame processed
+            self.create_subscription(Header, '/sim/vision_pacing/captured',
+                                     lambda m: self.pacer.captured(m.stamp.sec + 1e-9 * m.stamp.nanosec,
+                                                                   time.perf_counter()), 20)
+            self.create_subscription(String, '/swarm/perception/detections', self.on_detections_timing, 20)
 
             self.viewer = None
+            self.show_paths = False
+            self.desired_xyz = np.full((len(self.ids), 3), np.nan)    # latest /swarm/desired_trajectory, drone order
             kind = str(g('viewer')).lower()
             if kind not in ('', 'none', 'false'):
                 try:
                     from .pluto_viewer import make_viewer
                     self.vad = _ViewerAdapter(len(self.ids))
-                    self.viewer = make_viewer(kind, self.ids, self.vad)
+                    self.show_paths = bool(g('show_paths'))
+                    self.viewer = make_viewer(kind, self.ids, self.vad, show_paths=self.show_paths,
+                                              trail_len=int(g('trail_len')))
+                    if self.show_paths:
+                        # the viewer only DRAWS the controller's current reference (never feeds anything back)
+                        self.create_subscription(MultiDOFJointTrajectory, '/swarm/desired_trajectory',
+                                                 self.on_desired, 10)
                     self.create_timer(1 / 30.0, self.viewer_cb)
                 except Exception as e:  # cosmetic only
                     self.get_logger().error(f'viewer disabled: {e}')
@@ -202,6 +230,13 @@ def main(args=None):
                 elif not arm and b.armed:
                     b.armed = False
                     self.get_logger().warning(f'{d} DISARMED ({obj.get("source", "?")}: {obj.get("reason", "")})')
+
+        def on_detections_timing(self, m):
+            """Only the frame's capture time is read: it tells the VisionPacer that frame is done."""
+            try:
+                self.pacer.processed(float(json.loads(m.data)['t_capture']))
+            except (ValueError, KeyError, TypeError):
+                pass
 
         def on_mission(self, m):
             if self.mission_t0 is not None:
@@ -271,6 +306,10 @@ def main(args=None):
             self.apply_faults()
             steps = 0
             while self.acc_t >= self.dt - 1e-6 and steps < self.max_catchup:
+                if not self.pacer.may_advance(self.sim_t_ros + self.dt, w0):
+                    self.paced_s += self.acc_t   # wait for the vision pipeline: simulated time pauses, as in v4
+                    self.acc_t = 0.0
+                    break
                 for b in self.bodies.values():
                     b.step(self.dt)
                 self.sim_t_ros += self.dt
@@ -288,7 +327,32 @@ def main(args=None):
             if self.acc_t > self.dt * self.max_catchup:
                 self.stall_s += self.acc_t
                 self.acc_t = 0.0                 # host stall: pause simulated time
+            self.measure_speed(w0)
             self.step_ms.append((time.perf_counter() - w0) * 1e3)
+
+        def measure_speed(self, wall):
+            """Achieved simulation speed = simulated seconds per wall second over the last 2 s window.
+
+            If the machine cannot deliver the requested speed (python vision + physics + GUI), simulated time simply
+            advances more slowly; this makes that visible in /swarm/plant_status and warns once."""
+            if self.sim_t_ros is None:
+                return
+            if self.rate_mark is None:
+                self.rate_mark = (wall, self.sim_t_ros)
+                self.rate_start = self.sim_t_ros
+                return
+            dw = wall - self.rate_mark[0]
+            if dw < 2.0:
+                return
+            self.achieved_rtf = (self.sim_t_ros - self.rate_mark[1]) / dw
+            self.rate_mark = (wall, self.sim_t_ros)
+            if (not self.slow_warned and self.sim_t_ros - self.rate_start > 10.0 and self.rtf >= 0.2
+                    and self.achieved_rtf < 0.85 * self.rtf):
+                self.slow_warned = True
+                self.get_logger().info(
+                    f'simulation is running at {self.achieved_rtf:.2f}x (requested {self.rtf:g}x): the clock waits for '
+                    f'the python RGB-D pipeline so vision latency stays valid. That is this machine\'s top speed; '
+                    f'results are valid, just slower than requested.')
 
         def publish_clock(self):
             if self.clock_pub is not None:
@@ -388,6 +452,8 @@ def main(args=None):
                 'faults_injected': self.fault_log,
                 'sim_time_s': self.sim_t_ros, 'host_stall_paused_s': round(self.stall_s, 2),
                 'real_time_factor': self.rtf,
+                'achieved_real_time_factor': None if self.achieved_rtf is None else round(self.achieved_rtf, 3),
+                'vision_paced_s': round(self.paced_s, 2), **self.pacer.stats(),
                 'rc_transport_ms_mean': round(float(np.mean(self.rc_transport_ms)), 1) if self.rc_transport_ms else None,
                 'rc_transport_ms_max': round(float(np.max(self.rc_transport_ms)), 1) if self.rc_transport_ms else None,
                 'physics_tick_ms_p50': round(float(np.percentile(ms, 50)), 2),
@@ -401,7 +467,17 @@ def main(args=None):
                 self.vad.p[i] = b.p
                 self.vad.q[i] = euler_to_quat(*b.angles)
                 self.vad.om[i] = b.motors
-            self.viewer.update(self.vad.p, self.vad.q, self.vad.om, 1 / 30.0)
+            self.viewer.update(self.vad.p, self.vad.q, self.vad.om, 1 / 30.0,
+                               self.desired_xyz if self.show_paths else None)
+
+        def on_desired(self, m):
+            """Remember where the controller is currently being told to fly (drawn as target ball + dark trail)."""
+            r = read_traj_msg(m)
+            if r is None:
+                return
+            for i, d in enumerate(self.ids):
+                if d in r[1]:
+                    self.desired_xyz[i] = r[1][d][0]
 
     node = V4PlantNode()
     try:

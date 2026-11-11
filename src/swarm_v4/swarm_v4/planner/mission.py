@@ -65,6 +65,11 @@ class SwarmPlanner:
         self.settle_since=None;self.last_refs={}
         self.sync:LocalPhaseCoordinator|None=None
         self.last_sync=None
+        # Fault-injection hook (simulation only): per-drone wave time shift in seconds, added to that drone's
+        # outgoing WAVE reference ON TOP of the phase coordinator's correction, AFTER the planner's reference
+        # validation. The nominal used to estimate lags is untouched, so the coordinator sees the drone as genuinely
+        # out of phase. Empty = no effect.
+        self.phase_fault_s:dict[str,float]={};self._injected={}
         self.req_radius=None;self.req_spacing=None
         self.stop_tau=None;self.hold_xy=None;self.prev_hold=None;self._sep_since={};self._after_plan=False
         self.safety=AcquisitionSafety(self.cfg)
@@ -342,7 +347,7 @@ class SwarmPlanner:
     # Check the nominal wave fits the speed/accel limits before starting it.
     def _nominal_wave_valid(self):
         c=self.cfg
-        if self.task=='circle':
+        if self.task=='circle' and len(self.ids)>1:       # a single drone has no neighbour chord
             if 2*self.formation.radius*math.sin(math.pi/len(self.ids))<c.planning_clearance_m:
                 return False,'Circle chord spacing insufficient'
         w=2*math.pi/c.wave_period_s
@@ -385,7 +390,7 @@ class SwarmPlanner:
                 circle_order=([d for d,_ in sorted(self.drone_slot.items(),
                                               key=lambda pair:pair[1])]
                               if self.task=='circle' else None))
-        refs={}
+        refs={};self._injected={}
         for d in self.ids:
             if self.sync is None:delta,rate,dr=0.,1.,0.
             else:
@@ -397,6 +402,8 @@ class SwarmPlanner:
             delta_future=delta+(rate-1)*c.control_lead_s+.5*dr*c.control_lead_s**2
             rate_future=rate+dr*c.control_lead_s
             refs[d]=self._wave_reference(d,future_t,t_exec,delta_future,rate_future,dr)
+            fs=self.phase_fault_s.get(d,0.)
+            if fs:self._injected[d]=self._wave_reference(d,future_t,t_exec,delta_future+fs,rate_future,dr)
         return refs
 
     # Final safety check of outgoing references: limits, bounds and predicted pair spacing.
@@ -614,6 +621,10 @@ class SwarmPlanner:
         if unsafe:
             self.status='REPLAN_REQUIRED';self.reason=unsafe
             return PlannerOutput(self.status,{}, {'reason':self.reason,'action':'independent recovery'})
+        # Fault injection AFTER the planner's own checks: a phase-shifted reference on a circle is rejected by
+        # _reference_validation (separation), so injecting before it would test the planner, not the controller.
+        if self._injected and self.status=='WAVE':
+            for d,r in self._injected.items():refs[d]=r
         self.last_refs=refs
         phase=2*math.pi/self.cfg.wave_period_s*self.wave_tau
         info={'task':self.task,'N':len(self.ids),'phase_rad':round(phase,5),
@@ -623,6 +634,7 @@ class SwarmPlanner:
               'planning_radius_m':None if self.formation is None else round(self.formation.radius,4),
               'slot_assignment':self.drone_slot.copy()}
         if self.status=='RECOVERY':info.update(self.recovery_detail)
+        if any(self.phase_fault_s.values()):info['injected_phase_fault_s']=dict(self.phase_fault_s)
         if self.last_sync:
             info.update({'local_phase_rates':self.last_sync.rates,
                          'local_time_offsets_s':self.last_sync.offset_seconds,

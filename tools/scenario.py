@@ -27,6 +27,8 @@ FAULT_KINDS = {
     'depth_bias':       ({'t0', 't1', 'bias_m'}, set()),
     'identity_swap':    ({'a', 'b', 't0'}, set()),
     'outlier_packet':   ({'drone', 'offset_m', 't0', 't1'}, set()),
+    # owned by v4_executive_node -> planner.phase_fault_s: shifts one drone's WAVE phase by degrees/360 of a wave period
+    'phase_offset':     ({'drone', 'degrees', 't0'}, {'t1'}),
 }
 # launch arguments a scenario may set (declared in launch/v4_mission.launch.py)
 LAUNCH_ARGS = {'link_delay_s', 'link_jitter_s', 'link_loss_prob', 'mass_scale', 'hover_rc_bias', 'motor_tau_scale',

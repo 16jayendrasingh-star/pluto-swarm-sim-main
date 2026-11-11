@@ -14,13 +14,14 @@ from pathlib import Path
 import numpy as np
 from swarm_v4.planner.models import PlannerConfig
 from swarm_v4.planner.geometry import choose_formation
+from swarm_v4.swarm_size import check_drone_count
 from .marker_vision import ArucoImageCamera,CameraConfig
 
 
 # Random non-grid ground start positions that respect a minimum spacing.
 def scattered_starts(n,seed=22,min_separation_m=.75,xy_bounds=(-2.5,2.5,-2.5,2.5)):
     """Arbitrary non-grid ground coordinates, collision-spaced, no pre-arranged formation."""
-    if not 4 <= n <= 10:raise ValueError('n must be 4..10')
+    check_drone_count(n,'scattered_starts')
     xlo,xhi,ylo,yhi=xy_bounds
     rng=np.random.default_rng(seed)
     starts={}

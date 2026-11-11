@@ -29,5 +29,6 @@ setup(
         'controller_node = swarm_v4.controller.ros_node:main',
         'metrics_node = swarm_v4.nodes.metrics_node:main',
         'logger_node = swarm_v4.nodes.logger_node:main',
+        'v4_path_viz_node = swarm_v4.nodes.v4_path_viz_node:main',
         'v4_standalone = swarm_v4.nodes.v4_standalone:main',
     ]})

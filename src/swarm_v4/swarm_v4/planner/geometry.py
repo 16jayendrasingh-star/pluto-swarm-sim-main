@@ -47,7 +47,11 @@ def circle_slots(center,angle,n,radius,z):
 
 # Radius at which neighbouring circle slots are exactly `spacing` apart (chord length).
 def min_circle_radius(n:int, spacing:float)->float:
-    """Radius whose neighbouring-slot chord equals `spacing`."""
+    """Radius whose neighbouring-slot chord equals `spacing`.
+
+    A single drone has no neighbour, so the chord formula (sin(pi/1) = 0) does not apply: it orbits a circle of
+    diameter `spacing` instead, which keeps the rotating circle formation meaningful and inside the arena."""
+    if n<2:return spacing/2
     return spacing/(2*math.sin(math.pi/n))
 
 
@@ -60,12 +64,12 @@ def choose_formation(starts: np.ndarray, task: str, cfg: PlannerConfig,
     n=len(starts)
     spacing=cfg.nominal_spacing if spacing is None else float(spacing)
     if not cfg.n_min <= n <= cfg.n_max:
-        raise ValueError('n must be 4 to 10')
+        raise ValueError(f'n must be {cfg.n_min} to {cfg.n_max}')
     if spacing < cfg.planning_clearance_m+0.02:
         raise ValueError(f'spacing {spacing:.3f} m must be >= planning clearance + 2 cm ({cfg.planning_clearance_m+0.02:.3f} m)')
     if radius is not None:
         if task!='circle':raise ValueError('radius only applies to circle')
-        chord=2*radius*math.sin(math.pi/n)
+        chord=2*radius*math.sin(math.pi/n) if n>1 else math.inf     # one drone: no neighbour
         if chord < cfg.planning_clearance_m+0.02:
             raise ValueError(f'radius {radius:.3f} m too small for N={n}: neighbour chord {chord:.3f} m; '
                              f'need R >= {min_circle_radius(n,cfg.planning_clearance_m+0.02):.3f} m')

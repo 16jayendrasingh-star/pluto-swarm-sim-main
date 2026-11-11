@@ -20,7 +20,8 @@ G=9.80665
 
 # Evenly spaced start positions in a row at hover height.
 def initial_positions(n,spacing=0.57):
-    if not 4<=n<=10:raise ValueError('Need 4 to 10 drones')
+    from swarm_v4.swarm_size import check_drone_count
+    check_drone_count(n,'initial_positions')
     return np.array([[(i-(n-1)/2)*spacing,0.,.90] for i in range(n)],float)
 
 

@@ -37,6 +37,7 @@ from swarm_v4.simulation.rigid_body import (RigidBodyQuad,QuadParameters,LinkMod
         PROVISIONAL_PARAMETER_NOTE)
 from swarm_v4.simulation.ground_vision_audit import scattered_starts
 from swarm_v4.simulation.marker_vision import CameraConfig
+from swarm_v4.swarm_size import check_drone_count,min_pairwise_distance
 
 START_T=100.0
 FLOOR_TAGS=[(-2.6,-2.2),(2.6,-2.2),(-2.6,2.2),(2.6,2.2),(0.0,-2.7),(0.0,2.7),(-2.7,0.0),(2.7,0.0)]
@@ -105,7 +106,7 @@ class World:
 class Mission:
     def __init__(self,cfg:MissionConfig):
         self.cfg=cfg;n=cfg.n
-        if not 4<=n<=10:raise ValueError('4..10 drones required')
+        check_drone_count(n,'Mission')
         self.ids=[f'D{i+1}' for i in range(n)]
         self.rng=np.random.default_rng(cfg.seed)
         self.q=QuadParameters().validate()
@@ -267,7 +268,7 @@ class Mission:
                         stop_reason='PREFLIGHT_MARKERS_NOT_ACQUIRED_WITHIN_3S';outcome='PREFLIGHT_REJECTED';break
                     if preflight_ok>=5 and all(max(fused[d].pos_sigma)<0.025 and fused[d].status in('TRACKING','PREDICTED') for d in ids):
                         obs={d:fused[d].position.copy() for d in ids}
-                        mind=min(float(np.linalg.norm(obs[a][:2]-obs[b][:2])) for i,a in enumerate(ids) for b in ids[i+1:])
+                        mind=min_pairwise_distance([obs[d][:2] for d in ids],default=math.inf)
                         within=all(pcfg.x_min+.30<p[0]<pcfg.x_max-.30 and pcfg.y_min+.30<p[1]<pcfg.y_max-.30 for p in obs.values())
                         grounded=all(abs(p[2])<0.08 for p in obs.values())
                         why=None

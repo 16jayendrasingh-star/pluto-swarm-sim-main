@@ -13,9 +13,12 @@ import json
 import os
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction, SetEnvironmentVariable
+from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction, SetEnvironmentVariable
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+
+from swarm_v4.run_options import parse_speed, parse_bool
+from swarm_v4.swarm_size import check_drone_count, MIN_DRONES, MAX_DRONES
 
 
 def _b(s):
@@ -24,9 +27,16 @@ def _b(s):
 
 def _start(context):
     L = lambda k: LaunchConfiguration(k).perform(context)
-    n = int(L('drones'))
-    if not 4 <= n <= 10:
-        raise ValueError('drones must be 4..10')
+    n = check_drone_count(int(L('drones')), 'drones')
+    # simulation speed: `speed:=2x` (or 1x, 0.5x, 1.5 ...) wins; otherwise the legacy real_time_factor value
+    speed_txt = L('speed').strip()
+    rtf = parse_speed(speed_txt) if speed_txt else parse_speed(L('real_time_factor'))
+    show_paths = parse_bool(L('show_paths'))
+    trail_len = int(L('trail_len'))
+    if trail_len < 2:
+        raise ValueError('trail_len must be >= 2 points')
+    marker_txt = L('path_markers').strip()
+    path_markers = parse_bool(marker_txt) if marker_txt else _b(L('rviz'))   # default: with RViz
     task = L('task').strip().lower()
     tasks = ['circle', 'line'] if task == 'both' else [t.strip() for t in task.split(',') if t.strip()]
     if not tasks or any(t not in ('circle', 'line') for t in tasks):
@@ -51,7 +61,10 @@ def _start(context):
     nodes = [
         Node(package='swarm_v4', executable='v4_plant_node', name='swarm_v4_plant', output='screen',
              parameters=[{**common, 'use_sim_time': False, 'seed': seed,
-                          'real_time_factor': float(L('real_time_factor')), 'starts_json': starts, 'faults_json': faults, 'viewer': viewer,
+                          'real_time_factor': rtf, 'starts_json': starts, 'faults_json': faults, 'viewer': viewer,
+                          'show_paths': show_paths, 'trail_len': trail_len,
+                          'vision_pacing': parse_bool(L('vision_pacing')),
+                          'camera_latency_s': float(L('camera_latency_s')),
                           'link_delay_s': float(L('link_delay_s')), 'link_jitter_s': float(L('link_jitter_s')),
                           'link_loss_prob': float(L('link_loss_prob')),
                           'mass_scale': float(L('mass_scale')), 'hover_rc_bias': float(L('hover_rc_bias')),
@@ -72,7 +85,8 @@ def _start(context):
                           'ready_max_xy_age_s': 0.25, 'ready_max_z_age_s': 0.25}]),
         Node(package='swarm_v4', executable='v4_executive_node', name='swarm_v4_executive', output='screen',
              parameters=[{**common, 'tasks': tasks, 'wave_seconds': wave, 'max_seconds': max_s, 'command_delay_s': lead,
-                          'camera_height_m': cam_h, 'hfov_deg': hfov, 'report_dir': run_dir}]),
+                          'camera_height_m': cam_h, 'hfov_deg': hfov, 'report_dir': run_dir,
+                          'faults_json': faults}]),
         Node(package='swarm_v4', executable='v4_supervisor_node', name='swarm_v4_supervisor', output='screen',
              parameters=[{**common, 'command_delay_s': lead}]),
         # v4 executive builds the controller with flight_ready forced True and no source-age gate: the core's own
@@ -98,6 +112,18 @@ def _start(context):
         nodes.insert(0, Node(package='swarm_v4', executable='logger_node', name='swarm_sim_logger',
                              output='screen', parameters=[{**common, 'run_dir': run_dir,
                                                            'config_json': json.dumps(cfg)}]))
+    if rtf > 0.5 and parse_bool(L('vision_pacing')):
+        nodes.insert(0, LogInfo(msg=(
+            f'speed {rtf:g}x requested: this is an UPPER BOUND. The simulation clock waits for the python RGB-D '
+            f'pipeline (vision pacing) so results stay valid; the achieved speed is printed by the plant and reported '
+            f'as achieved_real_time_factor in /swarm/plant_status.')))
+    elif rtf > 0.5:
+        nodes.insert(0, LogInfo(msg=(
+            f'WARNING speed {rtf:g}x with vision_pacing:=false: the RGB-D pipeline will lag in simulated time and the '
+            f'mission will likely hold/land (measured: 1x aborted, 2x never took off). Re-enable vision_pacing.')))
+    if path_markers:
+        nodes.append(Node(package='swarm_v4', executable='v4_path_viz_node', name='swarm_v4_path_viz', output='screen',
+                          parameters=[{**common, 'trail_len': max(trail_len, 300)}]))
     if _b(L('rviz')):
         from ament_index_python.packages import get_package_share_directory
         rv = os.path.join(get_package_share_directory('swarm_v4'), 'rviz', 'v4_mission.rviz')
@@ -117,7 +143,19 @@ def generate_launch_description():
         SetEnvironmentVariable('OPENBLAS_NUM_THREADS', '1'),
         SetEnvironmentVariable('OMP_NUM_THREADS', '1'),
         SetEnvironmentVariable('MKL_NUM_THREADS', '1'),
-        A('drones', default_value='4', description='4..10 drones'),
+        A('drones', default_value='4', description=f'{MIN_DRONES}..{MAX_DRONES} drones'),
+        A('speed', default_value='',
+          description='simulation speed relative to real time: 0.5x, 1x, 1.5x, 2x (0.05x..2x). Empty = use real_time_factor. '
+                      'Faster than the machine can render is allowed: it just runs slower (see achieved_real_time_factor '
+                      'in /swarm/plant_status and the warning in the log)'),
+        A('vision_pacing', default_value='true',
+          description='simulated time waits for the python RGB-D pipeline so its latency never exceeds '
+                      'camera_latency_s + 60 ms (keeps any --speed valid). false = old free-running clock'),
+        A('show_paths', default_value='true',
+          description='PyBullet window: draw desired path (dark line + ball) and actual path (bright line) per drone'),
+        A('trail_len', default_value='150', description='how many path segments each trail keeps (PyBullet window)'),
+        A('path_markers', default_value='',
+          description='publish /swarm/viz/paths (desired vs actual) for RViz. Empty = on when rviz:=true'),
         A('task', default_value='circle', description='circle | line | both (circle then line) | comma list'),
         A('wave_seconds', default_value='10.0', description='travelling-wave duration per formation'),
         A('seed', default_value='3', description='random ground layout + noise seed (same layout as run.py --seed)'),
