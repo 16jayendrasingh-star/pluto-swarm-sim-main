@@ -1,0 +1,31 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh vision_camera_blackout_short   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START.",
+    "Fault times are seconds after MISSION_START. In the reference run (4 drones, circle, seed 3) the wave started at about t+21 s, so t0=28 lands inside the wave. Check \"WAVE_STARTED\" in the console log and adjust t0/t1 if you change drones, task or seed."
+  ],
+  "name": "vision_camera_blackout_short",
+  "category": "vision",
+  "description": "Camera delivers no frames for 1 s (all drones unseen).",
+  "expected": "EXPECTED (unverified; revised after the long-blackout run): the supervisor escalated to a latched LAND once the gap reached 0.73 s, so even a 1 s blackout probably ends in FAULT_LANDING_COMPLETED rather than a recovery. Try 0.3 s to find the threshold.",
+  "how_to_run": [
+    "./run_scenario.sh vision_camera_blackout_short",
+    "GUI=false ./run_scenario.sh vision_camera_blackout_short          # headless",
+    "./run_scenario.sh --dry-run vision_camera_blackout_short          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true faults_json:='[{\"kind\":\"camera_blackout\",\"t0\":28.0,\"t1\":29.0}]'",
+    "Where to look afterwards: sim_logs/scenario_vision_camera_blackout_short_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [
+    {
+      "kind": "camera_blackout",
+      "t0": 28.0,
+      "t1": 29.0
+    }
+  ],
+  "launch_args": {}
+}

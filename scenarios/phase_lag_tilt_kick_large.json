@@ -1,0 +1,32 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh phase_lag_tilt_kick_large   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START.",
+    "Fault times are seconds after MISSION_START. In the reference run (4 drones, circle, seed 3) the wave started at about t+21 s, so t0=28 lands inside the wave. Check \"WAVE_STARTED\" in the console log and adjust t0/t1 if you change drones, task or seed."
+  ],
+  "name": "phase_lag_tilt_kick_large",
+  "category": "dynamics",
+  "description": "D3 is kicked 0.5 rad (about 29 degrees) in roll once.",
+  "expected": "EXPECTED (not yet observed, from reading the code): Big transient; possible safety-tier activation, RECOVERY or HOLD. Below the 60 degree single-drone disarm limit.",
+  "how_to_run": [
+    "./run_scenario.sh phase_lag_tilt_kick_large",
+    "GUI=false ./run_scenario.sh phase_lag_tilt_kick_large          # headless",
+    "./run_scenario.sh --dry-run phase_lag_tilt_kick_large          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true faults_json:='[{\"kind\":\"tilt_kick\",\"drone\":\"D3\",\"angle_rad\":0.5,\"t0\":28.0}]'",
+    "Where to look afterwards: sim_logs/scenario_phase_lag_tilt_kick_large_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [
+    {
+      "kind": "tilt_kick",
+      "drone": "D3",
+      "angle_rad": 0.5,
+      "t0": 28.0
+    }
+  ],
+  "launch_args": {}
+}

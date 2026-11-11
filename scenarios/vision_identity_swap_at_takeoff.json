@@ -1,0 +1,34 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh vision_identity_swap_at_takeoff   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START."
+  ],
+  "name": "vision_identity_swap_at_takeoff",
+  "category": "vision",
+  "description": "Markers of D1 and D2 are swapped just before takeoff.",
+  "expected": "EXPECTED (not yet observed, from reading the code): IdentityMonitor compares the drone it armed with the marker that actually rose: expect IDENTITY_MISMATCH and a landing.",
+  "how_to_run": [
+    "./run_scenario.sh vision_identity_swap_at_takeoff",
+    "GUI=false ./run_scenario.sh vision_identity_swap_at_takeoff          # headless",
+    "./run_scenario.sh --dry-run vision_identity_swap_at_takeoff          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true faults_json:='[{\"kind\":\"identity_swap\",\"a\":\"D1\",\"b\":\"D2\",\"t0\":0.1}]'",
+    "Where to look afterwards: sim_logs/scenario_vision_identity_swap_at_takeoff_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [
+    {
+      "kind": "identity_swap",
+      "a": "D1",
+      "b": "D2",
+      "t0": 0.1
+    }
+  ],
+  "launch_args": {},
+  "notes": [
+    "t0=0.1 is during the DISCOVER/preflight window, before arming."
+  ]
+}

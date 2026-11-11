@@ -1,0 +1,21 @@
+swarm_cascaded_controller:
+  ros__parameters:
+    drone_ids: [D1, D2, D3, D4]
+    # Multirate PID. True position correction: 10 Hz; velocity + safety + RC: 50 Hz.
+    outer_hz: 10.0
+    publish_hz: 50.0
+    max_inner_gap_s: 0.050  # reject a callback gap instead of clipping dt
+    max_outer_gap_s: 0.160
+    # Planner V2 `control_lead_s` must match `command_delay_s` in this controller.
+    command_delay_s: 0.03  # EXAMPLE ONLY; measure conservative delivery p99.
+    require_flight_ready: true
+    enable_preview: true  # NO hardware actuation
+    max_reference_age_s: 0.12
+    max_estimator_age_s: 0.15
+    max_heading_age_s: 0.15
+    # Physical observation age read from GCS estimator health JSON (`age_s`).
+    require_source_ages: true
+    max_xy_observation_age_s: 0.15
+    max_z_observation_age_s: 0.20
+    sensor_age_guard_s: 0.015  # extra margin for unknown age of health publication
+    hover_rc_preflight_placeholder: 1500.0  # NOT a hardware hover calibration

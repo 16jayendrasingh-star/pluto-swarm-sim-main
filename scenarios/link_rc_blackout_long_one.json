@@ -1,0 +1,33 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh link_rc_blackout_long_one   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START.",
+    "Fault times are seconds after MISSION_START. In the reference run (4 drones, circle, seed 3) the wave started at about t+21 s, so t0=28 lands inside the wave. Check \"WAVE_STARTED\" in the console log and adjust t0/t1 if you change drones, task or seed."
+  ],
+  "name": "link_rc_blackout_long_one",
+  "category": "link",
+  "description": "D2 loses the RC command link for 3 s (longer than the 0.6 s failsafe).",
+  "expected": "EXPECTED (not yet observed, from reading the code): The plant failsafe (assumed, unverified on Pluto) levels D2 and descends gently. Supervisor sees link_ok=false and should escalate HOLD/LAND. Look for outcome FAULT_LANDING_COMPLETED and entries in faults_logged.",
+  "how_to_run": [
+    "./run_scenario.sh link_rc_blackout_long_one",
+    "GUI=false ./run_scenario.sh link_rc_blackout_long_one          # headless",
+    "./run_scenario.sh --dry-run link_rc_blackout_long_one          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true faults_json:='[{\"kind\":\"rc_blackout\",\"drone\":\"D2\",\"t0\":28.0,\"t1\":31.0}]'",
+    "Where to look afterwards: sim_logs/scenario_link_rc_blackout_long_one_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [
+    {
+      "kind": "rc_blackout",
+      "drone": "D2",
+      "t0": 28.0,
+      "t1": 31.0
+    }
+  ],
+  "launch_args": {},
+  "observed": "RUN 2026-11-11 (4 drones, seed 3): fault injected at t+28.0. FAULT_LANDING_COMPLETED after 34.96 s. D2 RC_LINK_LOSS, then controller tier-2 emergency, D2 GEOFENCE LAND (z=-0.10), then SWARM_LAND \"fewer than 4 drones remain flying\" so ALL drones landed. D2 had a hard landing. With 4 drones losing one drone ends the whole mission; try 5+ drones to see the swarm continue."
+}

@@ -1,0 +1,24 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh 00_nominal   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START."
+  ],
+  "name": "00_nominal",
+  "category": "baseline",
+  "description": "No faults. Run this first to learn the timeline (when WAVE_STARTED happens).",
+  "expected": "EXPECTED (not yet observed, from reading the code): Mission outcome COMPLETED. Use it as the reference for every other scenario.",
+  "how_to_run": [
+    "./run_scenario.sh 00_nominal",
+    "GUI=false ./run_scenario.sh 00_nominal          # headless",
+    "./run_scenario.sh --dry-run 00_nominal          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true",
+    "Where to look afterwards: sim_logs/scenario_00_nominal_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [],
+  "launch_args": {}
+}

@@ -1,0 +1,36 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh wind_steady   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START.",
+    "Fault times are seconds after MISSION_START. In the reference run (4 drones, circle, seed 3) the wave started at about t+21 s, so t0=28 lands inside the wave. Check \"WAVE_STARTED\" in the console log and adjust t0/t1 if you change drones, task or seed."
+  ],
+  "name": "wind_steady",
+  "category": "dynamics",
+  "description": "Steady wind of 0.8 m/s along x starting mid-wave.",
+  "expected": "EXPECTED (not yet observed, from reading the code): All drones drift; controller compensates with integral action. Watch min separation and tracking error.",
+  "how_to_run": [
+    "./run_scenario.sh wind_steady",
+    "GUI=false ./run_scenario.sh wind_steady          # headless",
+    "./run_scenario.sh --dry-run wind_steady          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true faults_json:='[{\"kind\":\"wind\",\"wind\":[0.8,0.0,0.0],\"gust_sd\":0.0,\"t0\":28.0}]'",
+    "Where to look afterwards: sim_logs/scenario_wind_steady_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [
+    {
+      "kind": "wind",
+      "wind": [
+        0.8,
+        0.0,
+        0.0
+      ],
+      "gust_sd": 0.0,
+      "t0": 28.0
+    }
+  ],
+  "launch_args": {}
+}

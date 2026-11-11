@@ -1,0 +1,33 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh phase_lag_motor_mild   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START.",
+    "Fault times are seconds after MISSION_START. In the reference run (4 drones, circle, seed 3) the wave started at about t+21 s, so t0=28 lands inside the wave. Check \"WAVE_STARTED\" in the console log and adjust t0/t1 if you change drones, task or seed."
+  ],
+  "name": "phase_lag_motor_mild",
+  "category": "dynamics",
+  "description": "D3 motor 0 loses 15% thrust: D3 struggles and lags behind its wave phase.",
+  "expected": "EXPECTED (not yet observed, from reading the code): D3 tracking error grows, lag appears in wave_sync; planner phase_sync slows others / speeds D3 within limits.",
+  "how_to_run": [
+    "./run_scenario.sh phase_lag_motor_mild",
+    "GUI=false ./run_scenario.sh phase_lag_motor_mild          # headless",
+    "./run_scenario.sh --dry-run phase_lag_motor_mild          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true faults_json:='[{\"kind\":\"motor_degrade\",\"drone\":\"D3\",\"motor\":0,\"scale\":0.85,\"t0\":28.0}]'",
+    "Where to look afterwards: sim_logs/scenario_phase_lag_motor_mild_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [
+    {
+      "kind": "motor_degrade",
+      "drone": "D3",
+      "motor": 0,
+      "scale": 0.85,
+      "t0": 28.0
+    }
+  ],
+  "launch_args": {}
+}

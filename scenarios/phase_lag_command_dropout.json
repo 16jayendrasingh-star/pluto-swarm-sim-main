@@ -1,0 +1,32 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh phase_lag_command_dropout   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START.",
+    "Fault times are seconds after MISSION_START. In the reference run (4 drones, circle, seed 3) the wave started at about t+21 s, so t0=28 lands inside the wave. Check \"WAVE_STARTED\" in the console log and adjust t0/t1 if you change drones, task or seed."
+  ],
+  "name": "phase_lag_command_dropout",
+  "category": "dynamics",
+  "description": "D3 loses the RC link for 0.4 s: a clean way to make one drone fall out of phase.",
+  "expected": "EXPECTED (not yet observed, from reading the code): Same mechanism as link_rc_blackout_short_one on a different drone; compare wave_sync in the report.",
+  "how_to_run": [
+    "./run_scenario.sh phase_lag_command_dropout",
+    "GUI=false ./run_scenario.sh phase_lag_command_dropout          # headless",
+    "./run_scenario.sh --dry-run phase_lag_command_dropout          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true faults_json:='[{\"kind\":\"rc_blackout\",\"drone\":\"D3\",\"t0\":28.0,\"t1\":28.4}]'",
+    "Where to look afterwards: sim_logs/scenario_phase_lag_command_dropout_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [
+    {
+      "kind": "rc_blackout",
+      "drone": "D3",
+      "t0": 28.0,
+      "t1": 28.4
+    }
+  ],
+  "launch_args": {}
+}

@@ -1,0 +1,26 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh plant_hover_rc_bias   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START."
+  ],
+  "name": "plant_hover_rc_bias",
+  "category": "dynamics",
+  "description": "Hover throttle is off by +25 RC units versus what the controller assumes.",
+  "expected": "EXPECTED (not yet observed, from reading the code): Persistent vertical offset at takeoff; check altitude overshoot and SETTLE time.",
+  "how_to_run": [
+    "./run_scenario.sh plant_hover_rc_bias",
+    "GUI=false ./run_scenario.sh plant_hover_rc_bias          # headless",
+    "./run_scenario.sh --dry-run plant_hover_rc_bias          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true hover_rc_bias:=25.0",
+    "Where to look afterwards: sim_logs/scenario_plant_hover_rc_bias_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [],
+  "launch_args": {
+    "hover_rc_bias": 25.0
+  }
+}
