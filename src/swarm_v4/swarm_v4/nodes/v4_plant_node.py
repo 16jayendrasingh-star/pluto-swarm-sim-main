@@ -77,7 +77,7 @@ def main(args=None):
                          ('show_paths', True), ('trail_len', 150),
                          # VisionPacer (sim_pacing.py): never let simulated time outrun the python vision pipeline by
                          # more than camera_latency_s + vision_max_lag_s, so any requested speed stays valid
-                         ('vision_pacing', True), ('vision_max_lag_s', 0.06), ('camera_latency_s', 0.0),
+                         ('vision_pacing', True), ('vision_max_lag_s', 0.04), ('camera_latency_s', 0.0),
                          ('publish_clock', True), ('max_catchup_steps', 3),
                          # simulated seconds per wall second. <1 gives the Python RGB-D/perception pipeline time
                          # so that its compute delay (in SIMULATED time) stays within the modelled sensor latency

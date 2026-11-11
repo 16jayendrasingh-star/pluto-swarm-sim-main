@@ -116,6 +116,8 @@ def main(args=None):
                     raise ValueError(f"phase_offset: unknown drone {f['drone']}")
             self.phase_fault_on = {}
             self.latency_warned = False
+            self.transition_wait = None              # mission time the finished formation started settling
+            self.transition_settled_since = None
             self.ident = P.IdentityMonitor(self.ids)
             self.pool = ThreadPoolExecutor(max_workers=1)
             self.future = None
@@ -497,6 +499,9 @@ def main(args=None):
                         self.event('PLANNER_FAULT_HOLD', res.info.get('reason'))
                         return
                 self.hold_refs = None
+            if self.transition_wait is not None:
+                self.wait_for_transition(now, fused, t_exec)
+                return
             self.feed_planner(fused)
             prev_status = self.planner.status
             out = self.planner.step(now)
@@ -536,19 +541,48 @@ def main(args=None):
                 self.wave_t0 = None
                 if self.task_i < len(self.tasks):
                     self.event('FORMATION_TRANSITION', self.tasks[self.task_i])
-                    self.feed_planner(fused)
                     self.hold_refs = (refs, 'COMPLETE')
                     self.set_phase('TRANSITION')
-                    self.submit('transition', self._job_plan, self.tasks[self.task_i], now, list(self.planner.ids))
+                    # The planner refuses to plan while any drone moves faster than max_start_speed_m_s, and right
+                    # after the wave stops the drones are still coasting (0.18-0.20 m/s was measured with 3 drones).
+                    # Hold the final formation until everyone has settled, THEN plan (see wait_for_transition).
+                    self.transition_wait = now
+                    self.transition_settled_since = None
                 else:
                     self.event('LANDING_STARTED')
                     self.land('MISSION_COMPLETE_LANDING')
+
+        # Holds the finished formation until every drone is slow enough for the planner, then plans the next formation.
+        def wait_for_transition(self, now, fused, t_exec):
+            self.publish_refs(self.hold_refs[0], t_exec, self.hold_refs[1])
+            limit = 0.7 * self.pcfg.max_start_speed_m_s           # margin below the planner's own limit
+            speeds = {d: float(np.linalg.norm(fused[d].velocity)) for d in self.planner.ids}
+            settled = all(v < limit for v in speeds.values())
+            if settled:
+                if self.transition_settled_since is None:
+                    self.transition_settled_since = now
+            else:
+                self.transition_settled_since = None
+            waited = now - self.transition_wait
+            if self.transition_settled_since is not None and now - self.transition_settled_since >= 0.3:
+                self.event('TRANSITION_PLANNING', f'all drones below {limit:.2f} m/s after {waited:.1f} s')
+            elif waited > 8.0:
+                worst = max(speeds, key=speeds.get)
+                self.event('TRANSITION_SETTLE_TIMEOUT', f'{worst} still at {speeds[worst]:.2f} m/s after 8 s; planning anyway')
+            else:
+                return
+            self.transition_wait = None
+            self.transition_settled_since = None
+            self.feed_planner(fused)
+            self.submit('transition', self._job_plan, self.tasks[self.task_i], now, list(self.planner.ids))
 
         # Resumes trajectory execution after supervisor reports fault condition cleared for required dwell time.
         def resume(self, now, fused):
             """executive.py: resume after the supervisor reports the HOLD cause cleared for 1 s."""
             dm = self.sup.get('drone_mode', {})
             disarmed = set(self.sup.get('disarmed', []))
+            self.transition_wait = None              # a resume replans from scratch
+            self.transition_settled_since = None
             if self.phase in ('TAKEOFF', 'SETTLE'):
                 self.resume_count += 1
                 if self.resume_count > 3:

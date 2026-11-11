@@ -19,6 +19,23 @@ def test_help_lists_the_new_flags():
         assert flag in r.stdout
 
 
+def test_refuses_to_kill_a_running_simulation_without_force():
+    """Two runs share the ROS topics; the second used to force-kill the first silently. Now it refuses."""
+    fake = subprocess.Popen(['bash', '-c', 'exec -a "ros2 launch swarm_v4 v4_mission.launch.py" sleep 30'])
+    try:
+        r = run('--drones', '4')
+        assert r.returncode == 2, (r.stdout, r.stderr)
+        assert 'already running' in r.stderr and '--force' in r.stderr
+        assert fake.poll() is None                     # the "running simulation" was left alone
+        assert 'Building workspace' not in r.stdout
+    finally:
+        fake.kill()
+
+
+def test_help_mentions_force():
+    assert '--force' in run('--help').stdout
+
+
 @pytest.mark.parametrize('args,msg', [
     (('--drones', '0'), '1..10'),
     (('--drones', '11'), '1..10'),

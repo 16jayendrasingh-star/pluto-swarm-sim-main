@@ -47,8 +47,8 @@ def find_model_sdf():
                                   'models', 'pluto_1_2', 'model.sdf'))
     except Exception:
         pass
-    here = os.path.dirname(os.path.abspath(__file__))
-    cands.append(os.path.abspath(os.path.join(here, '..', 'models', 'pluto_1_2', 'model.sdf')))
+    here = os.path.dirname(os.path.abspath(__file__))          # .../src/swarm_v4/swarm_v4/nodes
+    cands.append(os.path.abspath(os.path.join(here, '..', '..', 'models', 'pluto_1_2', 'model.sdf')))
     for c in cands:
         if os.path.exists(c):
             return c

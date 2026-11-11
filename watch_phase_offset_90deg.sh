@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Watch the 90-degree wave phase offset in the 3-D window.
 #
-#   ./watch_phase_offset_90deg.sh                  # PyBullet window, default speed (0.5x real time)
+#   ./watch_phase_offset_90deg.sh                  # PyBullet window, default speed (real time, paced by vision)
 #   RTF=0.3 ./watch_phase_offset_90deg.sh          # slower, easier to follow
 #   ./watch_phase_offset_90deg.sh rviz:=true       # extra launch args are passed through (e.g. RViz)
 #
@@ -25,8 +25,9 @@ cat <<'EOF'
              position on the circle moves ahead by 30 degrees; then it keeps bobbing 90 degrees
              out of step with the other three
    ~66 s     wave ramps down, drones land, mission ends (window stays open)
- The simulation runs at 0.5x real time by default, so the fault arrives about a minute after
- the mission starts. The first start-up also calibrates the camera (cached afterwards).
+ The simulation asks for real time (1x) and slows down when the camera pipeline cannot keep up,
+ so the fault arrives roughly 30-45 s after the mission starts. The first start-up also calibrates
+ the camera (cached afterwards).
  Afterwards: sim_logs/scenario_phase_offset_90deg_watch_*/summary.txt + timeseries.csv
 ==========================================================================================
 EOF

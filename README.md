@@ -13,7 +13,7 @@ This is a cleaned copy of `InterIIT_Swarm_ROS2_Integrated`. The legacy v3 nodes 
 
 ```bash
 cd ~/ros2_ws/interiit_integrated/InterIIT_Swarm_v4
-./run_v4_mission.sh                                   # 4 drones, circle, seed 3, PyBullet window, 0.5x speed
+./run_v4_mission.sh                                   # 4 drones, circle, seed 3, PyBullet window, real time (1x)
 ./run_v4_mission.sh --drones 1                        # 1..10 drones
 ./run_v4_mission.sh -n 10 --task both --wave 10       # circle then line
 ./run_v4_mission.sh -n 6 --rviz                       # also RViz: desired vs actual paths on /swarm/viz/paths

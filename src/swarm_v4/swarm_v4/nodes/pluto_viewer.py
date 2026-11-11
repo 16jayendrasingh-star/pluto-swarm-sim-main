@@ -5,6 +5,7 @@
              6-DoF pose is pushed with the set_pose_vector service.
 """
 import os
+import queue
 import subprocess
 import tempfile
 
@@ -24,74 +25,110 @@ def models_dir():
 
 
 def make_viewer(kind, ids, swarm, show_paths=True, trail_len=150):
-    """show_paths / trail_len only apply to the PyBullet window (desired + actual trails and target balls)."""
-    if kind in ('pybullet', 'bullet', 'true'):
-        return ThreadedViewer(lambda: PyBulletViewer(ids, swarm, show_paths=show_paths, trail_len=trail_len), swarm)
-    if kind in ('gazebo', 'gz'):
-        return ThreadedViewer(lambda: GazeboViewer(ids, swarm), swarm)
-    raise ValueError(f'unknown viewer {kind!r} (use none|pybullet|gazebo)')
+    """kind: pybullet | pybullet-direct (headless, for tests) | gazebo.
+    show_paths / trail_len only apply to PyBullet (desired + actual trails and target balls)."""
+    kind = {'bullet': 'pybullet', 'true': 'pybullet', 'gz': 'gazebo'}.get(kind, kind)
+    if kind not in ('pybullet', 'pybullet-direct', 'gazebo'):
+        raise ValueError(f'unknown viewer {kind!r} (use none|pybullet|gazebo)')
+    return ProcessViewer(kind, ids, swarm, show_paths=show_paths, trail_len=trail_len)
 
 
-class ThreadedViewer:
-    """Runs a viewer in its own thread so a slow GUI/gz service can never stall physics or sensors.
-
-    The physics node only copies the latest state into a slot; the thread renders at most
-    30 fps and silently drops frames when the GUI is slow (rendering is cosmetic).
-    """
-
-    def __init__(self, factory, swarm, fps=30.0):
-        import threading
-        self.sw = swarm
-        self.fps = fps
-        self._lock = threading.Lock()
-        self._state = None
-        self._stop = threading.Event()
-        self.ms = []
-        self.errors = 0
-        self._factory = factory
-        self._thread = threading.Thread(target=self._run, name='pluto-viewer', daemon=True)
-        self._thread.start()
-
-    def update(self, p, q, om, dt, desired=None):
-        """desired: (n,3) array of the positions the controller is currently being told to fly to (NaN = none yet)."""
-        with self._lock:
-            self._state = (p.copy(), q.copy(), om.copy(), None if desired is None else np.array(desired, float))
-
-    def _run(self):
-        import time
-        try:
-            inner = self._factory()           # created in this thread (PyBullet/GUI clients are thread-bound)
-        except Exception as e:                # noqa: BLE001
-            print(f'[pluto_viewer] disabled: {e}', flush=True)
-            return
-        last = time.perf_counter()
-        while not self._stop.is_set():
-            time.sleep(max(0.0, 1.0 / self.fps - 0.001))
-            with self._lock:
-                st, self._state = self._state, None
-            if st is None:
+def _viewer_main(kind, ids, swarm_state, show_paths, trail_len, fps, q, stop):
+    """Body of the viewer PROCESS: build the GUI here and draw the newest state handed over by the plant."""
+    import time
+    import traceback
+    from types import SimpleNamespace
+    swarm = SimpleNamespace(**swarm_state)
+    try:
+        if kind == 'gazebo':
+            inner = GazeboViewer(ids, swarm)
+        else:
+            inner = PyBulletViewer(ids, swarm, direct=(kind == 'pybullet-direct'),
+                                   show_paths=show_paths, trail_len=trail_len)
+    except Exception as e:                    # noqa: BLE001  (cosmetic: the simulation runs without a window)
+        print(f'[pluto_viewer] disabled: {e}', flush=True)
+        return
+    last, errors = time.perf_counter(), 0
+    try:
+        while not stop.is_set():
+            if not inner.connected():
+                print('[pluto_viewer] window closed; the simulation keeps running', flush=True)
+                break
+            try:
+                st = q.get(timeout=0.5)
+            except queue.Empty:
                 continue
             t0 = time.perf_counter()
             try:
                 inner.update(st[0], st[1], st[2], t0 - last, st[3])
             except Exception:                 # noqa: BLE001
-                self.errors += 1
+                errors += 1
+                if errors == 1:               # report the first drawing error instead of failing silently
+                    print('[pluto_viewer] drawing error (later ones are only counted):\n' + traceback.format_exc(),
+                          flush=True)
             last = t0
-            self.ms.append((time.perf_counter() - t0) * 1e3)
-            del self.ms[:-300]
+            time.sleep(max(0.0, 1.0 / fps - (time.perf_counter() - t0)))
+    finally:
         inner.close()
 
+
+class ProcessViewer:
+    """Runs the 3-D viewer in its own PROCESS (it used to be a thread inside the physics node).
+
+      * Closing the window or losing the display (Xlib: "X connection to :0 broken") used to call exit() inside the
+        plant and stop the whole simulation. Now only the viewer process ends; physics, sensors and the mission go on.
+      * A slow GUI can never stall physics: the plant hands over at most the newest frame and never waits.
+    """
+
+    def __init__(self, kind, ids, swarm, show_paths=True, trail_len=150, fps=30.0):
+        import multiprocessing as mp
+        ctx = mp.get_context('spawn')
+        self._q = ctx.Queue(maxsize=1)
+        self._stop = ctx.Event()
+        state = {'sdf': dict(swarm.sdf), 's': np.asarray(swarm.s, float)}
+        self._proc = ctx.Process(target=_viewer_main, name='pluto-viewer', daemon=True,
+                                 args=(kind, list(ids), state, bool(show_paths), int(trail_len), float(fps),
+                                       self._q, self._stop))
+        self._proc.start()
+        self.dropped = 0
+        self._closed_reported = False
+
+    @property
+    def alive(self):
+        return self._proc.is_alive()
+
+    def update(self, p, q, om, dt, desired=None):
+        """desired: (n,3) positions the controller is currently told to fly to (NaN rows = none yet)."""
+        if not self._proc.is_alive():
+            if not self._closed_reported:
+                self._closed_reported = True
+                print(f'[pluto_viewer] 3-D window process ended (exit code {self._proc.exitcode}); '
+                      f'the simulation keeps running', flush=True)
+            return
+        item = (np.array(p, float), np.array(q, float), np.array(om, float),
+                None if desired is None else np.array(desired, float))
+        try:
+            self._q.put_nowait(item)
+        except queue.Full:                    # viewer busy: replace the stale frame with the newest one
+            try:
+                self._q.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                self._q.put_nowait(item)
+            except queue.Full:
+                self.dropped += 1
+
     def stats(self):
-        ms = list(self.ms)
-        if not ms:
-            return {'viewer_ms_p50': None, 'viewer_ms_p99': None, 'viewer_errors': self.errors}
-        a = np.array(ms)
-        return {'viewer_ms_p50': round(float(np.percentile(a, 50)), 1),
-                'viewer_ms_p99': round(float(np.percentile(a, 99)), 1), 'viewer_errors': self.errors}
+        return {'viewer_alive': self._proc.is_alive(), 'viewer_exitcode': self._proc.exitcode,
+                'viewer_frames_dropped': self.dropped}
 
     def close(self):
         self._stop.set()
-        self._thread.join(timeout=2.0)
+        self._proc.join(timeout=2.0)
+        if self._proc.is_alive():
+            self._proc.terminate()
+            self._proc.join(timeout=1.0)
 
 
 class PyBulletViewer:
@@ -146,6 +183,13 @@ class PyBulletViewer:
                 vis = pb.createVisualShape(pb.GEOM_SPHERE, radius=0.035, rgbaColor=[*darker(drone_color(k)), 1.0])
                 self.target_ball.append(pb.createMultiBody(baseMass=0, baseVisualShapeIndex=vis,
                                                            basePosition=[0, 0, -10]))   # parked until a target exists
+
+    def connected(self):
+        """False once the user closed the PyBullet window."""
+        try:
+            return bool(self.pb.isConnected(self.cid))
+        except Exception:                     # noqa: BLE001
+            return False
 
     def _extend_trail(self, trail, point, color, width):
         """Draw the new segment (if the point moved enough) and delete the segment that fell off the far end."""
@@ -221,6 +265,9 @@ class GazeboViewer:
         self.proc = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.srv = f'/world/{self.WORLD}/set_pose_vector'
         self.com = np.asarray(swarm.sdf.get('com_offset', np.zeros(3)), float)
+
+    def connected(self):
+        return self.proc.poll() is None
 
     def update(self, p, q, om, dt, desired=None):          # `desired` (path overlay) is PyBullet-only
         from gz.msgs10.pose_pb2 import Pose

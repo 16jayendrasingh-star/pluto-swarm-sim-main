@@ -64,6 +64,7 @@ def _start(context):
                           'real_time_factor': rtf, 'starts_json': starts, 'faults_json': faults, 'viewer': viewer,
                           'show_paths': show_paths, 'trail_len': trail_len,
                           'vision_pacing': parse_bool(L('vision_pacing')),
+                          'vision_max_lag_s': float(L('vision_max_lag_s')),
                           'camera_latency_s': float(L('camera_latency_s')),
                           'link_delay_s': float(L('link_delay_s')), 'link_jitter_s': float(L('link_jitter_s')),
                           'link_loss_prob': float(L('link_loss_prob')),
@@ -150,7 +151,11 @@ def generate_launch_description():
                       'in /swarm/plant_status and the warning in the log)'),
         A('vision_pacing', default_value='true',
           description='simulated time waits for the python RGB-D pipeline so its latency never exceeds '
-                      'camera_latency_s + 60 ms (keeps any --speed valid). false = old free-running clock'),
+                      'camera_latency_s + vision_max_lag_s (keeps any --speed valid). false = old free-running clock'),
+        A('vision_max_lag_s', default_value='0.04',
+          description='vision pacing budget: max simulated seconds the clock may run ahead of a frame still being '
+                      'processed. 0.04 matches the latency of the validated 0.5x runs; 0.06 let a 10-drone circle reach '
+                      'a near-collision at 1x'),
         A('show_paths', default_value='true',
           description='PyBullet window: draw desired path (dark line + ball) and actual path (bright line) per drone'),
         A('trail_len', default_value='150', description='how many path segments each trail keeps (PyBullet window)'),
@@ -164,10 +169,10 @@ def generate_launch_description():
         A('faults_json', default_value='', description='v4 fault list, e.g. \'[{"kind":"marker_occlusion","drone":"D2","t0":20,"t1":20.5}]\''),
         A('hide_camera', default_value='false', description='anti-leak test: camera dark, mission must refuse to arm'),
         A('camera_hz', default_value='20.0', description='RGB-D frame rate'),
-        A('real_time_factor', default_value='0.5',
-          description='simulated s per wall s. The pure-Python RGB-D render + image transport + ArUco/depth processing '
-                      'take ~60-100 ms of WALL time; at 0.5 that is 30-50 ms of SIMULATED time, inside the 55 ms sensor '
-                      'latency v4 models. 1.0 = real time (expect extra vision latency and a vertical limit cycle)'),
+        A('real_time_factor', default_value='1.0',
+          description='requested simulated s per wall s (same as speed:=, which wins if given). 1.0 = real time. With '
+                      'vision_pacing (default) this is an upper bound: the clock waits for the python RGB-D pipeline '
+                      '(~60-100 ms wall per frame), so the achieved speed may be lower (~0.7x measured) but stays valid'),
         A('camera_latency_s', default_value='0.0',  # was 0.055; set to 0 to emulate parallel per-drone processing
           description='capture->delivery latency of the simulated camera (v4 SensorTiming: 55 ms); compute time is a '
                       'floor. Measured capture->detection age: /swarm/perception/status capture_to_detection_ms_*'),

@@ -9,7 +9,7 @@
 #       --task T         circle | line | both | comma list e.g. line,circle   (default circle)
 #       --wave S         seconds of travelling wave per formation        (default 10)
 #       --seed N         ground layout + noise seed                      (default 3)
-#       --speed X        simulation speed: 0.5x, 1x, 1.5x, 2x ...  (0.05x..2x)   (default 0.5x)
+#       --speed X        simulation speed: 0.5x, 1x, 1.5x, 2x ...  (0.05x..2x)   (default 1x = real time)
 #       --gui | --no-gui 3-D PyBullet window on/off                      (default on)
 #       --paths | --no-paths   draw desired path (dark line + ball) and actual path (bright line) per drone
 #                                                                       (default on, PyBullet window)
@@ -17,25 +17,31 @@
 #       --rviz           also open RViz (shows /swarm/viz/paths: desired vs actual)
 #       --image-view     also open rqt_image_view on the detection overlay
 #       --faults JSON    fault list, e.g. '[{"kind":"phase_offset","drone":"D3","degrees":90,"t0":28}]'
+#       --force          stop a simulation that is already running instead of refusing to start (or FORCE=1)
 #   -h, --help           this text
 # Anything written as key:=value is passed straight to the launch file (see launch/v4_mission.launch.py), e.g.
-#   hide_camera:=true  link_loss_prob:=0.1  wind_x:=0.5  real_time_factor:=0.5
+#   hide_camera:=true  link_loss_prob:=0.1  wind_x:=0.5  vision_max_lag_s:=0.04
 #
 # EXAMPLES
-#   ./run_v4_mission.sh                                     # 4 drones, circle, window, 0.5x
+#   ./run_v4_mission.sh                                     # 4 drones, circle, window, real time (1x)
 #   ./run_v4_mission.sh --drones 1                          # a single drone
-#   ./run_v4_mission.sh -n 10 --task both --speed 1x        # ten drones, circle then line, real time
-#   ./run_v4_mission.sh --drones 6 --speed 2x --rviz        # fast, plus RViz paths
+#   ./run_v4_mission.sh -n 10 --task both --speed 0.5x      # ten drones, circle then line
+#   ./run_v4_mission.sh --drones 6 --speed 2x --rviz        # as fast as the PC allows, plus RViz paths
 #   ./run_v4_mission.sh --no-gui --no-paths -n 3 --wave 6   # headless
 #   ./run_v4_mission.sh -n 4 hide_camera:=true              # anti-leak test -> PREFLIGHT_REJECTED
 # The old positional form still works: ./run_v4_mission.sh DRONES TASK WAVE SEED GUI [key:=value ...]
 #
-# NOTE ON SPEED: the python RGB-D renderer + vision cost roughly 60-100 ms of wall time per frame. At 1x or 2x the
-# machine may not keep up; simulated time then advances more slowly than requested (the plant logs a warning and
-# reports achieved_real_time_factor in /swarm/plant_status). Vision latency in simulated time grows with speed.
+# ONE SIMULATION AT A TIME: all runs share the same ROS topics. Starting a second run while one is still open (the
+# launch keeps running after the mission ends, until you press Ctrl-C) used to kill the first one silently; now the
+# script refuses and tells you which process is running. Use --force to stop it and start the new one.
+#
+# NOTE ON SPEED: the python RGB-D renderer + vision cost roughly 60-100 ms of wall time per frame. The simulation
+# clock waits for it (vision pacing), so --speed is an upper bound: if the machine cannot keep up, the run is simply
+# slower (achieved_real_time_factor in /swarm/plant_status) and stays valid.
 set -e
 
 DRONES=4; TASK=circle; WAVE=10.0; SEED=3; GUI=true; SPEED=""; PATHS=""; TRAIL=""; RVIZ=""; IMGV=""; FAULTS=""
+FORCE="${FORCE:-0}"
 EXTRA=()
 
 usage() { sed -n '2,/^set -e/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -64,6 +70,7 @@ else
       --rviz) RVIZ=true; shift;;
       --image-view) IMGV=true; shift;;
       --faults) need "$@"; FAULTS="$2"; shift 2;;
+      --force) FORCE=1; shift;;
       *:=*) EXTRA+=("$1"); shift;;
       *) die "unknown option '$1'";;
     esac
@@ -75,6 +82,12 @@ fi
 [ -z "$SPEED" ] || [[ "$SPEED" =~ ^[0-9]*\.?[0-9]+[xX]?$ ]] || die "--speed must look like 0.5x, 1x, 2x or 1.5 (got '$SPEED')"
 [ -z "$SPEED" ] || awk -v s="${SPEED%[xX]}" 'BEGIN{exit !(s>=0.05 && s<=2.0)}' || die "--speed must be between 0.05x and 2x (got '$SPEED')"
 [ -z "$TRAIL" ] || [[ "$TRAIL" =~ ^[0-9]+$ ]] || die "--trail must be an integer (got '$TRAIL')"
+
+# one simulation at a time (same ROS topics). Never kill a running one silently.
+RUNNING=$(pgrep -f "ros2 launch swarm_v4 v4_mission.launch.py" | tr '\n' ' ' | sed 's/ $//')
+if [ -n "$RUNNING" ] && [ "$FORCE" != 1 ]; then
+  die "another simulation is already running (pid $RUNNING). Press Ctrl-C in its terminal (the launch keeps running after the mission ends), or rerun with --force to stop it"
+fi
 
 LAUNCH_ARGS=()
 [ -n "$SPEED" ]  && LAUNCH_ARGS+=("speed:=$SPEED")
@@ -88,26 +101,36 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -f /opt/ros/jazzy/setup.bash ]; then source /opt/ros/jazzy/setup.bash
 else echo "ROS 2 Jazzy not found at /opt/ros/jazzy"; exit 1; fi
 
+NODES="v4_plant_node|v4_rgbd_camera_node|v4_perception_node|v4_executive_node|v4_supervisor_node|v4_path_viz_node|estimator_node|controller_node|metrics_node|logger_node"
+if [ -n "$RUNNING" ]; then
+  echo "--force: stopping the simulation that is already running (pid $RUNNING)"
+  pkill -INT -f "ros2 launch swarm_v4 v4_mission.launch.py" 2>/dev/null || true
+  sleep 3
+fi
+# leftovers of a crashed / force-stopped run (no launch process is left at this point)
+pkill -9 -f "ros2 launch swarm_v4 v4_mission.launch.py" 2>/dev/null || true
+pkill -9 -f "$NODES" 2>/dev/null || true
+pkill -9 -f "v4_render_worker|pluto-viewer" 2>/dev/null || true
+sleep 0.3
+rm -f /dev/shm/fastrtps* /dev/shm/sem.fastrtps* 2>/dev/null || true
+
 echo "Building workspace..."
 (cd "$SCRIPT_DIR" && colcon build --symlink-install 2>&1 | tail -3)
 source "$SCRIPT_DIR/install/setup.bash"
 
-NODES="v4_plant_node|v4_rgbd_camera_node|v4_perception_node|v4_executive_node|v4_supervisor_node|v4_path_viz_node|estimator_node|controller_node|metrics_node|logger_node"
-pkill -9 -f "$NODES" 2>/dev/null || true
-sleep 0.3
-rm -f /dev/shm/fastrtps* /dev/shm/sem.fastrtps* 2>/dev/null || true
 trap 'pkill -P $$ 2>/dev/null || true; pkill -9 -f "$NODES" 2>/dev/null || true; pkill -9 -f "v4_render_worker|multiprocessing.spawn" 2>/dev/null || true' EXIT INT TERM
 
 RUN_ID="v4_$(date +%Y%m%d_%H%M%S)_${DRONES}drones_${TASK}_seed${SEED}"
 RUN_DIR="${LOG_DIR:-$SCRIPT_DIR/sim_logs/$RUN_ID}"
 mkdir -p "$RUN_DIR"
 echo "=========================================================="
-echo " v4 mission  drones=$DRONES task=$TASK wave=${WAVE}s seed=$SEED gui=$GUI speed=${SPEED:-default}"
+echo " v4 mission  drones=$DRONES task=$TASK wave=${WAVE}s seed=$SEED gui=$GUI speed=${SPEED:-1x (default)}"
 echo " run folder: $RUN_DIR"
 echo " first start calibrates the RGB-D camera (~1 min, then cached in ~/.ros/swarm_v4)"
 if [ "$GUI" = true ] && [ "${PATHS:-true}" = true ]; then
 echo " window legend: bright line = where each drone ACTUALLY went | dark line = DESIRED path | dark ball = target now"
 fi
+echo " the launch stays open after the mission ends: press Ctrl-C to finish before starting another run"
 echo "=========================================================="
 ros2 launch swarm_v4 v4_mission.launch.py drones:="$DRONES" task:="$TASK" wave_seconds:="$WAVE" \
     seed:="$SEED" gui:="$GUI" log_dir:="$RUN_DIR" "${LAUNCH_ARGS[@]}" "${EXTRA[@]}" 2>&1 | tee "$RUN_DIR/console.log"

@@ -30,7 +30,7 @@ def frame_key(t_capture: float) -> int:
 
 
 class VisionPacer:
-    def __init__(self, max_lag_s: float = 0.06, stale_wall_s: float = 2.0, enabled: bool = True):
+    def __init__(self, max_lag_s: float = 0.04, stale_wall_s: float = 2.0, enabled: bool = True):
         if max_lag_s <= 0 or stale_wall_s <= 0:
             raise ValueError('max_lag_s and stale_wall_s must be > 0')
         self.max_lag_s = float(max_lag_s)
