@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Swarm flight dashboard</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6f8;--surface:#fff;--text:#172334;--muted:#526174;--border:#dce2e9;--blue:#1769c2}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}main{max-width:1520px;margin:auto;padding:28px}header{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}h1{font-size:27px;margin:0 0 7px;font-weight:600}h2{font-size:17px;margin:0;font-weight:600}p{margin:6px 0;color:var(--muted);line-height:1.5}.controls{display:flex;gap:16px;align-items:end;flex-wrap:wrap;margin:24px 0 16px}label{display:grid;gap:6px;color:var(--muted);font-size:13px}select,button{font:inherit;min-height:40px;background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:8px 12px;color:var(--text)}select:focus,button:focus{outline:2px solid var(--blue);outline-offset:2px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.stat,.panel{background:var(--surface);border:1px solid var(--border);border-radius:12px}.stat{padding:16px}.stat span{display:block;color:var(--muted);font-size:13px}.stat strong{display:block;font-size:27px;font-weight:500;margin-top:7px;font-variant-numeric:tabular-nums}.panel{padding:16px;min-width:0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.wide{grid-column:1/-1}.plot{height:310px;width:100%}#trajectory{height:560px}.hint{font-size:13px}.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:12px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:11px;border-bottom:1px solid var(--border);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{font-size:13px;color:var(--muted);font-weight:500}#source{overflow-wrap:anywhere;font-size:13px}#failure{color:#a21c27}footer{margin-top:18px;font-size:13px;color:var(--muted)}@media(max-width:760px){main{padding:14px}.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}#trajectory{height:410px}.plot{height:290px}.panel{padding:10px}h1{font-size:23px}}
+</style>
+<script>/*__PLOTLY__*/</script>
+</head>
+<body><main>
+<header><div><h1>Swarm flight dashboard</h1><p id="run"></p></div><p id="outcome"></p></header>
+<p id="aligned"></p>
+<div class="controls"><label>Drone<select id="drone"><option value="all">All drones</option></select></label><label>Mission phase<select id="phase"><option value="all">Entire run</option></select></label><button id="download" type="button">Export selected samples</button><p id="samples" aria-live="polite"></p></div>
+<div class="stats"><div class="stat"><span>Tracking RMS · planned vs actual</span><strong id="track">—</strong></div><div class="stat"><span>Fused estimation RMS · estimate vs actual</span><strong id="estimate">—</strong></div><div class="stat"><span>Maximum tracking error</span><strong id="maximum">—</strong></div><div class="stat"><span>Minimum swarm separation</span><strong id="separation">—</strong></div></div>
+<p id="failure" role="alert"></p>
+<div class="grid">
+<section class="panel wide"><h2>Planned and actual trajectory · 3D</h2><p class="hint">Dashed = planned · solid = actual · circles = start · diamonds = end. Drag to rotate, scroll to zoom; click legend entries to hide paths.</p><div id="trajectory" role="img" aria-label="Rotatable 3D comparison of planned and actual drone trajectories"></div></section>
+<section class="panel"><h2>Tracking error</h2><div id="tracking" class="plot" role="img" aria-label="Position tracking error versus simulation time"></div></section>
+<section class="panel"><h2>Fused estimation error</h2><div id="estimation" class="plot" role="img" aria-label="Fused state estimation error versus simulation time"></div></section>
+<section class="panel"><h2>Tracking error by axis · RMS across selected drones</h2><div id="axes" class="plot" role="img" aria-label="X Y Z tracking error versus simulation time"></div></section>
+<section class="panel"><h2>Planned and actual height</h2><div id="height" class="plot" role="img" aria-label="Planned and actual height versus simulation time"></div></section>
+<section class="panel"><h2>Minimum swarm separation</h2><div id="distance" class="plot" role="img" aria-label="Minimum pairwise distance across all drones versus simulation time"></div></section>
+<section class="panel"><h2>Per-drone results · selected phase</h2><div class="table-wrap"><table><thead><tr><th>Drone</th><th>Tracking RMS (cm)</th><th>Peak (cm)</th><th>Estimate RMS (cm)</th></tr></thead><tbody id="table"></tbody></table></div><p class="hint">RMS uses all valid logged samples in the selection. Missing observations remain gaps.</p></section>
+</div>
+<footer><p>Tracking error: Euclidean distance from actual position to the logged planner reference. Estimation error: distance from actual position to the fused GCS estimate; it includes camera, IMU and barometer fusion where enabled, and is not a camera-only reprojection error.</p><p>Values are sampled from the logger’s latest received states and references at approximately 10 Hz. They are diagnostic sample metrics; the dedicated time-aligned mission metrics may differ. Phase selection applies to all panels. Separation always covers the whole swarm.</p><p id="source"></p></footer>
+</main>
+<script>
+'use strict';
+const D=/*__DATA__*/null;
+const $=id=>document.getElementById(id), colors=['#1769c2','#d15b14','#278251','#9356b5','#c23859','#147e8b','#876534','#6165bd','#7a8734','#b4468f'];
+const valid=v=>typeof v==='number'&&Number.isFinite(v), rms=a=>{a=a.filter(valid);return a.length?Math.sqrt(a.reduce((s,v)=>s+v*v,0)/a.length):null}, max=a=>{a=a.filter(valid);return a.length?Math.max(...a):null}, min=a=>{a=a.filter(valid);return a.length?Math.min(...a):null}, cm=v=>valid(v)?(100*v).toFixed(2):'—';
+$('run').textContent=D.name; $('outcome').textContent='Mission outcome: '+D.outcome; $('source').textContent='Source: '+D.path+'/timeseries.csv';
+if(valid(D.aligned.wave_tracking_rms_cm))$('aligned').textContent='Mission WAVE score · time-aligned, all drones: tracking '+D.aligned.wave_tracking_rms_cm.toFixed(2)+' cm RMS · fused estimation '+(valid(D.aligned.wave_estimate_rms_cm)?D.aligned.wave_estimate_rms_cm.toFixed(2):'—')+' cm RMS';
+for(const d of D.ids)$('drone').add(new Option(d,d));
+const phases=[...new Set(D.rows.map(r=>r.phase))];for(const p of phases)$('phase').add(new Option(p,p));
+$('phase').value=phases.includes('WAVE')?'WAVE':'all';
+const cfg={responsive:true,displaylogo:false,toImageButtonOptions:{format:'png',scale:2}};
+const layout=(y)=>({margin:{t:15,r:15,b:55,l:65},paper_bgcolor:'transparent',plot_bgcolor:'transparent',font:{family:'system-ui,sans-serif',size:12,color:'#526174'},xaxis:{title:'Simulation time (s)',gridcolor:'#e5eaf0',zeroline:false},yaxis:{title:y,gridcolor:'#e5eaf0',zeroline:false},legend:{orientation:'h',y:1.15},hovermode:'x unified',uirevision:'keep'});
+let selected=[];
+function draw(){
+ document.documentElement.dataset.ready='false';
+ const phase=$('phase').value, ids=$('drone').value==='all'?D.ids:[$('drone').value];
+ selected=D.rows.filter(r=>phase==='all'||r.phase===phase); const t=selected.map(r=>r.t_s);
+ $('samples').textContent=selected.length+' samples · '+ids.length+' drone'+(ids.length>1?'s':'');
+ const tv=selected.flatMap(r=>ids.map(d=>r[d+'_err_m'])), ev=selected.flatMap(r=>ids.map(d=>r[d+'_est_err_m']));
+ $('track').textContent=cm(rms(tv))+' cm';$('estimate').textContent=cm(rms(ev))+' cm';$('maximum').textContent=cm(max(tv))+' cm';const sep=min(selected.map(r=>r.min_sep_m));$('separation').textContent=valid(sep)?sep.toFixed(3)+' m':'—';
+ const traces=[],tracking=[],estimation=[],heights=[];
+ for(const d of ids){
+  const color=colors[D.ids.indexOf(d)%colors.length];
+  // Preserve gaps between discontinuous selected phases and missing references.
+  const path=(prefix,axis)=>{const a=[];for(let i=0;i<selected.length;i++){if(i&&selected[i].t_s-selected[i-1].t_s>0.3)a.push(null);a.push(selected[i][d+'_'+prefix+axis]);}return a};
+  for(const planned of [true,false]){
+   const prefix=planned?'ref':'',name=d+(planned?' planned':' actual');
+   traces.push({type:'scatter3d',mode:'lines',name,legendgroup:d,x:path(prefix,'x'),y:path(prefix,'y'),z:path(prefix,'z'),connectgaps:false,line:{color,width:planned?3:5,dash:planned?'dash':'solid'},hovertemplate:name+'<br>x %{x:.3f} m<br>y %{y:.3f} m<br>z %{z:.3f} m<extra></extra>'});
+  }
+  const points=selected.filter(r=>['x','y','z'].every(a=>valid(r[d+'_'+a])));
+  if(points.length){const ends=[points[0],points[points.length-1]];traces.push({type:'scatter3d',mode:'markers',name:d+' endpoints',legendgroup:d,showlegend:false,x:ends.map(r=>r[d+'_x']),y:ends.map(r=>r[d+'_y']),z:ends.map(r=>r[d+'_z']),text:['Start','End'],marker:{color,size:5,symbol:['circle','diamond']},hovertemplate:d+' %{text}<br>%{x:.3f}, %{y:.3f}, %{z:.3f} m<extra></extra>'});}
+  const line=(suffix,name)=>({type:'scatter',mode:'lines',name,x:t,y:selected.map(r=>valid(r[d+suffix])?100*r[d+suffix]:null),connectgaps:false,line:{color,width:1.8},hovertemplate:name+': %{y:.2f} cm<extra></extra>'});
+  tracking.push(line('_err_m',d));estimation.push(line('_est_err_m',d));
+  for(const planned of [true,false])heights.push({type:'scatter',mode:'lines',name:d,legendgroup:d,showlegend:!planned,x:t,y:selected.map(r=>r[d+(planned?'_refz':'_z')]),connectgaps:false,line:{color,width:planned?1.5:2,dash:planned?'dash':'solid'}});
+ }
+ const jobs=[];
+ jobs.push(Plotly.react('trajectory',traces,{...layout(''),margin:{t:15,r:0,b:10,l:0},hovermode:'closest',legend:{orientation:'h',y:1.03},scene:{aspectmode:'data',xaxis:{title:'X (m)'},yaxis:{title:'Y (m)'},zaxis:{title:'Z (m)'},camera:{eye:{x:1.5,y:1.5,z:1.1}}},uirevision:'trajectory'},cfg));
+ jobs.push(Plotly.react('tracking',tracking,layout('Error (cm)'),cfg));jobs.push(Plotly.react('estimation',estimation,layout('Error (cm)'),cfg));
+ const axisTraces=['x','y','z'].map((a,i)=>({type:'scatter',mode:'lines',name:a.toUpperCase(),x:t,y:selected.map(r=>{const errors=ids.filter(d=>valid(r[d+'_'+a])&&valid(r[d+'_ref'+a])).map(d=>r[d+'_'+a]-r[d+'_ref'+a]);const v=rms(errors);return valid(v)?100*v:null}),line:{color:colors[i],width:2,dash:['solid','dash','dot'][i]}}));
+ jobs.push(Plotly.react('axes',axisTraces,layout('Axis RMS error (cm)'),cfg));jobs.push(Plotly.react('height',heights,layout('Height (m)'),cfg));jobs.push(Plotly.react('distance',[{type:'scatter',mode:'lines',name:'Minimum separation',x:t,y:selected.map(r=>r.min_sep_m),line:{color:colors[0],width:2}}],layout('Distance (m)'),cfg));
+ $('table').replaceChildren();for(const d of ids){const row=document.createElement('tr'),v=selected.map(r=>r[d+'_err_m']),e=selected.map(r=>r[d+'_est_err_m']);for(const text of [d,cm(rms(v)),cm(max(v)),cm(rms(e))]){const cell=document.createElement('td');cell.textContent=text;row.appendChild(cell)}$('table').appendChild(row)}
+ Promise.all(jobs).then(()=>{document.documentElement.dataset.ready='true'}).catch(e=>{$('failure').textContent='Chart error: '+e.message});
+}
+$('drone').addEventListener('change',draw);$('phase').addEventListener('change',draw);
+$('download').addEventListener('click',()=>{const ids=$('drone').value==='all'?D.ids:[$('drone').value],fields=['t_s','phase','min_sep_m',...ids.flatMap(d=>['x','y','z','refx','refy','refz','err_m','est_err_m'].map(k=>d+'_'+k))],quote=v=>'"'+String(v??'').replaceAll('"','""')+'"',text=[fields,...selected.map(r=>fields.map(k=>r[k]))].map(row=>row.map(quote).join(',')).join('\n'),url=URL.createObjectURL(new Blob([text],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download=D.name+'-selection.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+if(typeof Plotly==='undefined')$('failure').textContent='Chart library failed to load';else draw();
+</script></body></html>

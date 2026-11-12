@@ -1,0 +1,24 @@
+{
+  "drones": 4,
+  "task": "circle",
+  "duration_simulated_s": 12.0,
+  "planned_at_s": 0.6200000000000045,
+  "wave_started_s": 6.040000000000006,
+  "phase_counts": {
+    "ACQUIRE": 271,
+    "WAVE": 298
+  },
+  "control_status_counts": {
+    "SAFE_CANDIDATE": 569
+  },
+  "first_block_reason": "",
+  "tracking_rmse_m": 0.0177,
+  "max_tracking_error_m": 0.045,
+  "estimated_rmse_m": 0.0102,
+  "minimum_actual_separation_m": 0.5198,
+  "smallest_max_axis_sigma_m": 0.00589,
+  "pid_compute_p95_ms": 2.44,
+  "pid_compute_p99_ms": 3.64,
+  "whole_offline_loop_p99_ms": 20.72,
+  "simulator": "synthetic 30Hz camera + 20Hz baro, RC inverse + point mass; NO ROS/Gazebo/Pluto"
+}

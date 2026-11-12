@@ -1,0 +1,189 @@
+{
+  "drones": 7,
+  "task": "circle",
+  "seed": 22,
+  "duration_s": 28.0,
+  "phase": "WAVE",
+  "preflight_s": 0.20000000000000284,
+  "takeoff_start_s": 0.20000000000000284,
+  "acquisition_planned_s": 5.099999999999994,
+  "wave_started_s": 16.400000000000006,
+  "phase_cycles": {
+    "DISCOVER": 10,
+    "TAKEOFF": 219,
+    "SETTLE": 26,
+    "ACQUIRE": 565,
+    "WAVE": 580
+  },
+  "controller_cycles": {
+    "SAFE_CANDIDATE": 1145
+  },
+  "abort_reason": null,
+  "abort_diagnostics": null,
+  "planned_transition_end_s": 10.792248797341077,
+  "events": [
+    [
+      0.2,
+      "ARM_AFTER_IMAGE_PREFLIGHT"
+    ],
+    [
+      4.58,
+      "ALTITUDE_REACHED"
+    ],
+    [
+      5.1,
+      "HUNGARIAN_PLAN_ACCEPTED"
+    ],
+    [
+      16.4,
+      "WAVE_STARTED"
+    ]
+  ],
+  "min_true_center_separation_m": 0.6457,
+  "max_true_tilt_deg": 3.057,
+  "mean_estimation_error_m": 0.0152,
+  "mean_tracking_error_m": 0.03,
+  "frames_rendered": 840,
+  "marker_detections": 5866,
+  "missed_marker_detections": 0,
+  "camera_detections_from_rendered_pixels": true,
+  "aircraft_parameters_measured_and_reviewed": false,
+  "position_truth_forwarded_to_estimator": false,
+  "inner_control_compute_p99_ms": 40.07,
+  "end_state": {
+    "D1": {
+      "position": [
+        0.878,
+        0.567,
+        1.008
+      ],
+      "velocity": [
+        -0.136,
+        0.202,
+        -0.037
+      ],
+      "home_xy": [
+        -0.574,
+        -1.288
+      ],
+      "status": "TRACKING",
+      "true_z": 0.978,
+      "rc_throttle": 1482.0
+    },
+    "D2": {
+      "position": [
+        1.01,
+        -0.118,
+        0.876
+      ],
+      "velocity": [
+        0.101,
+        0.246,
+        -0.172
+      ],
+      "home_xy": [
+        -1.768,
+        0.659
+      ],
+      "status": "TRACKING",
+      "true_z": 0.855,
+      "rc_throttle": 1507.0
+    },
+    "D3": {
+      "position": [
+        0.558,
+        -0.637,
+        0.797
+      ],
+      "velocity": [
+        0.278,
+        0.07,
+        -0.141
+      ],
+      "home_xy": [
+        -0.176,
+        2.098
+      ],
+      "status": "TRACKING",
+      "true_z": 0.789,
+      "rc_throttle": 1516.0
+    },
+    "D4": {
+      "position": [
+        -0.135,
+        -0.609,
+        0.762
+      ],
+      "velocity": [
+        0.24,
+        -0.153,
+        -0.017
+      ],
+      "home_xy": [
+        1.513,
+        1.448
+      ],
+      "status": "TRACKING",
+      "true_z": 0.785,
+      "rc_throttle": 1521.0
+    },
+    "D5": {
+      "position": [
+        0.251,
+        0.886,
+        1.085
+      ],
+      "velocity": [
+        -0.254,
+        0.055,
+        0.091
+      ],
+      "home_xy": [
+        0.464,
+        -1.935
+      ],
+      "status": "TRACKING",
+      "true_z": 1.053,
+      "rc_throttle": 1468.0
+    },
+    "D6": {
+      "position": [
+        -0.378,
+        0.618,
+        0.97
+      ],
+      "velocity": [
+        -0.204,
+        -0.22,
+        0.152
+      ],
+      "home_xy": [
+        0.719,
+        -0.376
+      ],
+      "status": "TRACKING",
+      "true_z": 0.983,
+      "rc_throttle": 1490.0
+    },
+    "D7": {
+      "position": [
+        -0.559,
+        -0.052,
+        0.861
+      ],
+      "velocity": [
+        0.029,
+        -0.295,
+        0.147
+      ],
+      "home_xy": [
+        1.494,
+        0.107
+      ],
+      "status": "TRACKING",
+      "true_z": 0.888,
+      "rc_throttle": 1502.0
+    }
+  },
+  "caveat": "UNCALIBRATED 6DoF motor+angle mode surrogate, raster camera, synthetic barometer, no Gazebo/Pluto firmware; NOT flight validation"
+}

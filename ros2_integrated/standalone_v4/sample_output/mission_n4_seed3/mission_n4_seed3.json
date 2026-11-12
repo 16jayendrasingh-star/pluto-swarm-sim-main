@@ -1,0 +1,306 @@
+{
+  "config": {
+    "n": 4,
+    "tasks": [
+      "circle"
+    ],
+    "wave_s": 6.0,
+    "seed": 3,
+    "link": {
+      "delay_s": 0.03,
+      "jitter_s": 0.01,
+      "loss_prob": 0.0,
+      "blackout": [],
+      "seed": 0
+    },
+    "mismatch": {
+      "mass_scale": 1.0,
+      "thrust_scale": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "motor_tau_scale": 1.0,
+      "drag_scale": 1.0,
+      "hover_rc_bias": 0.0,
+      "rc_per_mps2_scale": 1.0,
+      "rc_per_rad_scale": 1.0,
+      "wind_mps": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gust_sd_mps": 0.0,
+      "inertia_scale": 1.0
+    },
+    "faults": [],
+    "camera_hz": 20.0,
+    "hide_camera": false
+  },
+  "outcome": "COMPLETED",
+  "stop_reason": null,
+  "sim_seconds": 37.11,
+  "landed_s": 37.099999999999994,
+  "events": [
+    [
+      0.0,
+      "CALIBRATED",
+      "rot_err=0.044deg pos_err=17.4mm"
+    ],
+    [
+      0.3,
+      "ARM_AFTER_PREFLIGHT",
+      "min_ground_sep=0.844"
+    ],
+    [
+      5.42,
+      "ALTITUDE_REACHED",
+      ""
+    ],
+    [
+      6.48,
+      "HUNGARIAN_PLAN_ACCEPTED",
+      "circle"
+    ],
+    [
+      20.76,
+      "WAVE_STARTED",
+      "circle"
+    ],
+    [
+      26.76,
+      "WAVE_STOP_REQUESTED",
+      ""
+    ],
+    [
+      32.24,
+      "LANDING_STARTED",
+      ""
+    ],
+    [
+      36.78,
+      "INFO_TOUCHDOWN_DISARM",
+      "INFO D4 z=-0.005"
+    ],
+    [
+      36.84,
+      "INFO_TOUCHDOWN_DISARM",
+      "INFO D1 z=-0.006"
+    ],
+    [
+      37.1,
+      "INFO_TOUCHDOWN_DISARM",
+      "INFO D2 z=-0.002"
+    ],
+    [
+      37.1,
+      "INFO_TOUCHDOWN_DISARM",
+      "INFO D3 z=0.006"
+    ]
+  ],
+  "faults_logged": [
+    {
+      "t": 132.24,
+      "drone": null,
+      "kind": "LAND_REQUEST",
+      "severity": "LAND",
+      "detail": "MISSION_COMPLETE_LANDING"
+    },
+    {
+      "t": 136.78,
+      "drone": "D4",
+      "kind": "TOUCHDOWN_DISARM",
+      "severity": "INFO",
+      "detail": "z=-0.005"
+    },
+    {
+      "t": 136.84,
+      "drone": "D1",
+      "kind": "TOUCHDOWN_DISARM",
+      "severity": "INFO",
+      "detail": "z=-0.006"
+    },
+    {
+      "t": 137.1,
+      "drone": "D2",
+      "kind": "TOUCHDOWN_DISARM",
+      "severity": "INFO",
+      "detail": "z=-0.002"
+    },
+    {
+      "t": 137.1,
+      "drone": "D3",
+      "kind": "TOUCHDOWN_DISARM",
+      "severity": "INFO",
+      "detail": "z=0.006"
+    }
+  ],
+  "supervisor_stats": {
+    "hold_events": 0,
+    "land_events": 4,
+    "disarm_events": 4
+  },
+  "supervisor_final_modes": {
+    "D1": "DISARMED",
+    "D2": "DISARMED",
+    "D3": "DISARMED",
+    "D4": "DISARMED"
+  },
+  "min_true_center_separation_m": 0.6693,
+  "min_sep_time_s": 26.72,
+  "body_contact_ticks_lt_0p20m": 0,
+  "clearance_violation_ticks_lt_0p36m": 0,
+  "max_true_tilt_deg": 2.22,
+  "mean_tracking_error_m": 0.1163,
+  "p95_tracking_error_m": 0.8631,
+  "mean_estimation_error_m": 0.0107,
+  "p99_estimation_error_m": 0.0621,
+  "wave_sync": {
+    "(0, 0)": {
+      "per_drone": {
+        "D1": {
+          "lag_s": -0.165,
+          "rmse_best_m": 0.0296,
+          "rmse_at_zero_lag_m": 0.0317
+        },
+        "D2": {
+          "lag_s": -0.29,
+          "rmse_best_m": 0.0305,
+          "rmse_at_zero_lag_m": 0.0362
+        },
+        "D3": {
+          "lag_s": -0.295,
+          "rmse_best_m": 0.0418,
+          "rmse_at_zero_lag_m": 0.0479
+        },
+        "D4": {
+          "lag_s": -0.325,
+          "rmse_best_m": 0.038,
+          "rmse_at_zero_lag_m": 0.0461
+        }
+      },
+      "lag_median_s": -0.292,
+      "lag_spread_s": 0.16,
+      "rmse_at_zero_lag_mean_m": 0.0405
+    }
+  },
+  "touchdown_impact_speeds_m_s": {
+    "D1": 0.352,
+    "D2": 0.321,
+    "D3": 0.341,
+    "D4": 0.347
+  },
+  "hard_landings": [],
+  "controller_status_counts": {
+    "SAFE_CANDIDATE": 1841
+  },
+  "controller_tier_counts_by_phase": {
+    "ACQUIRE:tier0": 715,
+    "LAND:tier0": 244,
+    "SETTLE:tier0": 53,
+    "TAKEOFF:tier0": 256,
+    "WAVE:tier0": 573
+  },
+  "controller_emergency_ticks": 0,
+  "planner_status_counts": {
+    "ACQUIRE": 714,
+    "WAVE": 574,
+    "COMPLETE": 1
+  },
+  "phase_seconds": {
+    "DISCOVER": 0.3,
+    "TAKEOFF": 5.12,
+    "SETTLE": 1.06,
+    "ACQUIRE": 14.28,
+    "WAVE": 11.48,
+    "LAND": 4.87
+  },
+  "perception": {
+    "frames": 741,
+    "detections": 2964,
+    "rejected": {},
+    "unknown_ids": {
+      "46": 741,
+      "47": 741,
+      "45": 741,
+      "44": 741,
+      "42": 741,
+      "40": 741,
+      "43": 741,
+      "41": 741
+    },
+    "sync_dropped": 0,
+    "sensor_dropped_frames": 0,
+    "mean_render_ms": 57.3,
+    "mean_perception_ms": 21.9
+  },
+  "calibration": {
+    "intrinsics_est": {
+      "fx": 535.226720288812,
+      "fy": 535.226720288812,
+      "cx": 639.3973647161513,
+      "cy": 478.4930298692241,
+      "dist": [
+        -0.11912767540013447,
+        0.050160735905945796,
+        0.0010433223348024461,
+        -0.0008821480548606128,
+        0.0
+      ]
+    },
+    "intrinsics_true": {
+      "fx": 537.0237639534591,
+      "cx": 639.5,
+      "cy": 479.5,
+      "dist": [
+        -0.12,
+        0.05,
+        0.001,
+        -0.001,
+        0.0
+      ]
+    },
+    "intrinsic_diag": {
+      "views": 14,
+      "attempts": 14,
+      "rms_reproj_px": 0.08125889255913522,
+      "method": "cv2.calibrateCamera on simulator-rendered chessboard (algorithm validation only)"
+    },
+    "extrinsic_diag": {
+      "tag_observations": 24,
+      "rms_reproj_px": 0.34108445572272056,
+      "tags": 8,
+      "depth_bias_m": 0.013736468890429121,
+      "depth_bias_frame_spread_m": 0.002459609453230218,
+      "depth_scale": "UNOBSERVABLE from a planar floor; left at 1.0"
+    },
+    "camera_position_error_m": [
+      -0.0033121276100389722,
+      0.00697749137044415,
+      -0.015615057382702524
+    ],
+    "camera_rotation_error_deg": 0.043711192743598366,
+    "depth_bias_est_m": 0.013736468890429121,
+    "depth_bias_true_injected_m": 0.0,
+    "wall_s": 0.911470743999871,
+    "note": "Calibration ran on simulator-rendered targets: validates the algorithms, not a physical lens."
+  },
+  "rc_link": {
+    "packets_sent": 7151,
+    "packets_lost": 0
+  },
+  "timing_ms": {
+    "control_tick_mean": 2.85,
+    "control_tick_p99": 6.98,
+    "control_tick_max": 62.59
+  },
+  "wall_seconds": 66.7,
+  "truth_forwarded_to_estimator": false,
+  "provisional_notes": [
+    "ALL QuadParameters defaults are PROVISIONAL, ILLUSTRATIVE values (mass .050 kg, arm .069 m, inertia, k_thrust, k_drag, motor tau .075 s, rc_per_rad 350, rc_per_mps2 75, hover RC 1500). None is a measured Pluto parameter. Replace via a JSON with calibration_status=measured_and_reviewed.",
+    "PROVISIONAL RGB-D sensor model (not measured on any real device): depth sd=a+b*z^2, per-frame bias, edge dropout, 1 mm quantisation, 55 ms latency.",
+    "Yaw is NOT estimated from vision; headings fed to the controller are a constant 0 (documented gap).",
+    "Firmware failsafe on RC loss is an assumption; Pluto behaviour is UNVERIFIED."
+  ]
+}

@@ -4,6 +4,25 @@
 
 A complete ROS 2 Jazzy simulation of a multi-quadrotor swarm performing synchronized travelling-wave formations. The pipeline runs end-to-end: **ground start → overhead RGB-D camera → ArUco + depth perception → GCS fusion → mission executive → independent fault supervisor → cascaded PID with safety gate → delayed RC link → 6-DoF rigid-body physics**.
 
+## ROS 2 integrated workspace (Humble)
+
+The `chayan_ws` branch also contains the actively developed ROS 2 Humble integration in
+[`ros2_integrated/`](ros2_integrated/). It has its own packages, launch files, realism profile,
+CBS transition planner, PyBullet/RViz trajectory views, dashboard, and setup/run instructions.
+
+```bash
+cd ros2_integrated
+source /opt/ros/humble/setup.bash
+colcon build --symlink-install
+source install/setup.bash
+ros2 launch swarm_integration v4_mission.launch.py drones:=10 task:=circle gui:=true \
+  controller_profile:=baseline_pid dob_mode:=full filter_type:=hybrid-warmup \
+  transition_planner:=cbs real_time_factor:=1.0 rviz:=true
+```
+
+See [`ros2_integrated/README.md`](ros2_integrated/README.md) for the complete installation steps and
+the validated 10-drone realism command.
+
 ---
 
 ## Table of Contents

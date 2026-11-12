@@ -1,0 +1,318 @@
+"""ROS2 adapter for existing GCS Z Estimation V2 + Swarm Top Layer ROS2 V2.
+
+Publishes RC **candidate previews** only. DOES NOT publish /drone_command,
+arm motors, or communicate with any drone. An independent, calibrated, verified
+hardware supervisor is required before a real Pluto bridge may consume them.
+"""
+from __future__ import annotations
+import json,math,time
+import numpy as np
+from .core import Config,State,Reference,Heading,SwarmController
+from .timing import TimingMonitor,effective_sensor_ages
+
+# COMPLETE = planner stop(): hold the final formation (do not go silent).
+# HOLD = simulation safety supervisor in planner_node: position-hold references while the planner is
+# BLOCKED / REPLAN_REQUIRED / replanning, so the swarm does not drift away with the wind.
+# TAKEOFF / SETTLE / LAND come from the v4 mission executive + FaultSupervisor (ground start, staggered
+# takeoff, graded landing); core.SwarmController v4 applies phase-specific floor limits and HOLD/LAND sigma caps.
+ACTIVE_PHASES=('ACQUIRE','WAVE','COMPLETE','RECOVERY','HOLD','TAKEOFF','SETTLE','LAND')
+FLIGHT_PHASES=('TAKEOFF','SETTLE','ACQUIRE','RECOVERY','WAVE','COMPLETE','HOLD','LAND')
+
+
+def main():
+    import rclpy
+    from rclpy.executors import ExternalShutdownException
+    from rclpy.node import Node
+    from std_msgs.msg import String,Int16MultiArray
+    from nav_msgs.msg import Odometry
+    from geometry_msgs.msg import Vector3Stamped
+    from trajectory_msgs.msg import MultiDOFJointTrajectory
+
+    def stamped(t):return float(t.sec)+1e-9*float(t.nanosec)
+
+    class ControllerNode(Node):
+        def __init__(self):
+            super().__init__('swarm_cascaded_controller')
+            self.declare_parameter('drone_ids',['D1','D2','D3','D4'])
+            self.declare_parameter('high_dynamics', False)
+            self.declare_parameter('controller_profile', 'native')
+            self.declare_parameter('dob_mode', 'none')
+            self.declare_parameter('pid_gains_json', '{}')
+            self.declare_parameter('publish_hz',50.0)  # INNER loop / safety / RC preview
+            self.declare_parameter('outer_hz',10.0)
+            self.declare_parameter('max_inner_gap_s',0.05)
+            self.declare_parameter('max_outer_gap_s',0.16)
+            self.declare_parameter('max_xy_observation_age_s',0.15)
+            self.declare_parameter('max_z_observation_age_s',0.20)
+            self.declare_parameter('sensor_age_guard_s',0.015)
+            self.declare_parameter('require_source_ages',True)
+            self.declare_parameter('command_delay_s',0.03)
+            self.declare_parameter('require_flight_ready',True)
+            self.declare_parameter('enable_preview',True)
+            self.declare_parameter('max_reference_age_s',0.12)
+            self.declare_parameter('max_estimator_age_s',0.15)
+            self.declare_parameter('max_heading_age_s',0.15)
+            self.declare_parameter('hover_rc_preflight_placeholder',1500.0)
+            self.declare_parameter('rc_per_rad',350.0)          # PROVISIONAL RC mapping (core.Config / QuadParameters)
+            self.declare_parameter('rc_per_mps2_thrust',75.0)
+            # v4 executive behaviour: while the controller is BLOCKED in a flight phase, send level/hover RC
+            # (NOT a tuned recovery; the supervisor escalates HOLD/LAND on persistent blocks). Off by default.
+            self.declare_parameter('fallback_hover_on_block',False)
+            self.declare_parameter('compute_deadline_s',0.0)    # 0 = one inner-loop period (legacy behaviour)
+            self.declare_parameter('tick_on_estimate',False)
+            ids=list(self.get_parameter('drone_ids').value)
+            if not 4<=len(ids)<=10 or len(ids)!=len(set(ids)):
+                raise ValueError('Must configure unique 4-10 drones')
+            self.ids=sorted(ids)
+            cfg=Config()
+            cfg.controller_profile = str(self.get_parameter('controller_profile').value)
+            cfg.dob_mode = str(self.get_parameter('dob_mode').value)
+            cfg.baseline_gains = json.loads(str(self.get_parameter('pid_gains_json').value))
+            cfg.inner_hz=float(self.get_parameter('publish_hz').value)
+            cfg.outer_hz=float(self.get_parameter('outer_hz').value)
+            cfg.max_inner_gap_s=float(self.get_parameter('max_inner_gap_s').value)
+            cfg.max_outer_gap_s=float(self.get_parameter('max_outer_gap_s').value)
+            cfg.intended_command_delay_s=float(self.get_parameter('command_delay_s').value)
+            cfg.require_flight_ready=bool(self.get_parameter('require_flight_ready').value)
+            cfg.max_reference_age_s=float(self.get_parameter('max_reference_age_s').value)
+            cfg.max_packet_age_s=float(self.get_parameter('max_estimator_age_s').value)
+            cfg.max_heading_age_s=float(self.get_parameter('max_heading_age_s').value)
+            cfg.hover_rc=float(self.get_parameter('hover_rc_preflight_placeholder').value)
+            cfg.rc_per_rad_roll=cfg.rc_per_rad_pitch=float(self.get_parameter('rc_per_rad').value)
+            cfg.rc_per_mps2_thrust=float(self.get_parameter('rc_per_mps2_thrust').value)
+            self.fallback_hover=bool(self.get_parameter('fallback_hover_on_block').value)
+            self.hover_trim = {}
+            if bool(self.get_parameter('high_dynamics').value):
+                cfg.max_vel = 1.0
+                cfg.max_accel_xy = 1.5
+                cfg.max_accel_z = 3.0
+            cfg.__post_init__()  # validate the ROS parameter overrides, including integer rate ratio
+            self.core=SwarmController(cfg)
+            if self.core.baseline is not None:
+                self.get_logger().info('Effective baseline PID: '+json.dumps(self.core.baseline.config['control'],sort_keys=True))
+            self.timing=TimingMonitor()
+            self.last_timing_snapshot={}
+            self.last_timing_snapshot_s=None
+            self.max_xy_observation_age_s=float(self.get_parameter('max_xy_observation_age_s').value)
+            self.max_z_observation_age_s=float(self.get_parameter('max_z_observation_age_s').value)
+            self.sensor_age_guard_s=float(self.get_parameter('sensor_age_guard_s').value)
+            self.require_source_ages=bool(self.get_parameter('require_source_ages').value)
+            if min(self.max_xy_observation_age_s,self.max_z_observation_age_s)<=0 or self.sensor_age_guard_s<0:
+                raise ValueError('Invalid source observation age threshold')
+            self.states={};self.heading={};self.refs={}
+            self.health={};self.health_receive={};self.mission='IDLE'
+            self.last_reason=''
+            self.preview=bool(self.get_parameter('enable_preview').value)
+            self.out_status=self.create_publisher(String,'/swarm/control_status',10)
+            self.out_group=self.create_publisher(String,'/swarm/rc_candidates',10)
+            self.out_rc={d:self.create_publisher(Int16MultiArray,f'/swarm/{d}/rc_candidate',10)
+                         for d in self.ids}
+            self.out_details={d:self.create_publisher(String,f'/swarm/{d}/control_candidate_details',10) for d in self.ids}
+            self.subs=[]
+            for d in self.ids:
+                self.subs.append(self.create_subscription(Odometry,f'/swarm/{d}/estimated_state',
+                                  lambda msg,id=d:self.on_state(id,msg),10))
+                self.subs.append(self.create_subscription(String,f'/swarm/{d}/estimator_health',
+                                  lambda msg,id=d:self.on_health(id,msg),10))
+                self.subs.append(self.create_subscription(Vector3Stamped,f'/swarm/{d}/heading',
+                                  lambda msg,id=d:self.on_heading(id,msg),10))
+            self.subs.append(self.create_subscription(MultiDOFJointTrajectory,
+                           '/swarm/desired_trajectory',self.on_reference,10))
+            self.subs.append(self.create_subscription(String,
+                           '/swarm/formation_status',self.on_formation,10))
+            hz=float(self.get_parameter('publish_hz').value)
+            if hz<=0 or hz>100:raise ValueError('Inner-loop rate must be 1-100 Hz')
+            self.tick_period_s=1/hz
+            dl=float(self.get_parameter('compute_deadline_s').value)
+            self.deadline_ms=1000*(dl if dl>0 else self.tick_period_s)
+            # tick_on_estimate: run the control step as soon as the estimator's batch for this cycle has arrived
+            # (like the v4 executive: estimate -> command in the same tick); the timer remains as a watchdog.
+            self.tick_on_estimate=bool(self.get_parameter('tick_on_estimate').value)
+            self.last_tick_t=None
+            self.batch_pending=set()
+            self.create_timer(self.tick_period_s,self.timer_tick)
+            self.get_logger().warning('TEST-ONLY PREVIEW: NO ROS /drone_command or actual arming')
+
+        def now(self):return self.get_clock().now().nanoseconds*1e-9
+
+        def timer_tick(self):
+            if (not self.tick_on_estimate or self.last_tick_t is None
+                    or self.now()-self.last_tick_t>=1.5*self.tick_period_s):
+                self.tick()
+
+        def on_health(self,d,msg):
+            try:
+                dat=json.loads(msg.data)
+                if isinstance(dat,dict) and dat.get('drone_id',d)==d:
+                    self.health[d]=dat
+                    self.health_receive[d]=self.now()
+                    self.timing.observe(f'health/{d}',self.health_receive[d])
+            except (ValueError,TypeError):return
+            # estimator publishes state then health per drone: once every drone's health for this cycle is in,
+            # the batch is complete (order-independent; self.ids is string-sorted, so D10 < D2)
+            self.batch_pending.add(d)
+            if (self.tick_on_estimate and self.batch_pending.issuperset(self.ids) and
+                    (self.last_tick_t is None or self.now()-self.last_tick_t>=0.6*self.tick_period_s)):
+                self.tick()
+
+        def on_state(self,d,m):
+            if m.header.frame_id!='map' or m.child_frame_id!='map':return
+            p=m.pose.pose.position;v=m.twist.twist.linear
+            diag=[m.pose.covariance[i] for i in (0,7,14)]
+            if not all(math.isfinite(t) and t>=0 for t in diag):return
+            vdiag=[m.twist.covariance[i] for i in (0,7,14)]
+            if not all(math.isfinite(t) and t>=0 for t in vdiag):return
+            h=self.health.get(d,{})
+            try:
+                self.states[d]=State(d,np.array([p.x,p.y,p.z]),
+                    np.array([v.x,v.y,v.z]),stamped(m.header.stamp),self.now(),
+                    math.sqrt(max(diag)),bool(h.get('flight_ready',False)),
+                    str(h.get('status','UNKNOWN')),
+                    math.sqrt(max(vdiag)))
+                self.timing.observe(f'estimator/{d}',self.states[d].receive_stamp,self.states[d].stamp)
+            except ValueError:pass
+
+        def on_heading(self,d,m):
+            if m.header.frame_id!='map':return
+            if not math.isfinite(m.vector.z):return
+            self.heading[d]=Heading(float(m.vector.z),stamped(m.header.stamp),self.now())
+            self.timing.observe(f'heading/{d}',self.heading[d].receive_stamp,self.heading[d].stamp)
+
+        def on_formation(self,m):
+            try:
+                dat=json.loads(m.data)
+                self.mission=str(dat.get('status','INVALID'))
+                if self.mission not in ACTIVE_PHASES:
+                    self.refs={}
+                    self.core.reset()
+            except (ValueError,TypeError):self.mission='INVALID'
+
+        def on_reference(self,m):
+            if m.header.frame_id!='map' or not m.points:return
+            if len(m.joint_names)!=len(self.ids) or set(m.joint_names)!=set(self.ids):return
+            point=m.points[0]
+            if len(point.transforms)!=len(self.ids) or len(point.velocities)!=len(self.ids) or len(point.accelerations)!=len(self.ids):return
+            t=stamped(m.header.stamp)+point.time_from_start.sec+1e-9*point.time_from_start.nanosec
+            recv=self.now();refs={}
+            for i,d in enumerate(m.joint_names):
+                tr=point.transforms[i].translation
+                vel=point.velocities[i].linear
+                acc=point.accelerations[i].linear
+                try:
+                    refs[d]=Reference(d,[tr.x,tr.y,tr.z],[vel.x,vel.y,vel.z],
+                                      [acc.x,acc.y,acc.z],t,recv)
+                except ValueError:return
+            self.refs=refs
+            self.timing.observe('planner_group',recv,t)
+
+        def tick(self):
+            tick_start=time.perf_counter()
+            now=self.now()
+            self.last_tick_t=now
+            self.batch_pending=set()
+            if self.mission not in ACTIVE_PHASES:
+                status='BLOCKED';reason='MISSION_NOT_ACTIVE';result=None
+            elif any(d not in self.health or not (-0.05<=now-self.health_receive.get(d,0)<=self.core.cfg.max_packet_age_s) for d in self.ids):
+                status='BLOCKED';reason='ESTIMATOR_HEALTH_STALE';result=None
+                self.core.reset(keep_trim=True)
+            else:
+                # Check physical sensor *capture ages* reported by the real estimator,
+                # not merely the 50 Hz rate of its predicted Odometry messages.
+                observed_ages={}
+                age_problem=None
+                for d in self.ids:
+                    age=effective_sensor_ages(self.health[d],now-self.health_receive[d],
+                                               self.sensor_age_guard_s)
+                    if age is None:
+                        if self.require_source_ages:age_problem=f'{d}:OBSERVATION_AGE_UNKNOWN'
+                        continue
+                    observed_ages[d]={'xy_s':age[0],'z_s':age[1]}
+                    if age[0]>self.max_xy_observation_age_s:
+                        age_problem=f'{d}:XY_OBSERVATION_STALE'
+                    elif age[1]>self.max_z_observation_age_s:
+                        age_problem=f'{d}:Z_OBSERVATION_STALE'
+                if age_problem is not None:
+                    status='BLOCKED';reason=age_problem;result=None
+                    self.core.reset(keep_trim=True)
+                else:
+                    # Health may arrive AFTER state. Join latest health at execution.
+                    states={d:State(x.drone_id,x.p,x.v,x.stamp,x.receive_stamp,x.sigma,
+                                      bool(self.health.get(d,{}).get('flight_ready',False)),
+                                      str(self.health.get(d,{}).get('status','UNKNOWN')),x.vel_sigma)
+                            for d,x in self.states.items()}
+                    result=self.core.step(now,states,self.refs,self.heading,self.mission)
+                    status=result.status;reason=result.reason
+            # Recompute percentile statistics once each second, rather than doing
+            # many NumPy sorts on every 20 ms control callback.
+            if self.last_timing_snapshot_s is None or now-self.last_timing_snapshot_s>=1.0 or now<self.last_timing_snapshot_s:
+                self.last_timing_snapshot=self.timing.snapshot()
+                self.last_timing_snapshot_s=now
+            compute_ms=(time.perf_counter()-tick_start)*1000
+            if compute_ms>self.deadline_ms:
+                status='BLOCKED';reason='CONTROL_DEADLINE_MISSED';result=None
+                self.core.reset(keep_trim=True)
+            event={'stamp':now,'status':status,'reason':reason,'mission':self.mission,
+                   'n':len(self.ids),'preview_only':True,'compute_ms':compute_ms,
+                   'diagnostics':{k:v for k,v in result.diagnostics.items() if k not in ('verify','verify_rows')} if result else {},
+                   'observation_ages_s':locals().get('observed_ages',{}),
+                   'input_timing':self.last_timing_snapshot,
+                   'configured_loop_hz':{'position':self.core.cfg.outer_hz,
+                                         'velocity_safety_rc':self.core.cfg.inner_hz},
+                   'command_delay_assumed_s':self.core.cfg.intended_command_delay_s}
+            # v4 core diagnostics carry numpy arrays/scalars (tier-gate margins etc.)
+            msg=String();msg.data=json.dumps(event,default=lambda o:o.tolist() if hasattr(o,'tolist') else str(o))
+            self.out_status.publish(msg)
+            if reason!=self.last_reason and reason:
+                self.get_logger().warning(reason)
+            self.last_reason=reason
+            if (self.fallback_hover and self.preview and self.mission in FLIGHT_PHASES
+                    and (result is None or status!='SAFE_CANDIDATE')):
+                hover={d:int(round(self.hover_trim[d][0]))
+                       if d in self.hover_trim and 0 <= now-self.hover_trim[d][1] <= 1.0
+                       else int(round(self.core.cfg.hover_rc)) for d in self.ids}
+                group=String()
+                group.data=json.dumps({'t_exec':now+self.core.cfg.intended_command_delay_s,'stamp':now,
+                      'drone_ids':self.ids,'rc_preview':{d:[1500,1500,1500,hover[d]] for d in self.ids},
+                      'fallback':'LEVEL_HOVER_WHILE_BLOCKED','blocked_reason':reason,
+                      'requires_validated_hardware_bridge':True,'preview_only':True})
+                self.out_group.publish(group)
+                return
+            if not self.preview or result is None or status!='SAFE_CANDIDATE':return
+            # Learn only from successful near-stationary hover, never from climb,
+            # landing, or aggressive acceleration. No plant truth is used.
+            if self.mission in ('SETTLE','HOLD','COMPLETE'):
+                for d in self.ids:
+                    if (np.linalg.norm(self.states[d].v) < 0.15
+                            and np.linalg.norm(self.refs[d].v) < 0.01
+                            and np.linalg.norm(result.commands[d].accel) < 1.0):
+                        self.hover_trim[d] = (result.commands[d].rc[3], now)
+            group=String()
+            group.data=json.dumps({'t_exec':result.diagnostics['t_exec'],
+                  'stamp':now,'drone_ids':self.ids,
+                  'rc_preview':{d:list(result.commands[d].rc) for d in self.ids},
+                  'safety_modified':result.diagnostics.get('modified_by_safety'),
+                  'requires_validated_hardware_bridge':True,'preview_only':True})
+            self.out_group.publish(group)
+            for d in self.ids:
+                cmd=Int16MultiArray();cmd.data=list(result.commands[d].rc)
+                self.out_rc[d].publish(cmd)
+                c=result.commands[d];detail=String()
+                detail.data=json.dumps({'stamp':now,'t_exec':result.diagnostics['t_exec'],
+                    'drone_id':d,'accel_world_mps2':c.accel.tolist(),
+                    'quantized_model_accel_world_mps2':c.predicted_quantized_accel.tolist(),
+                    'roll_rad':c.tilt_roll,'pitch_rad':c.tilt_pitch,
+                    'yaw_rate_radps':c.yaw_rate,'thrust_over_mass_mps2':c.thrust_over_mass,
+                    'rc_preview':[int(z) for z in c.rc],'not_for_flight':True})
+                self.out_details[d].publish(detail)
+
+    rclpy.init()
+    node=ControllerNode()
+    try:rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):pass
+    except RuntimeError as exc:
+        # Humble may fail to convert an in-flight message during SIGINT teardown.
+        if rclpy.ok() or 'Unable to convert call argument to Python object' not in str(exc):
+            raise
+    finally:node.destroy_node();rclpy.try_shutdown()
+
+if __name__=='__main__':main()

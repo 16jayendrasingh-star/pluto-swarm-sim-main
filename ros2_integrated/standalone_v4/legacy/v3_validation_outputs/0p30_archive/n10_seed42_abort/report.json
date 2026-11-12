@@ -1,0 +1,262 @@
+{
+  "drones": 10,
+  "task": "circle",
+  "seed": 42,
+  "duration_s": 9.35,
+  "phase": "ABORT",
+  "preflight_s": 0.20000000000000284,
+  "takeoff_start_s": 0.20000000000000284,
+  "acquisition_planned_s": 7.959999999999994,
+  "wave_started_s": null,
+  "phase_cycles": {
+    "DISCOVER": 10,
+    "TAKEOFF": 218,
+    "SETTLE": 26,
+    "ACQUIRE": 109,
+    "RECOVERY": 104,
+    "ABORT": 1
+  },
+  "controller_cycles": {
+    "SAFE_CANDIDATE": 213
+  },
+  "abort_reason": "PLANNER REPLAN_REQUIRED {'reason': 'ACQUISITION_CBF_INFEASIBLE: LP feasibility failed: The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None)', 'action': 'independent emergency supervisor; no feasible model-based command'}",
+  "abort_diagnostics": [
+    {
+      "pair": [
+        "D4",
+        "D7"
+      ],
+      "d": 0.747,
+      "closing": 0.516,
+      "dreq": 0.696,
+      "warning": true
+    }
+  ],
+  "planned_transition_end_s": 9.325635921567528,
+  "events": [
+    [
+      0.2,
+      "ARM_AFTER_IMAGE_PREFLIGHT"
+    ],
+    [
+      4.56,
+      "ALTITUDE_REACHED"
+    ],
+    [
+      5.08,
+      "HUNGARIAN_PLAN_ACCEPTED"
+    ],
+    [
+      7.96,
+      "LOCAL_RECOVERY_REPLAN_SAME_SLOTS"
+    ],
+    [
+      9.34,
+      "ABORT PLANNER REPLAN_REQUIRED {'reason': 'ACQUISITION_CBF_INFEASIBLE: LP feasibility failed: The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None)', 'action': 'independent emergency supervisor; no feasible model-based command'}"
+    ]
+  ],
+  "min_true_center_separation_m": 0.6459,
+  "max_true_tilt_deg": 4.072,
+  "mean_estimation_error_m": 0.0232,
+  "mean_tracking_error_m": 0.0217,
+  "frames_rendered": 281,
+  "marker_detections": 2790,
+  "missed_marker_detections": 0,
+  "camera_detections_from_rendered_pixels": true,
+  "aircraft_parameters_measured_and_reviewed": false,
+  "position_truth_forwarded_to_estimator": false,
+  "inner_control_compute_p99_ms": 76.76,
+  "end_state": {
+    "D1": {
+      "position": [
+        1.286,
+        -0.163,
+        0.922
+      ],
+      "velocity": [
+        -0.035,
+        -0.03,
+        0.01
+      ],
+      "home_xy": [
+        1.179,
+        -0.26
+      ],
+      "status": "TRACKING",
+      "true_z": 0.915,
+      "rc_throttle": 1496.0
+    },
+    "D2": {
+      "position": [
+        1.329,
+        0.468,
+        0.935
+      ],
+      "velocity": [
+        -0.077,
+        -0.126,
+        0.073
+      ],
+      "home_xy": [
+        1.541,
+        0.849
+      ],
+      "status": "TRACKING",
+      "true_z": 0.929,
+      "rc_throttle": 1485.0
+    },
+    "D3": {
+      "position": [
+        -1.632,
+        1.89,
+        0.856
+      ],
+      "velocity": [
+        0.083,
+        -0.1,
+        0.04
+      ],
+      "home_xy": [
+        -1.743,
+        2.039
+      ],
+      "status": "TRACKING",
+      "true_z": 0.856,
+      "rc_throttle": 1496.0
+    },
+    "D4": {
+      "position": [
+        -1.047,
+        -0.015,
+        0.878
+      ],
+      "velocity": [
+        0.376,
+        0.138,
+        0.039
+      ],
+      "home_xy": [
+        -1.597,
+        -0.214
+      ],
+      "status": "TRACKING",
+      "true_z": 0.88,
+      "rc_throttle": 1495.0
+    },
+    "D5": {
+      "position": [
+        -0.364,
+        1.409,
+        0.877
+      ],
+      "velocity": [
+        0.107,
+        -0.274,
+        0.045
+      ],
+      "home_xy": [
+        -0.557,
+        1.838
+      ],
+      "status": "TRACKING",
+      "true_z": 0.882,
+      "rc_throttle": 1500.0
+    },
+    "D6": {
+      "position": [
+        0.371,
+        1.423,
+        0.929
+      ],
+      "velocity": [
+        0.061,
+        0.01,
+        -0.005
+      ],
+      "home_xy": [
+        0.617,
+        1.388
+      ],
+      "status": "TRACKING",
+      "true_z": 0.919,
+      "rc_throttle": 1497.0
+    },
+    "D7": {
+      "position": [
+        -0.5,
+        -0.523,
+        0.91
+      ],
+      "velocity": [
+        -0.138,
+        0.344,
+        0.061
+      ],
+      "home_xy": [
+        -0.241,
+        -1.169
+      ],
+      "status": "TRACKING",
+      "true_z": 0.909,
+      "rc_throttle": 1492.0
+    },
+    "D8": {
+      "position": [
+        0.205,
+        -1.497,
+        0.841
+      ],
+      "velocity": [
+        -0.032,
+        0.246,
+        0.021
+      ],
+      "home_xy": [
+        0.232,
+        -1.874
+      ],
+      "status": "TRACKING",
+      "true_z": 0.845,
+      "rc_throttle": 1501.0
+    },
+    "D9": {
+      "position": [
+        1.744,
+        1.529,
+        0.851
+      ],
+      "velocity": [
+        -0.182,
+        -0.099,
+        0.024
+      ],
+      "home_xy": [
+        2.023,
+        1.689
+      ],
+      "status": "TRACKING",
+      "true_z": 0.854,
+      "rc_throttle": 1499.0
+    },
+    "D10": {
+      "position": [
+        0.863,
+        -0.736,
+        0.892
+      ],
+      "velocity": [
+        -0.194,
+        0.345,
+        0.025
+      ],
+      "home_xy": [
+        1.197,
+        -1.313
+      ],
+      "status": "TRACKING",
+      "true_z": 0.895,
+      "rc_throttle": 1500.0
+    }
+  },
+  "caveat": "UNCALIBRATED 6DoF motor+angle mode surrogate, raster camera, synthetic barometer, no Gazebo/Pluto firmware; NOT flight validation"
+}

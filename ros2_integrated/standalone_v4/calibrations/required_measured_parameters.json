@@ -1,0 +1,13 @@
+{
+  "calibration_status": "UNMEASURED_TEMPLATE_DO_NOT_USE",
+  "mass_kg": null,
+  "arm_radius_m": null,
+  "inertia_kg_m2": null,
+  "k_thrust": null,
+  "k_drag": null,
+  "motor_time_constant_s": null,
+  "max_motor_rad_s": null,
+  "assumed_hover_rc": null,
+  "rc_per_rad": null,
+  "rc_per_mps2": null
+}

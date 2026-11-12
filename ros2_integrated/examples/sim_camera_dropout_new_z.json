@@ -1,0 +1,70 @@
+{
+  "drones": 4,
+  "duration_s": 6.0,
+  "accepted_state_samples": 709,
+  "rmse_x_m": 0.0161,
+  "rmse_y_m": 0.0097,
+  "rmse_z_m": 0.0409,
+  "rmse_vz_mps": 0.1425,
+  "sim_wall_s": 0.392,
+  "camera_assumed_delay_ms": 8.0,
+  "baro_assumed_delay_ms": 300.0,
+  "baro_true_bias_m": 0.08,
+  "baro_bias_estimates_m": {
+    "D1": 0.0775,
+    "D2": 0.0711,
+    "D3": 0.0897,
+    "D4": 0.0678
+  },
+  "state_call_p95_ms": 0.938,
+  "batch_10ms_deadline_miss_fraction": 0.0,
+  "batch_deadline_ms": 20.0,
+  "batch_deadline_miss_fraction": 0.0,
+  "batch_p95_ms": 3.125,
+  "status_counts": {
+    "TRACKING": 808,
+    "PREDICTED": 56,
+    "DEGRADED": 69,
+    "LOST": 271
+  },
+  "statuses": {
+    "D1": "TRACKING",
+    "D2": "TRACKING",
+    "D3": "TRACKING",
+    "D4": "TRACKING"
+  },
+  "rejections": {
+    "D1": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D2": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D3": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    },
+    "D4": {
+      "invalid": 0,
+      "old": 0,
+      "future": 0,
+      "outlier": 0,
+      "duplicate": 0,
+      "marker_quality": 0
+    }
+  }
+}

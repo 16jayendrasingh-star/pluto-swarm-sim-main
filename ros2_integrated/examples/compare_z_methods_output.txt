@@ -1,0 +1,53 @@
+# NOTE: row labels name the CONFIGURATION (e.g. "V2 shipped" = fixed q 0.9, 300 ms baro lag, no vario); all rows run on the final engine.
+CALIBRATION FLIGHT model F (25 s): lag 102 ms (sharpness 1.02, resid 13.2 cm) | white sigma 0.0 cm, drift rw 0.042 m/sqrt(s), offset +0.108 m  -> use sigma 3.0 cm, rw 0.063
+CALIBRATION FLIGHT model P (25 s): lag 289 ms (sharpness 1.03, resid 9.3 cm) | white sigma 9.1 cm, drift rw 0.000 m/sqrt(s), offset +0.081 m  -> use sigma 13.6 cm, rw 0.010
+
+A) nominal flight, model F (what MSP really gives)  [mean of 3 seeds]
+method                                          t=5..39 s                     
+M0 sketch, literal (newest sample held)         Z  6.74 cm  vz 0.769  max  24.9
+M1 sketch + kernel fusion + z'+v*dt             Z  2.44 cm  vz 0.217  max   8.5
+V2   Kalman as shipped (cam1)                   Z  2.33 cm  vz 0.134  max   7.4
+V2   Kalman as shipped (+WhyCon, no cam bias)   Z  1.89 cm  vz 0.123  max   6.4
+V2.1 measured lag+noise, cam1                   Z  2.23 cm  vz 0.133  max   7.1
+V2.1 + vario channel                            Z  1.34 cm  vz 0.080  max   4.8
+V2.1 + vario + WhyCon (bias state)              Z  1.16 cm  vz 0.083  max   4.3
+
+B) both cameras dark 20-23 s, model F
+method                                          inside outage 20.5..23          after 24..39                  
+M0 sketch, literal (newest sample held)         Z  9.49 cm  vz 0.085  max  13.7  Z  6.01 cm  vz 0.678  max  17.6
+M1 sketch + kernel fusion + z'+v*dt             Z  9.98 cm  vz 0.231  max  14.9  Z  2.46 cm  vz 0.209  max   7.0
+V2   Kalman as shipped (cam1)                   Z  6.36 cm  vz 0.205  max  14.8  Z  2.30 cm  vz 0.131  max   6.9
+V2   Kalman as shipped (+WhyCon, no cam bias)   Z  6.03 cm  vz 0.180  max  14.2  Z  1.86 cm  vz 0.119  max   4.8
+V2.1 measured lag+noise, cam1                   Z  4.35 cm  vz 0.150  max   7.1  Z  2.23 cm  vz 0.132  max   6.6
+V2.1 + vario channel                            Z  4.11 cm  vz 0.043  max   7.5  Z  1.12 cm  vz 0.074  max   3.5
+V2.1 + vario + WhyCon (bias state)              Z  4.06 cm  vz 0.050  max   7.5  Z  1.20 cm  vz 0.089  max   3.5
+
+C) firmware re-zero (+0.35 m jump at 20 s), camera healthy
+method                                          t=22..39 s                    
+M0 sketch, literal (newest sample held)         Z 17.70 cm  vz 2.116  max  49.8
+M1 sketch + kernel fusion + z'+v*dt             Z  2.45 cm  vz 0.206  max   6.9
+V2   Kalman as shipped (cam1)                   Z  2.36 cm  vz 0.137  max   7.4
+V2   Kalman as shipped (+WhyCon, no cam bias)   Z  1.82 cm  vz 0.119  max   5.4
+V2.1 measured lag+noise, cam1                   Z  2.16 cm  vz 0.130  max   6.6
+V2.1 + vario channel                            Z  1.16 cm  vz 0.078  max   3.7
+V2.1 + vario + WhyCon (bias state)              Z  1.09 cm  vz 0.084  max   3.5
+
+E) re-zero at 12 s, THEN cameras dark 25-28 s  (does the baro still bridge?)
+method                                          inside outage 25.5..28        
+M0 sketch, literal (newest sample held)         Z 42.92 cm  vz 0.110  max  47.5
+M1 sketch + kernel fusion + z'+v*dt             Z 43.10 cm  vz 0.625  max  48.5
+V2   Kalman as shipped (cam1)                   Z  8.67 cm  vz 0.231  max  14.5
+V2   Kalman as shipped (+WhyCon, no cam bias)   Z  8.08 cm  vz 0.202  max  14.0
+V2.1 measured lag+noise, cam1                   Z  3.60 cm  vz 0.166  max   6.1
+V2.1 + vario channel                            Z  3.92 cm  vz 0.064  max   5.9
+V2.1 + vario + WhyCon (bias state)              Z  2.83 cm  vz 0.071  max   4.5
+
+D) raw-barometer model P (300 ms late, 9 cm white) - the v2 README assumption
+method                                          t=5..39 s                     
+M0 sketch, literal (newest sample held)         Z 10.49 cm  vz 1.308  max  40.3
+M1 sketch + kernel fusion + z'+v*dt             Z  2.44 cm  vz 0.217  max   8.5
+V2   Kalman as shipped (cam1)                   Z  2.33 cm  vz 0.134  max   7.3
+V2   Kalman as shipped (+WhyCon, no cam bias)   Z  1.83 cm  vz 0.119  max   6.3
+V2.1 measured lag+noise, cam1                   Z  2.29 cm  vz 0.133  max   7.2
+V2.1 + vario channel                            Z  2.29 cm  vz 0.133  max   7.2
+V2.1 + vario + WhyCon (bias state)              Z  1.76 cm  vz 0.116  max   6.3

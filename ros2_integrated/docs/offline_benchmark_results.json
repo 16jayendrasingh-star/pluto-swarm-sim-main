@@ -1,0 +1,57 @@
+{
+  "method": "Integrated original planner + GCS V3 + PID in deterministic synthetic Python plant, seed 22; NOT ROS runtime or hardware",
+  "runs": [
+    {
+      "drones": 4,
+      "formation": "line",
+      "wave_started_s": 2.5,
+      "tracking_rmse_m": 0.0135,
+      "minimum_separation_m": 0.5465,
+      "controller_block": "none"
+    },
+    {
+      "drones": 4,
+      "formation": "circle",
+      "wave_started_s": 6.04,
+      "tracking_rmse_m": 0.0165,
+      "minimum_separation_m": 0.5198,
+      "controller_block": "none",
+      "pid_compute_p99_ms": 3.95,
+      "offline_total_iteration_p99_ms": 8.84
+    },
+    {
+      "drones": 7,
+      "formation": "line",
+      "wave_started_s": 1.8,
+      "tracking_rmse_m": 0.0143,
+      "minimum_separation_m": 0.5521,
+      "controller_block": "none"
+    },
+    {
+      "drones": 7,
+      "formation": "circle",
+      "wave_started_s": 7.04,
+      "tracking_rmse_m": 0.0204,
+      "minimum_separation_m": 0.5463,
+      "controller_block": "none"
+    },
+    {
+      "drones": 10,
+      "formation": "line",
+      "wave_started_s": 5.6,
+      "tracking_rmse_m": 0.0133,
+      "minimum_separation_m": 0.5495,
+      "controller_block": "none"
+    },
+    {
+      "drones": 10,
+      "formation": "circle",
+      "wave_started_s": 8.38,
+      "tracking_rmse_m": 0.0207,
+      "minimum_separation_m": 0.5509,
+      "controller_block": "none",
+      "pid_compute_p99_ms": 7.45,
+      "offline_total_iteration_p99_ms": 19.77
+    }
+  ]
+}

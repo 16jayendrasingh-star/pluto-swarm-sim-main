@@ -1,0 +1,51 @@
+{
+ "stats": {
+  "trials": 300,
+  "skipped_already_unsafe": 73,
+  "fast_path": 10,
+  "slsqp_ok": 175,
+  "qp_infeasible_raised": 42,
+  "false_infeasible": 0,
+  "true_infeasible": 42,
+  "post_verify_fail": 0,
+  "suboptimal": 0,
+  "other_error": 0
+ },
+ "solve_ms_nonfast": {
+  "n": 217,
+  "mean": 3.208756027648289,
+  "p95": 14.126037799951519,
+  "p99": 22.984321919948343,
+  "max": 30.94625900007486
+ },
+ "solve_ms_N4": {
+  "n": 72,
+  "mean": 1.363731430555188,
+  "p95": 4.7586026498606815,
+  "max": 11.309938000067632,
+  "mean_constraints": 145.41666666666666,
+  "max_constraints": 166
+ },
+ "solve_ms_N7": {
+  "n": 76,
+  "mean": 2.4704230920992574,
+  "p95": 12.030962999972417,
+  "max": 20.064757999989524,
+  "mean_constraints": 255.25,
+  "max_constraints": 298
+ },
+ "solve_ms_N10": {
+  "n": 69,
+  "mean": 5.947235362321184,
+  "p95": 22.262709799997527,
+  "max": 30.94625900007486,
+  "mean_constraints": 367.2608695652174,
+  "max_constraints": 412
+ },
+ "fast_path_ms": {
+  "n": 10,
+  "mean": 0.321528000017679,
+  "max": 0.8215689999815368
+ },
+ "worst_cases": []
+}

@@ -1,0 +1,13 @@
+{"name": "blackout_all_0.1s", "phase": "WAVE", "abort": "", "abort_t": null, "wave_s": 16.400000000000006, "minsep": 0.6563, "track": 0.0329, "events": []}
+{"name": "blackout_all_0.07s", "phase": "WAVE", "abort": "", "abort_t": null, "wave_s": 16.400000000000006, "minsep": 0.6529, "track": 0.0331, "events": []}
+{"name": "blackout_all_0.13s", "phase": "WAVE", "abort": "", "abort_t": null, "wave_s": 16.400000000000006, "minsep": 0.6559, "track": 0.033, "events": []}
+{"name": "blackout_all_0.17s", "phase": "WAVE", "abort": "", "abort_t": null, "wave_s": 16.400000000000006, "minsep": 0.6564, "track": 0.033, "events": []}
+{"name": "outlier_D3_+0.15m_0.3s", "phase": "ABORT", "abort": "SAFETY ESTIMATOR_NOT_READY D3 PREDICTED", "abort_t": 20.16, "wave_s": 16.400000000000006, "minsep": 0.6935, "track": 0.02, "events": [[20.16, "ABORT SAFETY ESTIMATOR_NOT_READY D3 PREDICTED"]]}
+{"name": "marker_loss_D3_0.13s", "phase": "WAVE", "abort": "", "abort_t": null, "wave_s": 16.400000000000006, "minsep": 0.6481, "track": 0.0331, "events": []}
+{"name": "outlier_D3_+0.40m_0.1s", "phase": "ABORT", "abort": "PID_CBF ESTIMATOR_UNCERTAIN", "abort_t": 20.42, "wave_s": 16.400000000000006, "minsep": 0.6927, "track": 0.0209, "events": [[20.42, "ABORT PID_CBF ESTIMATOR_UNCERTAIN"]]}
+{"name": "outlier_D3_+0.10m_0.03s_1frame", "phase": "WAVE", "abort": "", "abort_t": null, "wave_s": 16.400000000000006, "minsep": 0.6428, "track": 0.0333, "events": []}
+{"name": "rc_delay_20ms_LONG", "phase": "ABORT", "abort": "PID_CBF QP_INFEASIBLE status=Positive directional derivative for linesearch residual=-0.0129", "abort_t": 39.28, "wave_s": 22.400000000000006, "minsep": 0.5717, "track": 0.0397, "events": [[39.28, "ABORT PID_CBF QP_INFEASIBLE status=Positive directional derivative for linesearch residual"]]}
+{"name": "rc_delay_30ms_LONG", "phase": "ACQUIRE", "abort": "", "abort_t": null, "wave_s": null, "minsep": 0.6547, "track": 0.0506, "events": []}
+{"name": "rc_delay_50ms_LONG", "phase": "ACQUIRE", "abort": "", "abort_t": null, "wave_s": null, "minsep": 0.6329, "track": 0.0658, "events": [[49.32, "LOCAL_RECOVERY_REPLAN_SAME_SLOTS"], [69.32, "LOCAL_RECOVERY_REPLAN_SAME_SLOTS"]]}
+{"name": "rc_delay_100ms_LONG", "phase": "RECOVERY", "abort": "", "abort_t": null, "wave_s": null, "minsep": 0.5849, "track": 0.0442, "events": [[15.2, "LOCAL_RECOVERY_REPLAN_SAME_SLOTS"], [18.56, "LOCAL_RECOVERY_REPLAN_SAME_SLOTS"], [23.3, "LOCAL_RECOVERY_REPLAN_SAME_SLOTS"], [27.5, "LOCAL_RECOVERY_REPLAN_SAME_SLOTS"]]}
+{"DONE": 1}

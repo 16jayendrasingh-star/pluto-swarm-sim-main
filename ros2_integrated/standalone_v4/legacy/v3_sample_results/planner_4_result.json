@@ -1,0 +1,16 @@
+{
+  "task": "line",
+  "drones": 4,
+  "duration_simulated_s": 12.0,
+  "status": "WAVE",
+  "visited": [
+    "ACQUIRE",
+    "WAVE"
+  ],
+  "wave_start_s": 5.8,
+  "minimum_observed_sep_m": 0.5424,
+  "physical_sep_config_m": 0.35,
+  "planning_clearance_m": 0.5,
+  "wall_compute_s": 0.75,
+  "note": "synthetic idealized follower; does NOT establish flight safety"
+}

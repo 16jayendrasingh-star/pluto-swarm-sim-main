@@ -1,0 +1,80 @@
+........................................................................ [ 43%]
+........................................................F....F.......... [ 87%]
+.FF..................                                                    [100%]
+=================================== FAILURES ===================================
+_____________________ test_idealized_line_and_circle_smoke _____________________
+
+    def test_idealized_line_and_circle_smoke():
+        for task in ('line','circle'):
+            result=run(4,task,duration=18,seed=8)
+>           assert 'WAVE' in result['visited']
+E           AssertionError: assert 'WAVE' in ['ACQUIRE', 'RECOVERY', 'REPLAN_REQUIRED']
+
+tests/planner/test_planner.py:194: AssertionError
+_________________ test_gate_trips_on_persistent_soft_violation _________________
+
+    def test_gate_trips_on_persistent_soft_violation():
+        eng, _ = gate_planner(0.42)
+        res = None
+        for k in range(12):
+            feed(eng, 0.02 * k); res = eng._health(0.02 * k)
+            if res: break
+>       assert res and 'Unsafe actual separation' in res and k >= 5   # ~0.10 s debounce
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert ('Unsafe actual separation B/A: 0.420m < hard 0.427m' and 'Unsafe actual separation' in 'Unsafe actual separation B/A: 0.420m < hard 0.427m' and 0 >= 5)
+
+tests/planner/test_v2_fixes.py:73: AssertionError
+_________ test_sequence_chain_completes_with_noise_and_no_seam[4-seq0] _________
+
+n = 4, seq = ('line', 'circle')
+
+    @pytest.mark.parametrize('n,seq', [(4, ('line', 'circle')), (5, ('circle', 'line'))])
+    def test_sequence_chain_completes_with_noise_and_no_seam(n, seq):
+        from swarm_planner.simulate import run_sequence
+        r = run_sequence(n, seq, wave_s=8.0, noise=0.012)
+        states = [(l[0], l[1]) for l in r['log']]
+>       assert states.count((seq[0], 'COMPLETE')) == 1 and states[-1] == (seq[1], 'COMPLETE'), r['log']
+E       AssertionError: [('line', 'REPLAN_REQUIRED', 0.02, 'Infeasible velocity/acceleration/boundary for D1: v=0.794, axy=0.500, az=0.479, p=[-0.718, 1.803, 0.78]')]
+E       assert (0 == 1)
+E        +  where 0 = <built-in method count of list object at 0x7f4da987acc0>(('line', 'COMPLETE'))
+E        +    where <built-in method count of list object at 0x7f4da987acc0> = [('line', 'REPLAN_REQUIRED')].count
+
+tests/planner/test_v2_fixes.py:139: AssertionError
+_________ test_sequence_chain_completes_with_noise_and_no_seam[5-seq1] _________
+
+n = 5, seq = ('circle', 'line')
+
+    @pytest.mark.parametrize('n,seq', [(4, ('line', 'circle')), (5, ('circle', 'line'))])
+    def test_sequence_chain_completes_with_noise_and_no_seam(n, seq):
+        from swarm_planner.simulate import run_sequence
+        r = run_sequence(n, seq, wave_s=8.0, noise=0.012)
+        states = [(l[0], l[1]) for l in r['log']]
+>       assert states.count((seq[0], 'COMPLETE')) == 1 and states[-1] == (seq[1], 'COMPLETE'), r['log']
+E       AssertionError: [('circle', 'REPLAN_REQUIRED', 0.02, 'ACQUISITION_CBF_INFEASIBLE: LP feasibility failed: The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None)')]
+E       assert (0 == 1)
+E        +  where 0 = <built-in method count of list object at 0x7f4da99ca5c0>(('circle', 'COMPLETE'))
+E        +    where <built-in method count of list object at 0x7f4da99ca5c0> = [('circle', 'REPLAN_REQUIRED')].count
+
+tests/planner/test_v2_fixes.py:139: AssertionError
+============================= slowest 15 durations =============================
+4.18s call     tests/planner/test_v2_fixes.py::test_stop_ramp_is_kinematically_consistent_and_ends_at_rest[10-line]
+1.78s call     tests/test_acquisition_recovery.py::test_4_drone_disturbance_recovers_replans_and_reaches_wave
+1.67s call     tests/simulation/test_integrated_flight.py::test_ground_start_drives_real_image_pipeline
+1.50s call     tests/planner/test_v2_fixes.py::test_stop_ramp_is_kinematically_consistent_and_ends_at_rest[10-circle]
+1.40s call     tests/controller/test_pid_fixes.py::test_closed_loop_wave_tracking_with_mismatch
+1.36s call     tests/controller/test_pid_fixes.py::test_closed_loop_hover_with_throttle_and_trim_mismatch
+1.32s call     tests/planner/test_v2_fixes.py::test_user_radius_is_used[10-1.3]
+0.95s call     tests/planner/test_v2_fixes.py::test_plan_now_outside_loop
+0.85s call     tests/planner/test_v2_fixes.py::test_stop_ramp_is_kinematically_consistent_and_ends_at_rest[4-line]
+0.82s call     tests/planner/test_planner.py::test_idealized_line_and_circle_smoke
+0.81s call     tests/test_acquisition_recovery.py::test_simultaneous_heading_pair_gets_recovery_references_not_silence
+0.80s call     tests/planner/test_v2_fixes.py::test_blocking_plan_does_not_trip_gap_watchdog
+0.79s call     tests/planner/test_planner.py::test_paths_safe_4_drones
+0.78s call     tests/planner/test_planner.py::test_reference_execution_time_and_kinematics
+0.77s call     tests/planner/test_planner.py::test_different_task_rejected_while_running
+=========================== short test summary info ============================
+FAILED tests/planner/test_planner.py::test_idealized_line_and_circle_smoke - ...
+FAILED tests/planner/test_v2_fixes.py::test_gate_trips_on_persistent_soft_violation
+FAILED tests/planner/test_v2_fixes.py::test_sequence_chain_completes_with_noise_and_no_seam[4-seq0]
+FAILED tests/planner/test_v2_fixes.py::test_sequence_chain_completes_with_noise_and_no_seam[5-seq1]
+4 failed, 161 passed in 31.72s

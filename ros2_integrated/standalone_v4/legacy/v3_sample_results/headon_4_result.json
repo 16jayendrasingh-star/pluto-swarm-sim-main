@@ -1,0 +1,35 @@
+{
+  "scenario": "SYNTHETIC_POSITION_VELOCITY_INJECTION_NOT_REAL_DRONES",
+  "drones": 4,
+  "task": "circle",
+  "relative_speed_m_s": 0.3,
+  "acquisition_schedule": "parallel",
+  "events": [
+    [
+      0.02,
+      "RECOVERY",
+      ""
+    ],
+    [
+      3.98,
+      "ACQUIRE",
+      ""
+    ],
+    [
+      8.24,
+      "WAVE",
+      ""
+    ]
+  ],
+  "minimum_actual_sep_m": 0.5057,
+  "safety_physical_sep_m": 0.35,
+  "effective_structural_sep_m": 0.3763,
+  "wave_started_s": 8.24,
+  "replans": 1,
+  "phase_ticks": {
+    "RECOVERY": 198,
+    "ACQUIRE": 213,
+    "WAVE": 189
+  },
+  "first_failure": null
+}
