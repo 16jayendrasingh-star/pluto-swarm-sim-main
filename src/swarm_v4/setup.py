@@ -26,6 +26,7 @@ setup(
         'v4_executive_node = swarm_v4.nodes.v4_executive_node:main',
         'v4_supervisor_node = swarm_v4.nodes.v4_supervisor_node:main',
         'estimator_node = swarm_v4.nodes.estimator_node:main',
+        'clock_sync_node = swarm_v4.nodes.clock_sync_node:main',
         'controller_node = swarm_v4.controller.ros_node:main',
         'metrics_node = swarm_v4.nodes.metrics_node:main',
         'logger_node = swarm_v4.nodes.logger_node:main',

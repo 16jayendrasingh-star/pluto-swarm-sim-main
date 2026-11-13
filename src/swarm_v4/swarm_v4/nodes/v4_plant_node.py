@@ -29,6 +29,7 @@ from swarm_v4.simulation.rigid_body import (RigidBodyQuad, QuadParameters, LinkM
 from swarm_v4.swarm_size import check_drone_count
 from swarm_v4.sim_pacing import VisionPacer
 from .ros_helpers import to_stamp
+from .clock_sync_node import PROBE_TOPIC, reply_topic
 from .v4_common import euler_to_quat, parse_faults, parse_starts, start_layout, json_msg, read_traj_msg
 
 PLANT_FAULTS = ('rc_blackout', 'motor_degrade', 'wind', 'tilt_kick', 'baro_jump')
@@ -84,11 +85,23 @@ def main(args=None):
                          ('real_time_factor', 1.0),
                          # executive.py feeds the controller a constant heading of 0 (yaw not estimated); True
                          # reproduces that, False publishes the plant's true yaw as an IMU heading
-                         ('heading_zero', False)]:
+                         ('heading_zero', False),
+                         # each drone's own clock = simulated time + its offset (seconds, drone_ids order; a
+                         # single value applies to every drone). Its sensor stamps and its clock-sync replies
+                         # use that clock, so a non-zero value exercises the GCS clock synchronisation.
+                         ('drone_clock_offset_s', [0.0]),
+                         # only drawn by the Gazebo window (overhead camera above the world origin)
+                         ('camera_height_m', 5.01)]:
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
             self.ids = sorted(g('drone_ids'))
             check_drone_count(len(self.ids), 'v4_plant_node')
+            clock_offsets = [float(x) for x in g('drone_clock_offset_s')]
+            if len(clock_offsets) == 1:
+                clock_offsets = clock_offsets * len(self.ids)
+            if len(clock_offsets) != len(self.ids):
+                raise ValueError('drone_clock_offset_s needs one value, or one per drone')
+            self.clock_offset = dict(zip(self.ids, clock_offsets))
             self.seed = int(g('seed'))
             self.dt = float(g('physics_dt'))
             starts = start_layout(self.ids, self.seed, parse_starts(g('starts_json'), len(self.ids)))
@@ -152,6 +165,9 @@ def main(args=None):
             self.create_subscription(String, '/swarm/rc_candidates', self.on_rc, 10)
             self.create_subscription(String, '/swarm/arm_cmd', self.on_arm, 10)
             self.create_subscription(String, '/swarm/mission_status', self.on_mission, 10)
+            # clock synchronisation: every drone answers a GCS probe with its own clock reading
+            self.time_reply_pub = {d: self.create_publisher(String, reply_topic(d), 20) for d in self.ids}
+            self.create_subscription(String, PROBE_TOPIC, self.on_time_probe, 20)
             # timing signals only (never fed into the dynamics): frame in flight / frame processed
             self.create_subscription(Header, '/sim/vision_pacing/captured',
                                      lambda m: self.pacer.captured(m.stamp.sec + 1e-9 * m.stamp.nanosec,
@@ -164,11 +180,13 @@ def main(args=None):
             kind = str(g('viewer')).lower()
             if kind not in ('', 'none', 'false'):
                 try:
+                    from .gazebo_viewer import GazeboScene
                     from .pluto_viewer import make_viewer
                     self.vad = _ViewerAdapter(len(self.ids))
                     self.show_paths = bool(g('show_paths'))
                     self.viewer = make_viewer(kind, self.ids, self.vad, show_paths=self.show_paths,
-                                              trail_len=int(g('trail_len')))
+                                              trail_len=int(g('trail_len')),
+                                              scene=GazeboScene(camera_height_m=float(g('camera_height_m'))))
                     if self.show_paths:
                         # the viewer only DRAWS the controller's current reference (never feeds anything back)
                         self.create_subscription(MultiDOFJointTrajectory, '/swarm/desired_trajectory',
@@ -363,6 +381,21 @@ def main(args=None):
         def sim_now(self):
             return self.sim_t_ros if self.sim_t_ros is not None else self.now()
 
+        def drone_time(self, d, sim_time):
+            """Simulated time as read on drone d's own clock."""
+            return sim_time + self.clock_offset[d]
+
+        def on_time_probe(self, m):
+            """Clock-sync probe from the GCS: every drone replies with its clock reading."""
+            try:
+                seq = int(json.loads(m.data)['seq'])
+            except (ValueError, TypeError, KeyError):
+                return
+            now = self.sim_now()
+            for d in self.ids:
+                self.time_reply_pub[d].publish(json_msg(
+                    {'seq': seq, 'drone_id': d, 'drone_time_s': self.drone_time(d, now)}))
+
         def truth_cb(self):
             if self.sim_t_ros is None:
                 return
@@ -414,18 +447,18 @@ def main(args=None):
                 zb = zt + self.baro_bias[d] + jump + float(self.rng.normal(0, self.baro_sigma))
                 m = Vector3Stamped()
                 m.header.frame_id = 'map'
-                m.header.stamp = to_stamp(ts)
+                m.header.stamp = to_stamp(self.drone_time(d, ts))     # stamped on the drone's clock
                 m.vector.z = float(zb)
                 m.vector.x = float('nan')                 # v4: no vario channel
                 m.vector.y = self.baro_report_sigma       # sigma the GCS should use (executive: 0.04 m)
                 self.baro_pub[d].publish(m)
 
         def heading_cb(self):
-            stamp = to_stamp(self.sim_now())
+            now = self.sim_now()
             for d, b in self.bodies.items():
                 m = Vector3Stamped()
                 m.header.frame_id = 'map'
-                m.header.stamp = stamp
+                m.header.stamp = to_stamp(self.drone_time(d, now))    # stamped on the drone's clock
                 m.vector.z = 0.0 if self.heading_zero else float(b.angles[2])
                 self.head_pub[d].publish(m)
 

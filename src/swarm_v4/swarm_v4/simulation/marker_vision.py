@@ -14,6 +14,7 @@ HOW IT WORKS:
   draws marker sprites, detect() finds them and unprojects the centres using a height that must come from a
   SEPARATE sensor (never ground truth), and annotate() draws the results for debugging.
 """
+
 from __future__ import annotations
 from dataclasses import dataclass
 import math
@@ -54,30 +55,41 @@ class CameraConfig:
         depth = self.camera_z_m - z
         if depth <= 0:
             raise ValueError('Marker at/above camera')
-        u = self.width/2 + (x-self.center_x_m)*self.fx/depth
-        v = self.height/2 - (y-self.center_y_m)*self.fy/depth
-        pixel_side = self.marker_side_m*self.fx/depth
+        u = self.width / 2 + (x - self.center_x_m) * self.fx / depth
+        v = self.height / 2 - (y - self.center_y_m) * self.fy / depth
+        pixel_side = self.marker_side_m * self.fx / depth
         return (u, v, pixel_side)
 
     # Pixel + estimated height -> world X/Y.
     def unproject(self, uv, z_est_m):
-        u, v = map(float,uv)
-        d=self.camera_z_m-float(z_est_m)
-        return np.array([self.center_x_m+(u-self.width/2)*d/self.fx,
-                         self.center_y_m-(v-self.height/2)*d/self.fy],float)
+        u, v = map(float, uv)
+        d = self.camera_z_m - float(z_est_m)
+        return np.array(
+            [
+                self.center_x_m + (u - self.width / 2) * d / self.fx,
+                self.center_y_m - (v - self.height / 2) * d / self.fy,
+            ],
+            float,
+        )
 
     # XY rectangle fully visible at an altitude (minus a safety buffer).
     def visible_bounds(self, altitude_m, buffer_m=0.0):
-        w,h=self.footprint(altitude_m)
-        return (self.center_x_m-w/2+buffer_m, self.center_x_m+w/2-buffer_m,
-                self.center_y_m-h/2+buffer_m, self.center_y_m+h/2-buffer_m)
+        w, h = self.footprint(altitude_m)
+        return (
+            self.center_x_m - w / 2 + buffer_m,
+            self.center_x_m + w / 2 - buffer_m,
+            self.center_y_m - h / 2 + buffer_m,
+            self.center_y_m + h / 2 - buffer_m,
+        )
 
     # True if a circle of given radius stays inside the camera view.
     def covers_circle(self, center, radius, z_max_m, buffer_m=0.0):
-        w,h=self.footprint(z_max_m)
-        cx,cy=center
-        return (abs(cx-self.center_x_m)+radius+buffer_m <= w/2 and
-                abs(cy-self.center_y_m)+radius+buffer_m <= h/2)
+        w, h = self.footprint(z_max_m)
+        cx, cy = center
+        return (
+            abs(cx - self.center_x_m) + radius + buffer_m <= w / 2
+            and abs(cy - self.center_y_m) + radius + buffer_m <= h / 2
+        )
 
 
 class ArucoImageCamera:
@@ -86,66 +98,82 @@ class ArucoImageCamera:
     Drone IDs are NOT supplied by detection automatically. The caller passes the
     documented physical marker ID -> drone radio ID mapping obtained at preflight.
     """
-    def __init__(self,cfg=CameraConfig()):
+
+    def __init__(self, cfg=CameraConfig()):
         import cv2
-        if not hasattr(cv2,'aruco'):
+
+        if not hasattr(cv2, 'aruco'):
             raise RuntimeError('Install opencv-contrib-python with ArUco support')
-        self.cv2=cv2
-        self.cfg=cfg
-        self.dictionary=cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
-        self.detector=cv2.aruco.ArucoDetector(self.dictionary,cv2.aruco.DetectorParameters())
-        self.marker_templates={i:cv2.aruco.generateImageMarker(self.dictionary,i,192) for i in range(50)}
+        self.cv2 = cv2
+        self.cfg = cfg
+        self.dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+        self.detector = cv2.aruco.ArucoDetector(self.dictionary, cv2.aruco.DetectorParameters())
+        self.marker_templates = {i: cv2.aruco.generateImageMarker(self.dictionary, i, 192) for i in range(50)}
 
     # Draw one marker per drone at its (x, y, z) into a synthetic image.
-    def render(self, marker_id_to_xyz,seed=0):
-        cv2=self.cv2;c=self.cfg
-        image=np.full((c.height,c.width),232,dtype=np.uint8)
-        projections={}
+    def render(self, marker_id_to_xyz, seed=0):
+        cv2 = self.cv2
+        c = self.cfg
+        image = np.full((c.height, c.width), 232, dtype=np.uint8)
+        projections = {}
         for marker_id, pos in marker_id_to_xyz.items():
-            u,v,side=c.project(pos)
+            u, v, side = c.project(pos)
             # A 2-cell white margin avoids merging the border with dark backgrounds.
-            side_px=max(1,int(round(side)))
-            pad=max(2,int(round(side_px*0.18)))
-            u0=int(round(u-side_px/2));v0=int(round(v-side_px/2))
-            projections[marker_id]=dict(uv=[u,v],side_px=side,inside=(u0-pad>=0 and
-                v0-pad>=0 and u0+side_px+pad<c.width and v0+side_px+pad<c.height))
-            if not projections[marker_id]['inside']:continue
-            image[v0-pad:v0+side_px+pad,u0-pad:u0+side_px+pad]=255
-            marker=cv2.resize(self.marker_templates[int(marker_id)],(side_px,side_px),interpolation=cv2.INTER_NEAREST)
-            image[v0:v0+side_px,u0:u0+side_px]=marker
-        if c.blur_kernel>1:
-            kernel=c.blur_kernel if c.blur_kernel%2 else c.blur_kernel+1
-            image=cv2.GaussianBlur(image,(kernel,kernel),0)
+            side_px = max(1, int(round(side)))
+            pad = max(2, int(round(side_px * 0.18)))
+            u0 = int(round(u - side_px / 2))
+            v0 = int(round(v - side_px / 2))
+            projections[marker_id] = dict(
+                uv=[u, v],
+                side_px=side,
+                inside=(
+                    u0 - pad >= 0 and v0 - pad >= 0 and u0 + side_px + pad < c.width and v0 + side_px + pad < c.height
+                ),
+            )
+            if not projections[marker_id]['inside']:
+                continue
+            image[v0 - pad : v0 + side_px + pad, u0 - pad : u0 + side_px + pad] = 255
+            marker = cv2.resize(
+                self.marker_templates[int(marker_id)], (side_px, side_px), interpolation=cv2.INTER_NEAREST
+            )
+            image[v0 : v0 + side_px, u0 : u0 + side_px] = marker
+        if c.blur_kernel > 1:
+            kernel = c.blur_kernel if c.blur_kernel % 2 else c.blur_kernel + 1
+            image = cv2.GaussianBlur(image, (kernel, kernel), 0)
         if c.image_noise_sd:
-            rng=np.random.default_rng(seed)
-            image=np.clip(image.astype(float)+rng.normal(0,c.image_noise_sd,image.shape),0,255).astype(np.uint8)
-        return image,projections
+            rng = np.random.default_rng(seed)
+            image = np.clip(image.astype(float) + rng.normal(0, c.image_noise_sd, image.shape), 0, 255).astype(np.uint8)
+        return image, projections
 
     # Run the OpenCV detector and return map-frame XY per drone using externally supplied heights.
-    def detect(self,image,heights_by_marker_id,marker_to_drone):
+    def detect(self, image, heights_by_marker_id, marker_to_drone):
         """z must come from a separate sensor/estimator, NEVER ground-truth plant z.
 
         For validation, the caller can use synthetic height samples that mimic
         barometer readings; their error contributes to XY reprojection error.
         """
-        corners,ids,rejected=self.detector.detectMarkers(image)
-        detections={};unknown=[]
-        if ids is None:return detections,unknown
-        for ident, c in zip(ids.flatten().tolist(),corners):
+        corners, ids, rejected = self.detector.detectMarkers(image)
+        detections = {}
+        unknown = []
+        if ids is None:
+            return detections, unknown
+        for ident, c in zip(ids.flatten().tolist(), corners):
             if ident not in marker_to_drone or ident not in heights_by_marker_id:
-                unknown.append(int(ident));continue
-            uv=np.mean(np.asarray(c).reshape(4,2),axis=0)
-            xy=self.cfg.unproject(uv,heights_by_marker_id[ident])
-            detections[marker_to_drone[ident]]=dict(marker_id=ident,xy_m=xy,uv=uv,
-                                                   corners_px=np.asarray(c).reshape(4,2))
-        return detections,unknown
+                unknown.append(int(ident))
+                continue
+            uv = np.mean(np.asarray(c).reshape(4, 2), axis=0)
+            xy = self.cfg.unproject(uv, heights_by_marker_id[ident])
+            detections[marker_to_drone[ident]] = dict(
+                marker_id=ident, xy_m=xy, uv=uv, corners_px=np.asarray(c).reshape(4, 2)
+            )
+        return detections, unknown
 
     # Overlay detections on the image for visual debugging.
-    def annotate(self,image,detections):
-        img=self.cv2.cvtColor(image,self.cv2.COLOR_GRAY2BGR)
-        for d,det in detections.items():
-            corners=det['corners_px'].astype(np.int32).reshape(-1,1,2)
-            self.cv2.polylines(img,[corners],True,(0,170,0),2)
-            uv=det['uv'].astype(int)
-            self.cv2.putText(img,d,tuple(uv+[7,-8]),self.cv2.FONT_HERSHEY_SIMPLEX,.52,(10,70,160),2)
+    def annotate(self, image, detections):
+        img = self.cv2.cvtColor(image, self.cv2.COLOR_GRAY2BGR)
+        for d, det in detections.items():
+            corners = det['corners_px'].astype(np.int32).reshape(-1, 1, 2)
+            self.cv2.polylines(img, [corners], True, (0, 170, 0), 2)
+            uv = det['uv'].astype(int)
+            self.cv2.putText(img, d, tuple(uv + [7, -8]), self.cv2.FONT_HERSHEY_SIMPLEX, 0.52, (10, 70, 160), 2)
         return img

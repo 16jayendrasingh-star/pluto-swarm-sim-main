@@ -81,7 +81,10 @@ def main(args=None):
                          ('takeoff_stagger_s', 0.60), ('takeoff_speed_mps', 0.30), ('min_start_sep_m', 0.84),
                          ('preflight_timeout_s', 3.0), ('preflight_frames', 5),
                          ('camera_height_m', 5.01), ('hfov_deg', 100.0), ('report_dir', ''),
-                         ('autostart', True), ('startup_settle_s', 2.0), ('faults_json', '')]:
+                         ('autostart', True), ('startup_settle_s', 2.0), ('faults_json', ''),
+                         # the GCS clock must be synchronised with every drone (clock_sync_node) before the
+                         # mission starts and before arming
+                         ('require_clock_sync', True)]:
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
             self.ids = sorted(g('drone_ids'))
@@ -99,6 +102,8 @@ def main(args=None):
             self.pf_frames = int(g('preflight_frames'))
             self.report_dir = str(g('report_dir'))
             self.autostart = bool(g('autostart'))
+            self.require_clock_sync = bool(g('require_clock_sync'))
+            self.clock_sync = {}                     # latest /swarm/time_sync/status
             # planner configuration exactly as in executive.Mission.run
             pc = PlannerConfig(acquisition_schedule='parallel', nominal_spacing=0.68, safety_early_margin_m=0.12,
                                acquisition_velocity_max=0.22, acquisition_accel_max=0.40, slot_margin_m=0.25,
@@ -170,6 +175,7 @@ def main(args=None):
             self.create_subscription(String, '/swarm/plant_status', lambda m: self._store(m, 'plant_status'), 10)
             self.create_subscription(String, '/swarm/supervisor_status', lambda m: self._store(m, 'sup'), 10)
             self.create_subscription(String, '/swarm/control_status', self.on_ctl, 10)
+            self.create_subscription(String, '/swarm/time_sync/status', lambda m: self._store(m, 'clock_sync'), 10)
             self.traj_pub = self.create_publisher(MultiDOFJointTrajectory, '/swarm/mission_trajectory', 10)
             self.status_pub = self.create_publisher(String, '/swarm/mission_status', 10)
             self.req_pub = self.create_publisher(String, '/swarm/supervisor_request', 10)
@@ -190,6 +196,19 @@ def main(args=None):
                 setattr(self, attr, json.loads(m.data))
             except ValueError:
                 pass
+
+        def clock_sync_problem(self, now):
+            """None if the GCS clock is synchronised with every drone (or sync is not required), else why not."""
+            if not self.require_clock_sync:
+                return None
+            status = self.clock_sync
+            if not status:
+                return 'no status from clock_sync_node'
+            if now - float(status.get('stamp', -1e9)) > 2.0:
+                return 'clock_sync_node status is stale'
+            if not status.get('synced'):
+                return str(status.get('reason') or 'not synchronised')
+            return None
 
         def event(self, kind, detail=''):
             self.events.append((round(self.rel(), 3), kind, str(detail)))
@@ -298,7 +317,8 @@ def main(args=None):
                     'camera_capturing': captured > 20,      # hide_camera (anti-leak) captures but publishes nothing
                     'perception': self.perc_ready and ((self.perception_status.get('frames') or 0) > 20 or cam_frames == 0),
                     'supervisor': now - float(self.sup.get('stamp', -1e9)) < 0.3,
-                    'controller': now - self.ctl_seen_t < 0.3}
+                    'controller': now - self.ctl_seen_t < 0.3,
+                    'clock_sync': self.clock_sync_problem(now) is None}
                 if all(ready.values()):
                     self.ready_since = self.ready_since if self.ready_since is not None else now
                 else:
@@ -311,6 +331,10 @@ def main(args=None):
                     self.set_phase('DISCOVER')
                     self.event('MISSION_START', 'camera, perception, GCS, supervisor and controller live; '
                                                 'preflight discovery window opened')
+                    if self.require_clock_sync:
+                        self.event('CLOCK_SYNC_OK', ', '.join(
+                            f"{d}:offset={s.get('offset_ms')}ms,delay={s.get('link_delay_ms')}ms"
+                            for d, s in sorted((self.clock_sync.get('drones') or {}).items())))
                 self.status(now)
                 return
             fused = self.est.all()
@@ -396,6 +420,9 @@ def main(args=None):
                         choose_formation(np.array([[*obs[d][:2], pc.hover_z] for d in self.ids]), self.tasks[0], pc)
                     except ValueError as ex:
                         why = 'PREFLIGHT_FORMATION_FOV ' + str(ex)
+                if why is None and self.clock_sync_problem(now) is not None:
+                    # never arm on unsynchronised clocks: every age / staleness gate depends on them
+                    why = 'PREFLIGHT_CLOCK_SYNC ' + self.clock_sync_problem(now)
                 if why:
                     self.finish('PREFLIGHT_REJECTED', why)
                     return
@@ -651,6 +678,8 @@ def main(args=None):
                 controller_emergency_ticks=self.emergency_ticks, planner_status_counts=dict(self.planner_counts),
                 phase_seconds={a: round(b, 2) for a, b in self.phase_time.items()},
                 perception=self.perception_status, camera=self.camera_status,
+                clock_sync=dict(required=self.require_clock_sync, synced=self.clock_sync.get('synced'),
+                                drones=self.clock_sync.get('drones')),
                 plant=dict(hard_landings=self.plant_status.get('hard_landings'),
                            touchdown_impact_speeds_m_s=self.plant_status.get('touchdown_impact_speeds_m_s'),
                            rc_packets_sent=self.plant_status.get('rc_packets_sent'),

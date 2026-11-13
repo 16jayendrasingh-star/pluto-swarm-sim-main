@@ -1,10 +1,21 @@
 """RGB-D renderer, calibration and depth-based reconstruction (standalone, no ROS)."""
+
 import inspect
 import cv2
 import numpy as np
 import pytest
-from swarm_v4.simulation.rgbd_camera import (Intrinsics, CameraPose, RGBDCameraSim, Scene, Quad, Disc, DepthNoiseModel,
-                                          SensorTiming, RGBDSensor, marker_plate_texture)
+from swarm_v4.simulation.rgbd_camera import (
+    Intrinsics,
+    CameraPose,
+    RGBDCameraSim,
+    Scene,
+    Quad,
+    Disc,
+    DepthNoiseModel,
+    SensorTiming,
+    RGBDSensor,
+    marker_plate_texture,
+)
 from swarm_v4.state_layer import rgbd_perception as P
 
 DIC = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
@@ -22,7 +33,8 @@ def _quad(i, x, y, z):
 
 
 def test_rendered_depth_is_geometric_z_depth(sim):
-    sc = Scene(); sc.quads.append(_quad(0, 0.5, 0.3, 1.0))
+    sc = Scene()
+    sc.quads.append(_quad(0, 0.5, 0.3, 1.0))
     bgr, d = sim.render(sc)
     uv = sim.project(np.array([[0.5, 0.3, 1.0]]))[0]
     assert abs(d[int(round(uv[1])), int(round(uv[0]))] - (5.01 - 1.0)) < 0.01
@@ -30,17 +42,19 @@ def test_rendered_depth_is_geometric_z_depth(sim):
 
 
 def test_occlusion_nearer_surface_wins(sim):
-    sc = Scene(); sc.quads.append(_quad(0, 0.5, 0.3, 1.0)); sc.quads.append(_quad(1, 0.5, 0.3, 1.4))
+    sc = Scene()
+    sc.quads.append(_quad(0, 0.5, 0.3, 1.0))
+    sc.quads.append(_quad(1, 0.5, 0.3, 1.4))
     _, d = sim.render(sc)
     uv = sim.project(np.array([[0.5, 0.3, 1.0]]))[0]
-    assert abs(d[int(round(uv[1])), int(round(uv[0]))] - (5.01 - 1.4)) < 0.01      # the upper plate hides the lower one
+    assert abs(d[int(round(uv[1])), int(round(uv[0]))] - (5.01 - 1.4)) < 0.01  # the upper plate hides the lower one
 
 
 def test_markers_detected_from_pixels_and_fov_limits(sim):
     sc = Scene()
     for i, (x, y, z) in enumerate([(0.5, 0.3, 1.0), (-1.5, 1.0, 0.9), (1.2, -1.1, 0.3)]):
         sc.quads.append(_quad(i, x, y, z))
-    sc.quads.append(_quad(3, 9.0, 0.0, 0.5))                                      # far outside the field of view
+    sc.quads.append(_quad(3, 9.0, 0.0, 0.5))  # far outside the field of view
     bgr, _ = sim.render(sc)
     det = cv2.aruco.ArucoDetector(DIC, cv2.aruco.DetectorParameters())
     _, ids, _ = det.detectMarkers(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY))
@@ -70,6 +84,7 @@ def test_calibration_then_reconstruction_without_truth(sim):
         for i, (x, y, z) in truth.items():
             sc.quads.append(_quad(i, x, y, z + 0.015))
         return sc
+
     sensor.next_t = 1.0
     fr = sensor.capture(prov, 1.0)
     per = P.RGBDMarkerPerception(est, {i: f'D{i+1}' for i in truth})
@@ -79,14 +94,15 @@ def test_calibration_then_reconstruction_without_truth(sim):
         err = np.linalg.norm(meas[f'D{i+1}'].position - np.array([x, y, z]))
         assert err < 0.05, (i, err)
         assert np.all(meas[f'D{i+1}'].sigma > 0)
-        assert meas[f'D{i+1}'].t_arrival > meas[f'D{i+1}'].t_capture        # latency is carried, not hidden
+        assert meas[f'D{i+1}'].t_arrival > meas[f'D{i+1}'].t_capture  # latency is carried, not hidden
 
 
 def test_depth_noise_is_applied_and_provisional():
     from swarm_v4.simulation.rgbd_camera import PROVISIONAL_NOTE
+
     assert 'PROVISIONAL' in PROVISIONAL_NOTE
     n = DepthNoiseModel(frame_bias_sd_m=0.0, random_dropout=0.0)
     rng = np.random.default_rng(0)
     near = n.apply(np.full((60, 60), 1.0, np.float32), rng)
     far = n.apply(np.full((60, 60), 4.0, np.float32), rng)
-    assert np.nanstd(far) > 2.0 * np.nanstd(near) > 0          # sd grows with range (a + b z^2)
+    assert np.nanstd(far) > 2.0 * np.nanstd(near) > 0  # sd grows with range (a + b z^2)

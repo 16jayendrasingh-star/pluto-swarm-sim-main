@@ -10,7 +10,10 @@
 #       --wave S         seconds of travelling wave per formation        (default 10)
 #       --seed N         ground layout + noise seed                      (default 3)
 #       --speed X        simulation speed: 0.5x, 1x, 1.5x, 2x ...  (0.05x..2x)   (default 1x = real time)
-#       --gui | --no-gui 3-D PyBullet window on/off                      (default on)
+#       --viewer V       3-D viewer: pybullet | gazebo | none (default pybullet). Render only: the physics is
+#                        always the v4 plant, so results are identical whichever window you watch
+#       --gazebo         same as --viewer gazebo (Gazebo Harmonic window with paths, arena and camera)
+#       --gui | --no-gui 3-D window on/off                               (default on)
 #       --paths | --no-paths   draw desired path (dark line + ball) and actual path (bright line) per drone
 #                                                                       (default on, PyBullet window)
 #       --trail N        path segments kept per trail                    (default 150)
@@ -25,6 +28,7 @@
 # EXAMPLES
 #   ./run_v4_mission.sh                                     # 4 drones, circle, window, real time (1x)
 #   ./run_v4_mission.sh --drones 1                          # a single drone
+#   ./run_v4_mission.sh --gazebo -n 6 --task both           # watch it in Gazebo instead of PyBullet
 #   ./run_v4_mission.sh -n 10 --task both --speed 0.5x      # ten drones, circle then line
 #   ./run_v4_mission.sh --drones 6 --speed 2x --rviz        # as fast as the PC allows, plus RViz paths
 #   ./run_v4_mission.sh --no-gui --no-paths -n 3 --wave 6   # headless
@@ -40,7 +44,7 @@
 # slower (achieved_real_time_factor in /swarm/plant_status) and stays valid.
 set -e
 
-DRONES=4; TASK=circle; WAVE=10.0; SEED=3; GUI=true; SPEED=""; PATHS=""; TRAIL=""; RVIZ=""; IMGV=""; FAULTS=""
+DRONES=4; TASK=circle; WAVE=10.0; SEED=3; GUI=true; VIEWER=""; SPEED=""; PATHS=""; TRAIL=""; RVIZ=""; IMGV=""; FAULTS=""
 FORCE="${FORCE:-0}"
 EXTRA=()
 
@@ -62,6 +66,8 @@ else
       --wave) need "$@"; WAVE="$2"; shift 2;;
       --seed) need "$@"; SEED="$2"; shift 2;;
       --speed) need "$@"; SPEED="$2"; shift 2;;
+      --viewer) need "$@"; VIEWER="$2"; shift 2;;
+      --gazebo) VIEWER=gazebo; shift;;
       --gui) GUI=true; shift;;
       --no-gui) GUI=false; shift;;
       --paths) PATHS=true; shift;;
@@ -82,6 +88,10 @@ fi
 [ -z "$SPEED" ] || [[ "$SPEED" =~ ^[0-9]*\.?[0-9]+[xX]?$ ]] || die "--speed must look like 0.5x, 1x, 2x or 1.5 (got '$SPEED')"
 [ -z "$SPEED" ] || awk -v s="${SPEED%[xX]}" 'BEGIN{exit !(s>=0.05 && s<=2.0)}' || die "--speed must be between 0.05x and 2x (got '$SPEED')"
 [ -z "$TRAIL" ] || [[ "$TRAIL" =~ ^[0-9]+$ ]] || die "--trail must be an integer (got '$TRAIL')"
+case "$VIEWER" in ""|none|pybullet|gazebo) ;; *) die "--viewer must be pybullet, gazebo or none (got '$VIEWER')";; esac
+if [ "$VIEWER" = gazebo ] && ! command -v gz >/dev/null; then
+  die "--viewer gazebo needs Gazebo Harmonic ('gz' not found). Install: sudo apt install gz-harmonic"
+fi
 
 # one simulation at a time (same ROS topics). Never kill a running one silently.
 RUNNING=$(pgrep -f "ros2 launch swarm_v4 v4_mission.launch.py" | tr '\n' ' ' | sed 's/ $//')
@@ -91,6 +101,7 @@ fi
 
 LAUNCH_ARGS=()
 [ -n "$SPEED" ]  && LAUNCH_ARGS+=("speed:=$SPEED")
+[ -n "$VIEWER" ] && LAUNCH_ARGS+=("viewer:=$VIEWER")
 [ -n "$PATHS" ]  && LAUNCH_ARGS+=("show_paths:=$PATHS")
 [ -n "$TRAIL" ]  && LAUNCH_ARGS+=("trail_len:=$TRAIL")
 [ -n "$RVIZ" ]   && LAUNCH_ARGS+=("rviz:=$RVIZ")
@@ -111,6 +122,7 @@ fi
 pkill -9 -f "ros2 launch swarm_v4 v4_mission.launch.py" 2>/dev/null || true
 pkill -9 -f "$NODES" 2>/dev/null || true
 pkill -9 -f "v4_render_worker|pluto-viewer" 2>/dev/null || true
+pkill -9 -f "gz sim.*pluto_swarm_world" 2>/dev/null || true     # Gazebo window of a crashed run
 sleep 0.3
 rm -f /dev/shm/fastrtps* /dev/shm/sem.fastrtps* 2>/dev/null || true
 
@@ -118,13 +130,13 @@ echo "Building workspace..."
 (cd "$SCRIPT_DIR" && colcon build --symlink-install 2>&1 | tail -3)
 source "$SCRIPT_DIR/install/setup.bash"
 
-trap 'pkill -P $$ 2>/dev/null || true; pkill -9 -f "$NODES" 2>/dev/null || true; pkill -9 -f "v4_render_worker|multiprocessing.spawn" 2>/dev/null || true' EXIT INT TERM
+trap 'pkill -P $$ 2>/dev/null || true; pkill -9 -f "$NODES" 2>/dev/null || true; pkill -9 -f "v4_render_worker|multiprocessing.spawn" 2>/dev/null || true; pkill -f "gz sim.*pluto_swarm_world" 2>/dev/null || true' EXIT INT TERM
 
 RUN_ID="v4_$(date +%Y%m%d_%H%M%S)_${DRONES}drones_${TASK}_seed${SEED}"
 RUN_DIR="${LOG_DIR:-$SCRIPT_DIR/sim_logs/$RUN_ID}"
 mkdir -p "$RUN_DIR"
 echo "=========================================================="
-echo " v4 mission  drones=$DRONES task=$TASK wave=${WAVE}s seed=$SEED gui=$GUI speed=${SPEED:-1x (default)}"
+echo " v4 mission  drones=$DRONES task=$TASK wave=${WAVE}s seed=$SEED gui=$GUI viewer=${VIEWER:-pybullet} speed=${SPEED:-1x (default)}"
 echo " run folder: $RUN_DIR"
 echo " first start calibrates the RGB-D camera (~1 min, then cached in ~/.ros/swarm_v4)"
 if [ "$GUI" = true ] && [ "${PATHS:-true}" = true ]; then

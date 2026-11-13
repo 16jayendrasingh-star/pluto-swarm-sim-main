@@ -22,6 +22,7 @@ A complete ROS 2 Jazzy simulation of a multi-quadrotor swarm performing synchron
   - [Method 1: Custom Missions (run_v4_mission.sh)](#method-1-custom-missions-run_v4_missionsh)
   - [Method 2: Fault Scenarios (run_scenario.sh)](#method-2-fault-scenarios-run_scenariosh)
   - [Method 3: Visual Demos](#method-3-visual-demos)
+  - [Watching in Gazebo](#watching-in-gazebo)
 - [All Available Fault Scenarios](#all-available-fault-scenarios)
 - [Understanding Simulation Output](#understanding-simulation-output)
 - [Creating Your Own Scenarios](#creating-your-own-scenarios)
@@ -254,7 +255,8 @@ InterIIT_Swarm_v4/
 │       │   ├── v4_supervisor_node.py      Safety supervisor node
 │       │   ├── logger_node.py     #       Telemetry logger node
 │       │   ├── metrics_node.py    #       Real-time metrics node
-│       │   ├── pluto_viewer.py    #       3D PyBullet/Gazebo viewer (runs in own process)
+│       │   ├── pluto_viewer.py    #       3D window factory + PyBullet viewer (runs in own process)
+│       │   ├── gazebo_viewer.py   #       Gazebo Harmonic viewer: world file, drone poses, path overlay
 │       │   ├── pluto_dynamics.py  #       Drone dynamics helpers
 │       │   ├── v4_common.py       #       Shared utilities (message builders, topic names)
 │       │   ├── v4_path_viz_node.py#       RViz path visualization
@@ -481,6 +483,57 @@ AUTO_STOP=1 ./run_scenario.sh combo_cascade
 # Same thing but slower (easier to follow)
 RTF=0.3 ./watch_phase_offset_90deg.sh
 ```
+
+### Watching in Gazebo
+
+Every mission and every scenario can be watched in a **Gazebo Harmonic** window instead of PyBullet.
+Gazebo is a *viewer* here, exactly like PyBullet: the physics is always the v4 plant (`v4_plant_node`, with its
+link model and fault injection), so a run gives the same result whichever window you watch. Gazebo's own physics
+is switched off (zero gravity, static drone models that are moved to the plant's true pose 30 times a second).
+
+**One-time setup** (already done on this machine; `gz sim --versions` should print `8.x`):
+```bash
+sudo apt install gz-harmonic          # Gazebo Harmonic + its Python bindings (python3-gz-transport13, python3-gz-msgs10)
+```
+On WSL2 the window opens through WSLg; nothing else is needed.
+
+**Run it:**
+```bash
+# any mission: add --gazebo (or --viewer gazebo)
+./run_v4_mission.sh --gazebo
+./run_v4_mission.sh --gazebo -n 6 --task both --wave 8
+./run_v4_mission.sh --gazebo -n 10 --task circle --speed 0.5x
+
+# any fault scenario: set VIEWER=gazebo
+VIEWER=gazebo ./run_scenario.sh 00_nominal
+VIEWER=gazebo ./run_scenario.sh link_rc_blackout_short_one
+VIEWER=gazebo AUTO_STOP=1 ./run_scenario.sh phase_offset_90deg_one_drone    # window closes itself after landing
+
+# directly with ros2 launch
+ros2 launch swarm_v4 v4_mission.launch.py drones:=4 task:=circle viewer:=gazebo
+```
+
+**What you see** (same legend as the PyBullet window):
+
+| In the window | Meaning |
+|---|---|
+| bright line, drone colour | where the drone **actually** went |
+| dark line, same colour | the **desired** path (setpoints the controller was told to track) |
+| dark ball | the desired position right now |
+| white outline | arena edge (`PlannerConfig` x/y limits, ±3 m) |
+| yellow outline | flight limit (arena minus `boundary_margin`) |
+| red / green / blue axes | world X / Y / Z at the origin: the ground point under the camera centre (z = 0 is the ground) |
+| black box on a pole | the overhead RGB-D camera (`camera_height_m`, default 5.01 m) |
+
+The window's camera starts behind one arena corner; after that it is yours (left-drag rotate, right-drag/scroll zoom,
+middle-drag pan). Drones are drawn without spinning rotors. `--no-paths` hides the trails and balls.
+
+**Notes**
+- Closing the Gazebo window does not stop the simulation (it runs in its own process, like PyBullet).
+- The Gazebo window takes a few seconds to appear; the overlay starts as soon as it is up.
+- `viewer:=gazebo-direct` runs the Gazebo server without a window (used by the tests).
+- If a crashed run left Gazebo open, the next `run_v4_mission.sh` closes it. By hand: `pkill -f "gz sim.*pluto_swarm_world"`.
+- Gazebo's own log for a run is `/tmp/pluto_gazebo_<pid>.log` (the path is printed when it starts).
 
 ---
 

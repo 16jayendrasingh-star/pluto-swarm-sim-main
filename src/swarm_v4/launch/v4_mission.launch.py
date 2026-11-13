@@ -54,6 +54,8 @@ def _start(context):
     viewer = L('viewer') if gui else 'none'
     run_dir = L('log_dir') or os.path.expanduser(f'~/swarm_sim_logs/v4_n{n}_seed{seed}')
     cam_h, hfov = float(L('camera_height_m')), float(L('hfov_deg'))
+    # per-drone clock offsets (seconds): one value for all drones, or a comma list with one per drone
+    clock_offsets = [float(x) for x in L('drone_clock_offset_s').split(',') if x.strip()] or [0.0]
     # The v4 plant is the /clock source (simulated time advances only with physics steps, so host stalls pause the
     # simulation instead of looking like 2 s sensor dropouts). Every other node runs on that clock.
     common = {'drone_ids': ids, 'use_sim_time': True}
@@ -73,7 +75,11 @@ def _start(context):
                           'wind_x': float(L('wind_x')), 'wind_y': float(L('wind_y')),
                           'baro_report_sigma_m': float(L('baro_report_sigma_m')),
                           'heading_zero': _b(L('heading_zero')),
+                          'drone_clock_offset_s': clock_offsets, 'camera_height_m': cam_h,
                           'gust_sd_mps': float(L('gust_sd_mps'))}]),
+        # GCS <-> drone clock synchronisation: must report `synced` before the executive starts the mission
+        Node(package='swarm_v4', executable='clock_sync_node', name='swarm_clock_sync', output='screen',
+             parameters=[common]),
         Node(package='swarm_v4', executable='v4_rgbd_camera_node', name='swarm_v4_rgbd_camera', output='screen',
              parameters=[{**common, 'seed': seed, 'camera_hz': float(L('camera_hz')), 'camera_height_m': cam_h,
                           'latency_s': float(L('camera_latency_s')), 'latency_jitter_s': 0.0,  # zero-latency camera (emulates per-drone parallel capture)
@@ -185,12 +191,17 @@ def generate_launch_description():
         A('motor_tau_scale', default_value='1.0'),
         A('baro_report_sigma_m', default_value='0.04', description='baro 1-sigma the GCS fuses with (executive: 0.04 m)'),
         A('heading_zero', default_value='false', description='feed heading 0 like executive.py (yaw not estimated)'),
+        A('drone_clock_offset_s', default_value='0.0',
+          description='simulated drone clock offset(s) in seconds, e.g. "0.5" or "0.5,-0.2,1.0,0.0": tests that the GCS '
+                      'synchronises its clock with the drones before take-off'),
         A('tick_on_estimate', default_value='true',
           description='controller steps when the estimator batch arrives (v4: estimate->command in one tick)'),
         A('wind_x', default_value='0.0'), A('wind_y', default_value='0.0'), A('gust_sd_mps', default_value='0.0'),
         A('compute_deadline_s', default_value='0.035', description='controller tick compute deadline'),
         A('gui', default_value='true', description='3-D viewer window'),
-        A('viewer', default_value='pybullet', choices=['none', 'pybullet', 'gazebo']),
+        A('viewer', default_value='pybullet', choices=['none', 'pybullet', 'pybullet-direct', 'gazebo', 'gazebo-direct'],
+          description='3-D window (render only; physics is always the v4 plant). gazebo = Gazebo Harmonic window, '
+                      'gazebo-direct = Gazebo server without a window'),
         A('rviz', default_value='false', description='also start RViz with the v4 layout'),
         A('image_view', default_value='false', description='rqt_image_view on the detection overlay'),
         A('log', default_value='true'),
