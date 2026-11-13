@@ -121,17 +121,21 @@ class Heading:
 
 @dataclass
 class Config:
-    pos_kp: np.ndarray = field(default_factory=lambda: np.array([1.25, 1.25, 1.15]))  # 1/s
+    # Gains tuned in simulation (v4 RigidBodyQuad + SwarmFusion RGB-D/baro estimator), 2026-11-13.
+    # The estimator's velocity lags truth by ~0.16 s (xy) and ~0.30 s (z), so the old gains (pos 1.25/1.15,
+    # vel 2.1/1.8, ki 0.5, kd 0) over/undershot: a sustained ~+-5 cm, ~2.2 s altitude limit cycle and xy overshoot.
+    # xy: stiffer position loop on the (lag-free, predicted) position, softer velocity loop on the lagged velocity.
+    # z : damping from the measured-acceleration D term instead of more velocity gain.
+    # Stand-in plant -> MUST be re-tuned on hardware.
+    pos_kp: np.ndarray = field(default_factory=lambda: np.array([2.0, 2.0, 1.1]))  # 1/s
     pos_ki: np.ndarray = field(default_factory=lambda: np.zeros(3))
-    vel_kp: np.ndarray = field(default_factory=lambda: np.array([2.1, 2.1, 1.8]))  # 1/s
+    vel_kp: np.ndarray = field(default_factory=lambda: np.array([1.25, 1.25, 1.9]))  # 1/s
     # Velocity-loop integral (hover/thrust trim, tilt trim, wind). 1/s^2.
-    # NOTE: bench-tuned on a stand-in plant (Ti = kp/ki ~ 4 s); MUST be re-tuned on hardware.
-    vel_ki: np.ndarray = field(default_factory=lambda: np.array([0.5, 0.5, 0.5]))
-    vel_kd: np.ndarray = field(
-        default_factory=lambda: np.zeros(3)
-    )  # optional measured-accel D; disabled until noise calibrated
-    # Independent update cadence: outer 10 Hz / inner 50 Hz (initial design, not tuned).
-    outer_hz: float = 10.0
+    vel_ki: np.ndarray = field(default_factory=lambda: np.array([0.15, 0.15, 0.45]))
+    # D on the MEASURED (filtered, derivative_filter_tau_s) acceleration: no derivative kick from reference steps.
+    vel_kd: np.ndarray = field(default_factory=lambda: np.array([0.2, 0.2, 0.4]))  # s
+    # Independent update cadence: outer 25 Hz / inner 50 Hz (was 10 Hz: the 100 ms hold added lag to the outer loop).
+    outer_hz: float = 25.0
     inner_hz: float = 50.0
     max_inner_gap_s: float = 0.050  # deadline/interruption guard; never silently clip actual dt
     max_outer_gap_s: float = 0.160

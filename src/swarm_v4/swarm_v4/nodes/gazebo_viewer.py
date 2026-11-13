@@ -10,18 +10,18 @@ WHAT THIS FILE DOES:
   draws it, exactly like PyBullet does. Gazebo's own physics is switched off (zero gravity, static models).
 
 HOW IT WORKS:
-  1. build_world_sdf() writes a world file: ground, arena outline, origin axes, camera, and one static copy of the
-     drone model per drone. It is plain text generation (no Gazebo import), so it is unit tested anywhere.
-  2. GazeboViewer starts `gz sim` on that world in its own process group and, every frame, moves all drones at once
-     with the /world/<name>/set_pose_vector service.
-  3. When the Gazebo window is up (its marker and camera services exist) the trails and target balls are sent as
-     GUI markers a few times per second, and the window's camera is pointed at the arena. That happens once: after
-     the camera has arrived the user is free to move the view.
-  4. close() stops the whole Gazebo process group (server and GUI).
+  1. build_world_sdf() writes a world file: ground, arena outline, origin axes, camera, one static copy of the drone
+     model per drone and one small ball model per drone (the target ball). Plain text, so it is unit tested anywhere.
+  2. GazeboViewer starts `gz sim` on that world in its own process group, rendering on the GPU when it can (see
+     gazebo_render_backend.py), and every frame moves all drones AND target balls in one /world/<name>/set_pose_vector
+     request. Nothing else is on this path, so the poses keep their rate however busy the window is.
+  3. The trails are handed to WindowOverlay (gazebo_window.py), whose helper PROCESS draws them and aims the window's
+     camera once. (A thread would not do: gz's Python binding holds the GIL while a request waits.)
+  4. If Gazebo dies while starting (the GPU driver does that occasionally), it is started again on the next renderer
+     in line, ending with the CPU. close() stops the whole Gazebo process group (server and window).
 """
 from __future__ import annotations
 
-import math
 import os
 import signal
 import subprocess
@@ -34,30 +34,22 @@ import numpy as np
 from ..planner.models import PlannerConfig
 from ..viz.palette import darker, drone_color
 from ..viz.trails import TrailBuffer
+from .gazebo_render_backend import RenderBackend, choose_render_backends
+from .gazebo_window import DroneTrails, WindowOverlay
 from .pluto_dynamics import quat_to_R
 
 WORLD_NAME = 'swarm'
 DRONE_MODEL_URI = 'model://pluto_1_2'
-# Trails and target balls are re-sent this often (seconds); drone poses go out every frame.
-OVERLAY_PERIOD_S = 0.10
-# How often to look again for the Gazebo window's services while they are not there yet (seconds).
-GUI_RETRY_PERIOD_S = 2.0
-# Moving the window's camera is animated (~3 s) and the service only answers when the animation ends, so the
-# request is not waited for: the result is confirmed from the camera pose the window publishes instead.
-CAMERA_RETRY_PERIOD_S = 6.0
-CAMERA_MAX_ATTEMPTS = 3
-CAMERA_IN_PLACE_TOL_M = 0.05
+# Target balls are models named TARGET_PREFIX + drone id. Until a target exists a ball is parked below the ground.
+TARGET_PREFIX = 'target_'
+TARGET_BALL_RADIUS_M = 0.035
+TARGET_PARK_Z_M = -10.0
+# Trails are handed to the window thread this often (seconds). Drone poses go out every frame.
+TRAIL_PERIOD_S = 0.25
 POSE_TIMEOUT_MS = 200
-MARKER_TIMEOUT_MS = 100
-# Where the window's camera starts: behind one arena corner, looking at the hover height above the origin.
-VIEW_EYE_M = (-3.6, -4.4, 3.4)
-VIEW_TARGET_M = (0.0, 0.0, 0.6)
-# Diameter of the target ball (metres). Trails are drawn as 1-pixel lines: Gazebo applies a marker's scale to
-# the whole line strip (not to its width), so line markers must keep scale 1.
-TARGET_BALL_DIAMETER_M = 0.07
-LINE_MARKER_SCALE = 1.0
-# Window services the overlay needs: markers, and moving the window's camera.
-WINDOW_SERVICES = ('/marker_array', '/gui/move_to/pose')
+# If Gazebo exits within this long after starting, and left a crash report, it is started again (seconds).
+STARTUP_GRACE_S = 25.0
+CRASH_MARKER = 'Stack trace (most recent call last)'
 # Scene sizes (metres).
 OUTLINE_WIDTH_M = 0.03
 AXIS_LENGTH_M = 0.5
@@ -84,13 +76,16 @@ def _rgba(color, alpha=1.0) -> str:
     return ' '.join(f'{c:.3f}' for c in (*color, alpha))
 
 
+def _material(color, emissive=False) -> str:
+    glow = f'<emissive>{_rgba(color)}</emissive>' if emissive else ''
+    return f'<material><ambient>{_rgba(color)}</ambient><diffuse>{_rgba(color)}</diffuse>{glow}</material>'
+
+
 def _box_visual(name, center, size, color, emissive=False) -> str:
     """One box-shaped <visual>. `emissive` makes it readable regardless of lighting."""
-    glow = f'<emissive>{_rgba(color)}</emissive>' if emissive else ''
     return (f'<visual name="{name}"><pose>{center[0]:.4f} {center[1]:.4f} {center[2]:.4f} 0 0 0</pose>'
             f'<geometry><box><size>{size[0]:.4f} {size[1]:.4f} {size[2]:.4f}</size></box></geometry>'
-            f'<material><ambient>{_rgba(color)}</ambient><diffuse>{_rgba(color)}</diffuse>{glow}</material>'
-            f'</visual>')
+            f'{_material(color, emissive)}</visual>')
 
 
 def _rectangle_outline(name, x_min, x_max, y_min, y_max, width, color) -> list:
@@ -125,8 +120,16 @@ def _drone_include(name: str, index: int) -> str:
             f'<pose>{index * 0.6:.3f} -1 0.05 0 0 0</pose></include>')
 
 
-def build_world_sdf(drone_ids, scene: GazeboScene = GazeboScene()) -> str:
-    """Complete world file for the given drones."""
+def _target_ball(drone_id: str, index: int) -> str:
+    """The drone's target ball: a static sphere in the darker shade of the drone's colour, parked out of sight."""
+    return (f'<model name="{TARGET_PREFIX}{drone_id}"><static>true</static>'
+            f'<pose>0 0 {TARGET_PARK_Z_M} 0 0 0</pose><link name="link"><visual name="ball"><geometry>'
+            f'<sphere><radius>{TARGET_BALL_RADIUS_M}</radius></sphere></geometry>'
+            f'{_material(darker(drone_color(index)), emissive=True)}</visual></link></model>')
+
+
+def build_world_sdf(drone_ids, scene: GazeboScene = GazeboScene(), with_targets: bool = True) -> str:
+    """Complete world file for the given drones. `with_targets` adds one target ball per drone."""
     flight_area = (scene.x_min + scene.boundary_margin, scene.x_max - scene.boundary_margin,
                    scene.y_min + scene.boundary_margin, scene.y_max - scene.boundary_margin)
     scene_visuals = (_rectangle_outline('arena_edge', scene.x_min, scene.x_max, scene.y_min, scene.y_max,
@@ -135,6 +138,7 @@ def build_world_sdf(drone_ids, scene: GazeboScene = GazeboScene()) -> str:
                      + _origin_axes()
                      + _overhead_camera(scene.camera_height_m))
     drones = ''.join(_drone_include(d, k) for k, d in enumerate(drone_ids))
+    targets = ''.join(_target_ball(d, k) for k, d in enumerate(drone_ids)) if with_targets else ''
     return f'''<?xml version="1.0"?>
 <sdf version="1.8">
 <world name="{WORLD_NAME}">
@@ -157,31 +161,23 @@ def build_world_sdf(drone_ids, scene: GazeboScene = GazeboScene()) -> str:
     {"".join(scene_visuals)}
   </link></model>
   {drones}
+  {targets}
 </world>
 </sdf>
 '''
 
 
-def look_at_quaternion(eye, target):
-    """(w, x, y, z) that turns a Gazebo camera (looking along +X, Z up) at eye towards target."""
-    dx, dy, dz = (float(t) - float(e) for t, e in zip(target, eye))
-    yaw = math.atan2(dy, dx)
-    pitch = math.atan2(-dz, math.hypot(dx, dy))        # positive pitch tilts +X downwards
-    cy, sy = math.cos(yaw / 2), math.sin(yaw / 2)
-    cp, sp = math.cos(pitch / 2), math.sin(pitch / 2)
-    return cp * cy, -sp * sy, sp * cy, cp * sy
-
-
 # ----------------------------------------------------------------------------------------------
 # The viewer
 # ----------------------------------------------------------------------------------------------
-def _gazebo_environment() -> dict:
-    """Environment for `gz sim`: drone model on the resource path and a writable HOME (Gazebo caches there)."""
+def _gazebo_environment(backend: RenderBackend) -> dict:
+    """Environment for `gz sim`: the renderer's variables, the drone model on the resource path, a writable HOME."""
     from .pluto_viewer import models_dir
     env = dict(os.environ)
+    env.update(backend.environment)
     home = os.path.expanduser('~')
     if not os.access(home, os.W_OK):
-        env['HOME'] = tempfile.gettempdir()
+        env['HOME'] = tempfile.gettempdir()           # Gazebo caches in HOME
     env['GZ_SIM_RESOURCE_PATH'] = models_dir() + os.pathsep + env.get('GZ_SIM_RESOURCE_PATH', '')
     return env
 
@@ -189,7 +185,8 @@ def _gazebo_environment() -> dict:
 class GazeboViewer:
     """Gazebo window (or headless server) that mirrors the plant's drones; see the module docstring."""
 
-    def __init__(self, ids, swarm, headless=False, show_paths=True, trail_len=150, scene: GazeboScene | None = None):
+    def __init__(self, ids, swarm, headless=False, show_paths=True, trail_len=150, scene: GazeboScene | None = None,
+                 backends=None, popen=subprocess.Popen):
         from gz.msgs10.boolean_pb2 import Boolean
         from gz.msgs10.pose_pb2 import Pose
         from gz.msgs10.pose_v_pb2 import Pose_V
@@ -197,150 +194,114 @@ class GazeboViewer:
         self.ids = list(ids)
         self.Boolean, self.Pose_V = Boolean, Pose_V
         self.node = Node()
-        self.window_camera_position = None             # last camera position the window reported
-        self.node.subscribe(Pose, '/gui/camera/pose', self._on_window_camera)
         self.com = np.asarray(swarm.sdf.get('com_offset', np.zeros(3)), float)
         self.show_paths = bool(show_paths)
         self.actual_trail = [TrailBuffer(max(2, int(trail_len))) for _ in self.ids]
         self.desired_trail = [TrailBuffer(max(2, int(trail_len))) for _ in self.ids]
-        self.target = [None] * len(self.ids)
         self.pose_service = f'/world/{WORLD_NAME}/set_pose_vector'
-        self.gui_ready = False
-        self.camera_placed = False
-        self.camera_attempts = 0
-        self.next_gui_check = 0.0
-        self.next_camera_request = 0.0
-        self.next_overlay = 0.0
+        self.next_trail_hand_over = 0.0
+        self.log_file = os.path.join(tempfile.gettempdir(), f'pluto_gazebo_{os.getpid()}.log')
+        self.overlay = WindowOverlay(self.log_file)
 
         self.world_file = os.path.join(tempfile.gettempdir(), f'pluto_swarm_world_{os.getpid()}.sdf')
         with open(self.world_file, 'w') as handle:
-            handle.write(build_world_sdf(self.ids, scene or GazeboScene()))
+            handle.write(build_world_sdf(self.ids, scene or GazeboScene(), with_targets=self.show_paths))
         if not headless and not os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
             print('[gazebo_viewer] no DISPLAY: running the Gazebo server without a window', flush=True)
             headless = True
-        self.log_file = os.path.join(tempfile.gettempdir(), f'pluto_gazebo_{os.getpid()}.log')
-        command = ['gz', 'sim', '-r', '-v', '2', self.world_file]
+        self.command = ['gz', 'sim', '-r', '-v', '2', self.world_file]
         if headless:
-            command.insert(2, '-s')
-        with open(self.log_file, 'w') as log:
-            # own process group: `gz sim` starts the server and the GUI as children, close() stops them all
-            self.proc = subprocess.Popen(command, env=_gazebo_environment(), stdout=log, stderr=subprocess.STDOUT,
-                                         start_new_session=True)
-        print(f'[gazebo_viewer] started {" ".join(command)} (log: {self.log_file})', flush=True)
+            self.command.insert(2, '-s')
+        self._popen = popen
+        self.backends = list(backends) if backends is not None else choose_render_backends()
+        self.backend_index = -1
+        self.proc = None
+        self._start_next_backend()
+
+    # ---------------------------------------------------------------- process
+    def _start_next_backend(self):
+        """Start Gazebo on the next renderer in line."""
+        self.backend_index += 1
+        backend = self.backends[self.backend_index]
+        self.log_offset = os.path.getsize(self.log_file) if os.path.exists(self.log_file) else 0
+        with open(self.log_file, 'a') as log:
+            # own process group: `gz sim` starts the server and the window as children, close() stops them all
+            self.proc = self._popen(self.command, env=_gazebo_environment(backend), stdout=log,
+                                    stderr=subprocess.STDOUT, start_new_session=True)
+        self.started_at = time.monotonic()
+        print(f'[gazebo_viewer] rendering on {backend.name} (log: {self.log_file})', flush=True)
+
+    def _crashed_while_starting(self) -> bool:
+        """True if Gazebo is gone, left a crash report, and had only just started (a window the user closed does not)."""
+        if time.monotonic() - self.started_at > STARTUP_GRACE_S:
+            return False
+        try:
+            with open(self.log_file, errors='replace') as handle:
+                handle.seek(self.log_offset)
+                return CRASH_MARKER in handle.read()
+        except OSError:
+            return False
 
     def connected(self):
-        """False once Gazebo has exited (for example the window was closed)."""
-        return self.proc.poll() is None
+        """False once Gazebo has exited for good (for example the window was closed)."""
+        if self.proc.poll() is None:
+            return True
+        has_next = self.backend_index + 1 < len(self.backends)
+        if has_next and self._crashed_while_starting():
+            print(f'[gazebo_viewer] Gazebo crashed while starting on {self.backends[self.backend_index].name}; '
+                  f'trying {self.backends[self.backend_index + 1].name}', flush=True)
+            self._start_next_backend()
+            self.overlay.reset()
+            return True
+        return False
 
-    # ---------------------------------------------------------------- drones
-    def _send_poses(self, positions, quaternions):
+    # ---------------------------------------------------------------- per frame
+    @staticmethod
+    def _add_pose(request, name, position, quaternion):
+        pose = request.pose.add()
+        pose.name = name
+        pose.position.x, pose.position.y, pose.position.z = map(float, position)
+        w, x, y, z = (float(v) for v in quaternion)
+        pose.orientation.w, pose.orientation.x, pose.orientation.y, pose.orientation.z = w, x, y, z
+
+    def _send_poses(self, positions, quaternions, targets):
+        """Drones and target balls in ONE request. `targets` rows that are not finite leave that ball where it is."""
         request = self.Pose_V()
         rotations = quat_to_R(quaternions)
         for k, drone in enumerate(self.ids):
             origin = positions[k] - rotations[k] @ self.com          # model origin, not centre of mass
-            pose = request.pose.add()
-            pose.name = drone
-            pose.position.x, pose.position.y, pose.position.z = map(float, origin)
-            w, x, y, z = (float(v) for v in quaternions[k])
-            pose.orientation.w, pose.orientation.x, pose.orientation.y, pose.orientation.z = w, x, y, z
+            self._add_pose(request, drone, origin, quaternions[k])
+        if targets is not None:
+            for k, drone in enumerate(self.ids):
+                if np.all(np.isfinite(targets[k])):
+                    self._add_pose(request, f'{TARGET_PREFIX}{drone}', targets[k], (1.0, 0.0, 0.0, 0.0))
         self.node.request(self.pose_service, request, self.Pose_V, self.Boolean, POSE_TIMEOUT_MS)
 
-    # ---------------------------------------------------------------- window overlay
-    def _on_window_camera(self, pose):
-        """Gazebo transport callback (its own thread): where the window's camera is now."""
-        self.window_camera_position = (pose.position.x, pose.position.y, pose.position.z)
+    def _trail_snapshot(self):
+        """Every drone's trails as plain tuples, safe to hand to the window thread."""
+        return tuple(DroneTrails(drone_color(k), darker(drone_color(k)),
+                                 tuple(tuple(point) for point in self.actual_trail[k].points),
+                                 tuple(tuple(point) for point in self.desired_trail[k].points))
+                     for k in range(len(self.ids)))
 
-    def _window_available(self, now):
-        """True once the Gazebo window is up (its services are checked at most every GUI_RETRY_PERIOD_S).
-        Also places the window's camera once it is up."""
-        if not self.gui_ready:
-            if now < self.next_gui_check:
-                return False
-            self.next_gui_check = now + GUI_RETRY_PERIOD_S
-            services = set(self.node.service_list())
-            self.gui_ready = all(service in services for service in WINDOW_SERVICES)
-            if not self.gui_ready:
-                return False
-        self._place_window_camera(now)
-        return True
-
-    def _place_window_camera(self, now):
-        """Aim the window's camera at the arena, once. Confirmed from the pose the window reports, retried only a
-        few times, and never again after it arrived (so it never fights a user who moves the view)."""
-        if self.camera_placed:
-            return
-        position = self.window_camera_position
-        if position is not None and math.dist(position, VIEW_EYE_M) < CAMERA_IN_PLACE_TOL_M:
-            self.camera_placed = True
-            return
-        if now < self.next_camera_request or self.camera_attempts >= CAMERA_MAX_ATTEMPTS:
-            return
-        from gz.msgs10.gui_camera_pb2 import GUICamera
-        request = GUICamera()
-        request.pose.position.x, request.pose.position.y, request.pose.position.z = VIEW_EYE_M
-        w, x, y, z = look_at_quaternion(VIEW_EYE_M, VIEW_TARGET_M)
-        request.pose.orientation.w, request.pose.orientation.x = w, x
-        request.pose.orientation.y, request.pose.orientation.z = y, z
-        self.camera_attempts += 1
-        self.next_camera_request = now + CAMERA_RETRY_PERIOD_S
-        # The reply only comes when the ~3 s camera animation ends; do not wait for it (see CAMERA_RETRY_PERIOD_S).
-        self.node.request('/gui/move_to/pose', request, GUICamera, self.Boolean, 1)
-
-    def _marker(self, markers, marker_id, kind, color, scale, points=(), position=None):
-        from gz.msgs10.marker_pb2 import Marker
-        marker = markers.marker.add()
-        marker.ns = 'swarm_paths'
-        marker.id = marker_id
-        marker.action = Marker.ADD_MODIFY
-        marker.type = kind
-        marker.scale.x = marker.scale.y = marker.scale.z = scale
-        for channel in (marker.material.ambient, marker.material.diffuse, marker.material.emissive):
-            channel.r, channel.g, channel.b, channel.a = (*color, 1.0)
-        for point in points:
-            vector = marker.point.add()
-            vector.x, vector.y, vector.z = map(float, point)
-        if position is not None:
-            marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = map(float, position)
-        return marker
-
-    def _send_overlay(self):
-        """Trails and target balls for every drone, in one request."""
-        from gz.msgs10.marker_pb2 import Marker
-        from gz.msgs10.marker_v_pb2 import Marker_V
-        markers = Marker_V()
-        for k in range(len(self.ids)):
-            color = drone_color(k)
-            actual, desired = list(self.actual_trail[k].points), list(self.desired_trail[k].points)
-            if len(actual) >= 2:
-                self._marker(markers, 3 * k, Marker.LINE_STRIP, color, LINE_MARKER_SCALE, actual)
-            if len(desired) >= 2:
-                self._marker(markers, 3 * k + 1, Marker.LINE_STRIP, darker(color), LINE_MARKER_SCALE, desired)
-            if self.target[k] is not None:
-                self._marker(markers, 3 * k + 2, Marker.SPHERE, darker(color), TARGET_BALL_DIAMETER_M,
-                             position=self.target[k])
-        if markers.marker:
-            # Measured: ~1 ms median, but ~5% wait for the window's next render frame and time out. The markers
-            # still arrive, so a timeout is ignored; a closed window is detected by connected() instead.
-            self.node.request('/marker_array', markers, Marker_V, self.Boolean, MARKER_TIMEOUT_MS)
-
-    # ---------------------------------------------------------------- per frame
     def update(self, p, q, om, dt, desired=None):
         """Called by the viewer process with the newest plant state. `om` (rotor speeds) is not drawn."""
-        self._send_poses(np.asarray(p, float), np.asarray(q, float))
-        if not self.show_paths:
-            return
-        for k in range(len(self.ids)):
-            self.actual_trail[k].track(p[k])
-            if desired is not None and np.all(np.isfinite(desired[k])):
-                self.desired_trail[k].track(desired[k])
-                self.target[k] = np.array(desired[k], float)
+        p, q = np.asarray(p, float), np.asarray(q, float)
+        targets = np.asarray(desired, float) if (self.show_paths and desired is not None) else None
+        self._send_poses(p, q, targets)
+        if self.show_paths:
+            for k in range(len(self.ids)):
+                self.actual_trail[k].track(p[k])
+                if targets is not None and np.all(np.isfinite(targets[k])):
+                    self.desired_trail[k].track(targets[k])
         now = time.monotonic()
-        if now >= self.next_overlay and self._window_available(now):
-            self.next_overlay = now + OVERLAY_PERIOD_S
-            self._send_overlay()
+        if self.show_paths and now >= self.next_trail_hand_over:
+            self.next_trail_hand_over = now + TRAIL_PERIOD_S
+            self.overlay.submit(self._trail_snapshot())
 
     def close(self):
         """Stop Gazebo (server and window) and remove the generated world file."""
+        self.overlay.close()
         try:
             os.killpg(self.proc.pid, signal.SIGTERM)
             self.proc.wait(timeout=3.0)

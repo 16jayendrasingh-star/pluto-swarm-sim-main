@@ -21,6 +21,7 @@ import time
 import numpy as np
 
 from swarm_v4.controller.supervisor import FaultSupervisor, SupervisorConfig, SupervisorInput
+from swarm_v4.params import load_params, supervisor_overrides, summary as params_summary
 from .v4_common import EstimateCache, make_traj_msg, read_traj_msg, json_msg
 
 GATED_PHASES = ('TAKEOFF', 'SETTLE', 'ACQUIRE', 'RECOVERY', 'WAVE', 'COMPLETE', 'HOLD', 'LAND')
@@ -39,14 +40,17 @@ def main(args=None):
         def __init__(self):
             super().__init__('swarm_v4_supervisor')
             for k, v in [('drone_ids', ['D1', 'D2', 'D3', 'D4']), ('rate_hz', 50.0), ('command_delay_s', 0.03),
-                         ('max_mission_ref_age_s', 0.08), ('block_hold_ticks', 25), ('block_land_ticks', 100)]:
+                         ('max_mission_ref_age_s', 0.08), ('block_hold_ticks', 25), ('block_land_ticks', 100),
+                         ('params_file', '')]:   # '' = config/drone_params.yaml (landing, perception-loss timings)
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
             self.ids = sorted(g('drone_ids'))
             self.lead = float(g('command_delay_s'))
             self.max_ref_age = float(g('max_mission_ref_age_s'))
             self.block_hold, self.block_land = int(g('block_hold_ticks')), int(g('block_land_ticks'))
-            self.sup = FaultSupervisor(self.ids, SupervisorConfig())
+            params = load_params(g('params_file'))
+            self.sup = FaultSupervisor(self.ids, SupervisorConfig(**supervisor_overrides(params)))
+            self.get_logger().info(params_summary(params))
             self.est = EstimateCache(self.ids)
             self.last_det = {d: None for d in self.ids}
             self.att, self.link, self.armed = {}, {}, {}

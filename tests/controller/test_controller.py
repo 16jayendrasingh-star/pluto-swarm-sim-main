@@ -238,7 +238,7 @@ def _tick_input(now, offset=0.0):
 
 
 def test_true_multirate_10_position_and_50_velocity():
-    core = SwarmController(Config())
+    core = SwarmController(Config(outer_hz=10.0))  # scheduler mechanics at an explicit 10 Hz outer rate
     flags = []
     for k in range(51):
         now = 10.0 + k * 0.02
@@ -252,8 +252,21 @@ def test_true_multirate_10_position_and_50_velocity():
     assert flags[:7] == [True, False, False, False, False, True, False]
 
 
+def test_default_multirate_25_position_and_50_velocity():
+    core = SwarmController(Config())  # tuned default: outer 25 Hz, inner 50 Hz
+    flags = []
+    for k in range(51):
+        now = 10.0 + k * 0.02
+        s, r, h = _tick_input(now, offset=0.02)
+        out = core.step(now, s, r, h)
+        assert out.status == 'SAFE_CANDIDATE', out.reason
+        flags.append(out.diagnostics['position_outer_updated'])
+    assert sum(flags) == 26  # t=0, 0.04, ..., 1.0
+    assert flags[:5] == [True, False, True, False, True]
+
+
 def test_position_correction_held_but_planner_velocity_ff_is_live():
-    cfg = Config(vel_ki=np.zeros(3), pos_ki=np.zeros(3))
+    cfg = Config(vel_ki=np.zeros(3), pos_ki=np.zeros(3), vel_kd=np.zeros(3), outer_hz=10.0)
     core = SwarmController(cfg)
     a = []
     for k in range(4):
@@ -272,7 +285,7 @@ def test_position_correction_held_but_planner_velocity_ff_is_live():
 
 
 def test_outer_correction_updates_after_100ms_not_20ms():
-    core = SwarmController(Config())
+    core = SwarmController(Config(outer_hz=10.0))
     seen = []
     for k in range(6):
         now = T + 0.02 * k
@@ -285,7 +298,7 @@ def test_outer_correction_updates_after_100ms_not_20ms():
 
 
 def test_integrator_uses_actual_dt_and_position_only_outer():
-    cfg = Config(pos_ki=np.array([0.1, 0, 0]), vel_ki=np.array([0.01, 0, 0]))
+    cfg = Config(pos_ki=np.array([0.1, 0, 0]), vel_ki=np.array([0.01, 0, 0]), outer_hz=10.0)
     core = SwarmController(cfg)
     ts = [T, T + 0.02, T + 0.04, T + 0.06, T + 0.08, T + 0.10]
     for k, now in enumerate(ts):

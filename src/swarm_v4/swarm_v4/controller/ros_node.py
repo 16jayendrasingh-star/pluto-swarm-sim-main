@@ -28,6 +28,7 @@ from __future__ import annotations
 import json, math, time
 import numpy as np
 from .core import Config, State, Reference, Heading, SwarmController
+from swarm_v4.params import load_params, controller_overrides, summary as params_summary
 from .timing import TimingMonitor, effective_sensor_ages
 from swarm_v4.swarm_size import check_drone_count
 
@@ -57,7 +58,10 @@ def main():
             super().__init__('swarm_cascaded_controller')
             self.declare_parameter('drone_ids', ['D1', 'D2', 'D3', 'D4'])
             self.declare_parameter('publish_hz', 50.0)  # INNER loop / safety / RC preview
-            self.declare_parameter('outer_hz', 10.0)
+            # 0 = take the position-loop rate from drone_params.yaml (pid.outer_hz); > 0 overrides it
+            self.declare_parameter('outer_hz', 0.0)
+            # PID gains / speed, accel, tilt limits: config/drone_params.yaml ('' = default file, see swarm_v4/params.py)
+            self.declare_parameter('params_file', '')
             self.declare_parameter('max_inner_gap_s', 0.05)
             self.declare_parameter('max_outer_gap_s', 0.16)
             self.declare_parameter('max_xy_observation_age_s', 0.15)
@@ -83,9 +87,14 @@ def main():
             if len(ids) != len(set(ids)):
                 raise ValueError('Must configure unique drone IDs')
             self.ids = sorted(ids)
-            cfg = Config()
+            params = load_params(self.get_parameter('params_file').value)
+            cfg = Config(**controller_overrides(params))
+            self.get_logger().info(
+                f'{params_summary(params)} | pos_kp {cfg.pos_kp.tolist()} vel_kp {cfg.vel_kp.tolist()} '
+                f'vel_ki {cfg.vel_ki.tolist()} vel_kd {cfg.vel_kd.tolist()} max_vel {cfg.max_vel:g}')
             cfg.inner_hz = float(self.get_parameter('publish_hz').value)
-            cfg.outer_hz = float(self.get_parameter('outer_hz').value)
+            if float(self.get_parameter('outer_hz').value) > 0:
+                cfg.outer_hz = float(self.get_parameter('outer_hz').value)
             cfg.max_inner_gap_s = float(self.get_parameter('max_inner_gap_s').value)
             cfg.max_outer_gap_s = float(self.get_parameter('max_outer_gap_s').value)
             cfg.intended_command_delay_s = float(self.get_parameter('command_delay_s').value)

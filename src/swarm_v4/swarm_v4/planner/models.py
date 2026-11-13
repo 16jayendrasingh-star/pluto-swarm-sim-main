@@ -109,6 +109,9 @@ class PlannerConfig:
     acquisition_accel_max: float | None = None
     wave_amplitude: float = 0.12
     wave_period_s: float = 6.0
+    # Whole wavelengths spread over the formation: per-slot phase step = 2*pi*wave_cycles/n.
+    # 1.0 = one wave over all drones (original behaviour). Circle formations need a whole number.
+    wave_cycles: float = 1.0
     rotation_period_s: float = 18.0
     wave_ramp_s: float = 3.0
     # Centralized *relative*, never global, phase corrections.
@@ -175,6 +178,7 @@ class PlannerConfig:
         assert self.hover_z-self.wave_amplitude > self.z_min+self.boundary_margin
         assert self.hover_z+self.wave_amplitude < self.z_max-self.boundary_margin
         assert self.wave_period_s > 0 and self.rotation_period_s > 0 and self.rotation_ramp_s>0
+        assert self.wave_cycles > 0 and self.wave_ramp_s > 0
         assert 0<self.local_speed_fraction<1 and self.local_max_offset_s>0
         assert self.grid_step_m > 0 and self.control_lead_s >= 0
         assert self.max_astar_nodes>0 and self.max_start_speed_m_s>0

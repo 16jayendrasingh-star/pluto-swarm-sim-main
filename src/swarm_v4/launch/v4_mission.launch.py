@@ -59,6 +59,10 @@ def _start(context):
     # The v4 plant is the /clock source (simulated time advances only with physics steps, so host stalls pause the
     # simulation instead of looking like 2 s sensor dropouts). Every other node runs on that clock.
     common = {'drone_ids': ids, 'use_sim_time': True}
+    # drone / mission parameters (speeds, wave, rotation, takeoff, landing, PID): one YAML for executive, supervisor
+    # and controller. '' = src/swarm_v4/config/drone_params.yaml (resolved and validated here so a typo fails now)
+    from swarm_v4.params import load_params
+    params_file = load_params(L('params_file').strip()).get('_path', '')   # absolute path ('' = built-in defaults)
 
     nodes = [
         Node(package='swarm_v4', executable='v4_plant_node', name='swarm_v4_plant', output='screen',
@@ -93,9 +97,9 @@ def _start(context):
         Node(package='swarm_v4', executable='v4_executive_node', name='swarm_v4_executive', output='screen',
              parameters=[{**common, 'tasks': tasks, 'wave_seconds': wave, 'max_seconds': max_s, 'command_delay_s': lead,
                           'camera_height_m': cam_h, 'hfov_deg': hfov, 'report_dir': run_dir,
-                          'faults_json': faults}]),
+                          'faults_json': faults, 'params_file': params_file}]),
         Node(package='swarm_v4', executable='v4_supervisor_node', name='swarm_v4_supervisor', output='screen',
-             parameters=[{**common, 'command_delay_s': lead}]),
+             parameters=[{**common, 'command_delay_s': lead, 'params_file': params_file}]),
         # v4 executive builds the controller with flight_ready forced True and no source-age gate: the core's own
         # phase-dependent sigma / packet-age limits (HOLD/LAND accept a coasting estimator) are the gate.
         Node(package='swarm_v4', executable='controller_node', name='swarm_cascaded_controller',
@@ -104,7 +108,7 @@ def _start(context):
                           'require_source_ages': False, 'max_xy_observation_age_s': 2.5,
                           'max_z_observation_age_s': 2.5, 'max_estimator_age_s': 0.15, 'max_reference_age_s': 0.12,
                           'max_heading_age_s': 0.15, 'hover_rc_preflight_placeholder': 1500.0, 'rc_per_rad': 350.0,
-                          'rc_per_mps2_thrust': 75.0, 'fallback_hover_on_block': True,
+                          'rc_per_mps2_thrust': 75.0, 'fallback_hover_on_block': True, 'params_file': params_file,
                           'tick_on_estimate': _b(L('tick_on_estimate')),
                           'compute_deadline_s': float(L('compute_deadline_s'))}]),
         Node(package='swarm_v4', executable='metrics_node', name='swarm_bench_metrics', output='screen',
@@ -115,7 +119,7 @@ def _start(context):
                    faults=faults, starts=starts, hide_camera=_b(L('hide_camera')), camera_hz=float(L('camera_hz')),
                    link_delay_s=float(L('link_delay_s')), link_jitter_s=float(L('link_jitter_s')),
                    link_loss_prob=float(L('link_loss_prob')), simulator='v4_rigid_body', viewer=viewer,
-                   command_delay_s=lead)
+                   command_delay_s=lead, params_file=params_file)
         nodes.insert(0, Node(package='swarm_v4', executable='logger_node', name='swarm_sim_logger',
                              output='screen', parameters=[{**common, 'run_dir': run_dir,
                                                            'config_json': json.dumps(cfg)}]))
@@ -169,6 +173,9 @@ def generate_launch_description():
           description='publish /swarm/viz/paths (desired vs actual) for RViz. Empty = on when rviz:=true'),
         A('task', default_value='circle', description='circle | line | both (circle then line) | comma list'),
         A('wave_seconds', default_value='10.0', description='travelling-wave duration per formation'),
+        A('params_file', default_value='',
+          description='drone/mission parameter YAML (speeds, wave amplitude/period/wavelength, rotation, takeoff, '
+                      'landing, PID). Empty = src/swarm_v4/config/drone_params.yaml'),
         A('seed', default_value='3', description='random ground layout + noise seed (same layout as run.py --seed)'),
         A('starts_json', default_value='', description='explicit ground layout, e.g. "[[-1,-1],[1,-1],[-1,1],[1,1]]"'),
         A('max_seconds', default_value='180.0', description='mission time limit after MISSION_START (then land)'),

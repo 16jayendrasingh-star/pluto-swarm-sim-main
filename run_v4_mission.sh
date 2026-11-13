@@ -24,6 +24,8 @@
 #   -h, --help           this text
 # Anything written as key:=value is passed straight to the launch file (see launch/v4_mission.launch.py), e.g.
 #   hide_camera:=true  link_loss_prob:=0.1  wind_x:=0.5  vision_max_lag_s:=0.04
+# DRONE PARAMETERS (speed, wave amplitude/period/wavelength, rotation, takeoff, landing, PID gains) live in
+#   src/swarm_v4/config/drone_params.yaml -- edit it, or point at a copy:  params_file:=/path/my_params.yaml
 #
 # EXAMPLES
 #   ./run_v4_mission.sh                                     # 4 drones, circle, window, real time (1x)

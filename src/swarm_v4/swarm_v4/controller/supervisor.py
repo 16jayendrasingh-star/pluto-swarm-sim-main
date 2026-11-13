@@ -45,12 +45,20 @@ class SupervisorConfig:
     emergency_land_after_s: float = 2.0  # emergency persisting this long -> LAND all
     hold_timeout_s: float = 6.0  # HOLD that cannot clear within this long -> LAND all
     clear_dwell_s: float = 1.0  # all fault conditions clear for this long -> HOLD may be released
-    land_sink_mps: float = 0.25
-    land_final_sink_mps: float = 0.12
-    land_final_height_m: float = 0.30
+    # LAND descent: a reference height integrated at a sink rate that decays with height above the ground,
+    #   v(h) = touchdown + (sink - touchdown) * (1 - exp(-h / slowdown_height))
+    # fast high up, smoothly slowing to the touchdown speed at the ground (no bounce). See FaultSupervisor._land_ref.
+    land_sink_mps: float = 0.25  # descent rate high above the ground
+    land_touchdown_sink_mps: float = 0.08  # descent rate at contact
+    land_slowdown_height_m: float = 0.25  # decay length: at this height the rate has dropped 63% of the way
+    land_start_ramp_s: float = 0.8  # the sink rate fades in over this time (no velocity step when LAND starts)
+    land_max_lead_m: float = 0.12  # the reference never runs further than this below the drone (no dive if it lags)
+    # The reference stops below the ground so the drone is held down after contact. -0.04 let a light drone with excess
+    # thrust float ~2 cm back up and drop when disarmed (0.68 m/s); -0.08 kept every drone on the ground.
+    land_floor_z_m: float = -0.08
     blind_sink_mps: float = 0.18  # open-loop sink for drones with no valid camera state
     touchdown_z_m: float = 0.06
-    touchdown_speed_mps: float = 0.12
+    touchdown_speed_mps: float = 0.05  # must be below land_touchdown_sink_mps: never disarm while still descending
     touchdown_dwell_s: float = 0.40
     link_loss_hold_s: float = 0.50  # no RC uplink acknowledgement this long -> flag (cannot act)
 
@@ -96,6 +104,8 @@ class FaultSupervisor:
         self.hold_ref = {}
         self.land_xy = {}
         self.land_z_ref = {}
+        self._land_t0 = {}
+        self._land_last = {}
         self.faults = []
         self._latched = set()
         self._emerg_since = None
@@ -138,7 +148,36 @@ class FaultSupervisor:
             self.mode[d] = 'LAND'
             self.land_xy[d] = est.position[:2].copy()
             self.land_z_ref[d] = float(est.position[2])
+            self._land_t0[d] = t
+            self._land_last[d] = (t, 0.0)  # (time, sink rate) of the previous reference update
             self.stats['land_events'] += 1
+
+    # Smooth LAND reference: integrate the height at a sink rate that decays exponentially near the ground.
+    def _land_ref(self, t, d, z_est):
+        """(z_ref, vz_ref, az_ref) for a landing drone.
+
+        v(h) = v_td + (v_sink - v_td) * (1 - exp(-h / h0)), h = reference height above ground: fast high up, smoothly
+        slowing to v_td at contact. The rate fades in over land_start_ramp_s (smoothstep) so LAND never starts with a
+        velocity step, and the reference is kept within land_max_lead_m of the drone so a lagging drone is never
+        dragged into a dive (the old reference sat 0.35 m below the drone, so the PID always descended at max speed).
+        """
+        c = self.cfg
+        t_prev, v_prev = self._land_last.get(d, (t, 0.0))
+        dt = min(max(t - t_prev, 0.0), 0.1)
+        zr = self.land_z_ref[d]
+        h = max(zr, 0.0)
+        u = min(max((t - self._land_t0.get(d, t)) / max(c.land_start_ramp_s, 1e-6), 0.0), 1.0)
+        fade = u * u * (3 - 2 * u)
+        v = fade * (c.land_touchdown_sink_mps + (c.land_sink_mps - c.land_touchdown_sink_mps)
+                    * (1.0 - math.exp(-h / c.land_slowdown_height_m)))
+        # taper into the floor over its last 3 cm (no velocity step when the reference stops)
+        v = min(v, max(zr - c.land_floor_z_m, 0.0) * c.land_touchdown_sink_mps / 0.03)
+        zr = max(zr - v * dt, c.land_floor_z_m)
+        zr = max(zr, z_est - c.land_max_lead_m)  # never far below a lagging drone
+        self.land_z_ref[d] = zr
+        self._land_last[d] = (t, v)
+        a = -(v - v_prev) / dt if dt > 0 else 0.0  # d(-v)/dt: positive while the descent slows down
+        return zr, -v, float(np.clip(a, -1.0, 1.0))
 
     # ------------------------------------------------------------------ main
     # Evaluates swarm safety rules (separation, geofence, tilt, sensor loss) and returns supervisory decisions.
@@ -308,15 +347,16 @@ class FaultSupervisor:
                     or (inp.last_detection_t.get(d) is None)
                     or (t - inp.last_detection_t[d] > c.lost_gap_s)
                 )
-                sink = (
-                    c.blind_sink_mps
-                    if blind
-                    else (c.land_final_sink_mps if z < c.land_final_height_m else c.land_sink_mps)
-                )
-                xy = self.land_xy[d] if not blind else e.position[:2]
-                # reference descends from the CURRENT estimated height (no integrator runaway, no step)
-                zref = max(z - 0.35, -0.05) if not blind else z - 0.5
-                over[d] = (np.array([xy[0], xy[1], zref]), np.array([0.0, 0.0, -sink]), np.zeros(3))
+                if blind:
+                    # no valid camera state: open-loop sink from the coasting estimate (unchanged behaviour)
+                    xy = e.position[:2]
+                    over[d] = (np.array([xy[0], xy[1], z - 0.5]), np.array([0.0, 0.0, -c.blind_sink_mps]), np.zeros(3))
+                    self.land_z_ref[d] = z  # if vision returns, the smooth descent resumes from here
+                    self._land_last[d] = (t, c.blind_sink_mps)
+                else:
+                    xy = self.land_xy[d]
+                    zr, vz, az = self._land_ref(t, d, z)
+                    over[d] = (np.array([xy[0], xy[1], zr]), np.array([0.0, 0.0, vz]), np.array([0.0, 0.0, az]))
         mode_phase = (
             'LAND'
             if self.swarm_mode == 'LAND' or any(m == 'LAND' for m in self.mode.values())

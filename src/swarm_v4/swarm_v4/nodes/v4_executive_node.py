@@ -35,6 +35,8 @@ from swarm_v4.planner.models import DroneState, PlannerConfig
 from swarm_v4.planner.geometry import choose_formation
 from swarm_v4.state_layer import rgbd_perception as P
 from swarm_v4.simulation.marker_vision import CameraConfig
+from swarm_v4.params import load_params, mission_planner_kwargs, check_mission, takeoff as params_takeoff, \
+    summary as params_summary
 from .v4_common import EstimateCache, make_traj_msg, json_msg, parse_faults
 from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
 
@@ -82,6 +84,7 @@ def main(args=None):
                          ('preflight_timeout_s', 3.0), ('preflight_frames', 5),
                          ('camera_height_m', 5.01), ('hfov_deg', 100.0), ('report_dir', ''),
                          ('autostart', True), ('startup_settle_s', 2.0), ('faults_json', ''),
+                         ('params_file', ''),   # '' = config/drone_params.yaml (swarm_v4/params.py)
                          # the GCS clock must be synchronised with every drone (clock_sync_node) before the
                          # mission starts and before arming
                          ('require_clock_sync', True)]:
@@ -95,8 +98,11 @@ def main(args=None):
             self.wave_s = float(g('wave_seconds'))
             self.max_s = float(g('max_seconds'))
             self.lead = float(g('command_delay_s'))
-            self.stagger = float(g('takeoff_stagger_s'))
-            self.climb = float(g('takeoff_speed_mps'))
+            # drone/mission parameters come from the YAML (swarm_v4/params.py); the old takeoff ROS params are the
+            # fallback only when the YAML has no `takeoff` section
+            self.params = load_params(g('params_file'))
+            self.climb, self.climb_accel, self.stagger = params_takeoff(
+                self.params, speed=float(g('takeoff_speed_mps')), stagger=float(g('takeoff_stagger_s')))
             self.min_sep = float(g('min_start_sep_m'))
             self.pf_timeout = float(g('preflight_timeout_s'))
             self.pf_frames = int(g('preflight_frames'))
@@ -105,9 +111,14 @@ def main(args=None):
             self.require_clock_sync = bool(g('require_clock_sync'))
             self.clock_sync = {}                     # latest /swarm/time_sync/status
             # planner configuration exactly as in executive.Mission.run
-            pc = PlannerConfig(acquisition_schedule='parallel', nominal_spacing=0.68, safety_early_margin_m=0.12,
-                               acquisition_velocity_max=0.22, acquisition_accel_max=0.40, slot_margin_m=0.25,
-                               control_lead_s=self.lead)
+            pc = PlannerConfig(**mission_planner_kwargs(self.params, control_lead_s=self.lead))
+            self.param_notes = check_mission(pc, self.tasks, self.params)
+            for note in self.param_notes:
+                self.get_logger().warn(note)
+            self.get_logger().info(params_summary(self.params) + f' | hover {pc.hover_z:g} m, max speed '
+                                   f'{pc.velocity_max:g} m/s, wave A={pc.wave_amplitude:g} m T={pc.wave_period_s:g} s '
+                                   f'k={pc.wave_cycles:g}, rotation period {pc.rotation_period_s:.2f} s, climb '
+                                   f'{self.climb:g} m/s')
             cam = CameraConfig(camera_z_m=float(g('camera_height_m')), horizontal_fov_deg=float(g('hfov_deg')),
                                marker_side_m=P.MARKER_SIDE_M)
             pc.camera_wave_bounds_xy = cam.visible_bounds(pc.hover_z + pc.wave_amplitude, buffer_m=P.MARKER_SIDE_M * .7)
@@ -141,7 +152,7 @@ def main(args=None):
             self.phase = 'WAIT_SENSORS'
             self.ctl_phase = None
             self.mission_t0 = None
-            self.events = []
+            self.events = [(0.0, 'WAVE_RAMP_ADJUSTED', n) for n in self.param_notes]
             self.phase_time = Counter()
             self.last_tick = None
             self.preflight_ok = 0
@@ -471,7 +482,7 @@ def main(args=None):
             if self.phase in ('TAKEOFF', 'SETTLE'):
                 refs = {}
                 for d in self.ids:
-                    z, vz, az = takeoff_profile(max(0.0, now - self.t_start[d]), hz, self.climb)
+                    z, vz, az = takeoff_profile(max(0.0, now - self.t_start[d]), hz, self.climb, self.climb_accel)
                     refs[d] = (np.array([*self.home[d], z]), np.array([0, 0, vz]), np.array([0, 0, az]))
                 self.publish_refs(refs, t_exec, self.phase)
 
@@ -620,7 +631,7 @@ def main(args=None):
                     lo, hi = 0.0, 60.0
                     for _ in range(40):
                         mid = 0.5 * (lo + hi)
-                        if takeoff_profile(mid, hz, self.climb)[0] < fused[d].position[2]:
+                        if takeoff_profile(mid, hz, self.climb, self.climb_accel)[0] < fused[d].position[2]:
                             lo = mid
                         else:
                             hi = mid

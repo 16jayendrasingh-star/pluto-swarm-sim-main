@@ -59,6 +59,45 @@ def smooth_rotation(t, duration, omega):
     return omega * duration * integral, omega * p, omega * dp
 
 
+def nominal_wave_peaks(c: PlannerConfig, task: str, radius: float = 0.0, phases: int = 36):
+    """Exact peak speed and acceleration of the nominal wave reference (same closed form as _wave_reference).
+
+    Samples the start-up (amplitude ramp + rotation spin-up) and one steady period for every slot phase, so the
+    result is the true maximum the drones will be asked to fly - the old bound summed the per-term maxima
+    (A*(r''+2r'w+w^2)) as if they peaked together, which refused feasible waves (0.32 m / 6 s: bound 0.98 m/s^2,
+    true peak ~0.4 m/s^2). The stop ramp mirrors the start ramp, so it has the same peaks.
+    """
+    w = 2 * math.pi / c.wave_period_s
+    Tw = c.wave_ramp_s
+    rot = task == 'circle' and radius > 0
+    Tr = c.rotation_ramp_s if rot else 0.0
+    t = np.arange(0.0, max(Tw, Tr) + c.wave_period_s + 0.02, 0.01)
+    x = np.clip(t / Tw, 0, 1)
+    inside = (t > 0) & (t < Tw)
+    r = 10 * x**3 - 15 * x**4 + 6 * x**5
+    rd = np.where(inside, (30 * x**2 - 60 * x**3 + 30 * x**4) / Tw, 0.0)
+    rdd = np.where(inside, (60 * x - 180 * x**2 + 120 * x**3) / Tw**2, 0.0)
+    if rot:
+        omega = 2 * math.pi / c.rotation_period_s
+        u = np.clip(t / Tr, 0, 1)
+        in_r = (t > 0) & (t < Tr)
+        wrot = omega * (10 * u**3 - 15 * u**4 + 6 * u**5)
+        arot = np.where(in_r, omega * (30 * u**2 - 60 * u**3 + 30 * u**4) / Tr, 0.0)
+        v_xy = radius * wrot
+        a_xy = radius * np.hypot(wrot**2, arot)  # centripetal and tangential parts are perpendicular
+    else:
+        v_xy = a_xy = np.zeros_like(t)
+    vmax = amax = 0.0
+    A = c.wave_amplitude
+    for phi in np.linspace(0, 2 * math.pi, phases, endpoint=False):
+        sa, ca = np.sin(w * t - phi), np.cos(w * t - phi)
+        vz = A * (rd * sa + r * ca * w)
+        az = A * (rdd * sa + 2 * rd * ca * w - r * sa * w * w)
+        vmax = max(vmax, float(np.max(np.hypot(vz, v_xy))))
+        amax = max(amax, float(np.max(np.hypot(az, a_xy))))
+    return vmax, amax
+
+
 class SwarmPlanner:
     def __init__(self, cfg: PlannerConfig | None = None):
         self.cfg = (cfg or PlannerConfig()).check()
@@ -70,6 +109,7 @@ class SwarmPlanner:
         self.formation = None
         self.drone_slot = {}
         self.ids = []
+        self.recovery_replans = 0
         self.last_now = None
         self.motion_tau = 0.0
         self.wave_tau = 0.0
@@ -220,6 +260,7 @@ class SwarmPlanner:
         # v4 adaptive). Failure semantics are unchanged: ValueError only if every tier, v4's two
         # planners included, fails. Every returned route set has passed paths_clear_over_time.
         routes, self.plan_tier = plan_acquisition_with_tier(start_pos, goals, c)
+        self.recovery_replans = 0  # first post-RECOVERY replan of this acquisition uses the optimized ladder
         self.formation = formation
         self.drone_slot = {d: int(assignment[i]) for i, d in enumerate(self.ids)}
         self.paths = routes
@@ -286,18 +327,32 @@ class SwarmPlanner:
             for d in self.ids
         }
         goals = {d: self.formation.slots[self.drone_slot[d]].copy() for d in self.ids}
-        # A replan after RECOVERY deliberately stays on v4's staggered planners. The optimized ladder
-        # moves every drone at once, which creates many simultaneously closing pairs; right after a
-        # RECOVERY that is exactly what AcquisitionSafety reacts to, and the swarm can re-enter RECOVERY.
-        try:
-            routes = plan_transition(starts, goals, c)
-        except ValueError:
+        # FIRST replan of an acquisition: the optimized ladder (direct -> CBS detours -> ...), so drones keep flying
+        # their own (branched) routes instead of one waiting while another moves. Every route set it returns
+        # has passed paths_clear_over_time. A REPEATED recovery in the same acquisition means simultaneous
+        # motion keeps provoking AcquisitionSafety, so from the second replan on we fall back to v4's staggered
+        # planners (fewer simultaneously closing pairs). Measured at 0.14 s pipeline latency (planner_sim): the
+        # staggered-only policy livelocked in 1/8 runs (28 recoveries, never waved); ladder-first finished 8/8.
+        routes = None
+        self.recovery_replans += 1
+        if self.recovery_replans == 1:
             try:
-                routes = plan_transition_adaptive(starts, goals, c)
-            except ValueError as ex:
-                self.status = 'REPLAN_REQUIRED'
-                self.reason = str(ex)
-                return PlannerOutput('REPLAN_REQUIRED', {}, {'reason': self.reason})
+                routes, tier = plan_acquisition_with_tier(starts, goals, c)
+                self.plan_tier = f'recovery:{tier}'
+            except ValueError:
+                routes = None
+        if routes is None:
+            try:
+                routes = plan_transition(starts, goals, c)
+                self.plan_tier = 'recovery:staggered'
+            except ValueError:
+                try:
+                    routes = plan_transition_adaptive(starts, goals, c)
+                    self.plan_tier = 'recovery:staggered-adaptive'
+                except ValueError as ex:
+                    self.status = 'REPLAN_REQUIRED'
+                    self.reason = str(ex)
+                    return PlannerOutput('REPLAN_REQUIRED', {}, {'reason': self.reason})
         self.paths = routes
         self.motion_tau = 0.0
         self.settle_since = None
@@ -312,6 +367,7 @@ class SwarmPlanner:
             {},
             {
                 'replanned': True,
+                'planner_tier': self.plan_tier,
                 'same_slot_assignments': self.drone_slot.copy(),
                 'planned_transition_end_s': max(p.finish for p in routes.values()),
             },
@@ -365,6 +421,7 @@ class SwarmPlanner:
                     self.reason = str(ex)
                     return PlannerOutput('REPLAN_REQUIRED', {}, {'reason': self.reason})
             self.paths = routes
+        self.recovery_replans = 0
         self.motion_tau = 0.0
         self.wave_tau = 0.0
         self.settle_since = None
@@ -419,7 +476,7 @@ class SwarmPlanner:
             s_, sd, sdd = smooth_ramp(base_t - self.stop_tau, c.wave_ramp_s)
             r, rd, rdd = r * (1 - s_), rd * (1 - s_) - r * sd, rdd * (1 - s_) - 2 * rd * sd - r * sdd
         w = 2 * math.pi / c.wave_period_s
-        arg = w * local_t - 2 * math.pi * j / n
+        arg = w * local_t - 2 * math.pi * c.wave_cycles * j / n  # wave_cycles wavelengths over the formation
         adot = w * rate
         addot = w * rate_dot
         sa = math.sin(arg)
@@ -461,16 +518,12 @@ class SwarmPlanner:
         if self.task == 'circle' and len(self.ids) > 1:  # a single drone has no neighbour chord
             if 2 * self.formation.radius * math.sin(math.pi / len(self.ids)) < c.planning_clearance_m:
                 return False, 'Circle chord spacing insufficient'
-        w = 2 * math.pi / c.wave_period_s
-        wz = 2 * math.pi / c.rotation_period_s if self.task == 'circle' else 0.0
-        r1 = 1.875 / c.wave_ramp_s
-        r2 = 5.774 / c.wave_ramp_s**2
-        vz = c.wave_amplitude * (r1 + w)
-        az = c.wave_amplitude * (r2 + 2 * r1 * w + w * w)
-        vxy = self.formation.radius * wz
-        axy = self.formation.radius * (wz * wz + wz * 1.875 / c.rotation_ramp_s) if self.task == 'circle' else 0
-        if math.hypot(vz, vxy) > c.velocity_max + 1e-9 or math.hypot(az, axy) > c.accel_max + 1e-9:
-            return False, 'Nominal wave exceeds configured speed/acceleration'
+            if abs(c.wave_cycles - round(c.wave_cycles)) > 1e-9:
+                return False, f'wave_cycles={c.wave_cycles:g}: a circle needs a whole number of wavelengths'
+        v, a = nominal_wave_peaks(c, self.task, self.formation.radius if self.task == 'circle' else 0.0)
+        if v > c.velocity_max + 1e-9 or a > c.accel_max + 1e-9:
+            return False, (f'Nominal wave exceeds configured speed/acceleration: peak {v:.3f} m/s, {a:.3f} m/s^2 '
+                           f'(limits {c.velocity_max:g} m/s, {c.accel_max:g} m/s^2)')
         return True, ''
 
     # Switch to WAVE and create a fresh phase coordinator.
@@ -678,7 +731,16 @@ class SwarmPlanner:
                 # Only closing that the collision-free reference plan does NOT already contain is a
                 # trigger; planned fast crossings are covered by time reservations + the controller QP.
                 cu, req_u, hard, viab_u = self.safety.unplanned(r, self.states, refs)
-                unexpected_headon = err_v > c.safety_velocity_warning_m_s and cu > c.safety_unplanned_closing_m_s
+                # Unplanned closing only matters inside the early-warning envelope (stopping distance for that
+                # closing + early margin). Without this distance gate a drone lagging a planned CBS corner by
+                # ~0.14 m/s tripped RECOVERY with its neighbour still 0.63 m away (needed ~0.48 m; the pair's planned
+                # closest approach is ~0.62 m), and the post-recovery staggered replan then made a drone wait
+                # instead of flying its detour.
+                unexpected_headon = (
+                    err_v > c.safety_velocity_warning_m_s
+                    and cu > c.safety_unplanned_closing_m_s
+                    and r.distance_m < req_u + c.safety_early_margin_m
+                )
                 return (
                     r.critical
                     or viab_u

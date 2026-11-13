@@ -56,6 +56,8 @@ from swarm_v4.simulation.rigid_body import (
 from swarm_v4.simulation.ground_vision_audit import scattered_starts
 from swarm_v4.simulation.marker_vision import CameraConfig
 from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
+from swarm_v4.params import (load_params, mission_planner_kwargs, check_mission, controller_overrides,
+                             supervisor_overrides, takeoff as params_takeoff)
 
 START_T = 100.0
 FLOOR_TAGS = [(-2.6, -2.2), (2.6, -2.2), (-2.6, 2.2), (2.6, 2.2), (0.0, -2.7), (0.0, 2.7), (-2.7, 0.0), (2.7, 0.0)]
@@ -82,8 +84,9 @@ class MissionConfig:
     mismatch: PlantMismatch = field(default_factory=PlantMismatch)
     faults: tuple = ()
     hide_camera: bool = False  # anti-leak test: camera dark from t=0
-    takeoff_stagger_s: float = 0.60
-    takeoff_speed_mps: float = 0.30
+    takeoff_stagger_s: float = 0.60  # fallback only: config/drone_params.yaml `takeoff` wins when present
+    takeoff_speed_mps: float = 0.30  # fallback only (see above)
+    params_file: str = ''  # drone/mission parameter YAML ('' = config/drone_params.yaml, see swarm_v4/params.py)
     baro_sigma_m: float = 0.02
     baro_bias_rw_m_sqrt_s: float = 0.004
     baro_lag_s: float = 0.10
@@ -262,14 +265,14 @@ class Mission:
         n = cfg.n
         q = self.q
         bodies = self.world.bodies
-        pcfg = PlannerConfig(
-            acquisition_schedule='parallel',
-            nominal_spacing=0.68,
-            safety_early_margin_m=0.12,
-            acquisition_velocity_max=0.22,
-            acquisition_accel_max=0.40,
-            slot_margin_m=0.25,
-        )
+        # drone/mission parameters: config/drone_params.yaml (same file and same mapping as the ROS nodes)
+        params = load_params(cfg.params_file)
+        self.params = params
+        climb, climb_accel, stagger = params_takeoff(params, speed=cfg.takeoff_speed_mps,
+                                                     stagger=cfg.takeoff_stagger_s)
+        pcfg = PlannerConfig(**mission_planner_kwargs(params))
+        for note in check_mission(pcfg, cfg.tasks, params):
+            self.events.append((0.0, 'WAVE_RAMP_ADJUSTED', note))
         cam_cfg = CameraConfig(
             camera_z_m=cfg.camera_height_m, horizontal_fov_deg=cfg.hfov_deg, marker_side_m=P.MARKER_SIDE_M
         )
@@ -285,7 +288,11 @@ class Mission:
                 rc_per_rad_pitch=q.rc_per_rad,
                 rc_per_mps2_thrust=q.rc_per_mps2,
                 **{
-                    k: (np.array(v, float) if isinstance(v, (list, tuple)) else v) for k, v in cfg.ctl_overrides.items()
+                    **controller_overrides(params),
+                    **{
+                        k: (np.array(v, float) if isinstance(v, (list, tuple)) else v)
+                        for k, v in cfg.ctl_overrides.items()
+                    },
                 },
             )
         )
@@ -293,7 +300,7 @@ class Mission:
         for k_, v_ in cfg.est_overrides.items():
             setattr(fusion.cfg, k_, v_)
         perception = P.RGBDMarkerPerception(self.est_cam, self.m2d)
-        sup = FaultSupervisor(ids, SupervisorConfig())
+        sup = FaultSupervisor(ids, SupervisorConfig(**supervisor_overrides(params)))
         ident = P.IdentityMonitor(ids)
         self.planner = planner
         self.fusion = fusion
@@ -457,7 +464,7 @@ class Mission:
                         home = {d: obs[d][:2].copy() for d in ids}
                         takeoff_t0 = now
                         for i, d in enumerate(ids):
-                            t_start_d[d] = takeoff_t0 + i * cfg.takeoff_stagger_s
+                            t_start_d[d] = takeoff_t0 + i * stagger
                         phase = 'TAKEOFF'
                         self.events.append((rel, 'ARM_AFTER_PREFLIGHT', f'min_ground_sep={mind:.3f}'))
                         images['preflight_overlay'] = images.get('first_overlay')
@@ -472,7 +479,7 @@ class Mission:
                         sup.request_land(now, fused, f'IDENTITY_MISMATCH {bad}')
                         self.events.append((rel, 'IDENTITY_MISMATCH', str(bad)))
                         phase = 'LAND'
-                    elif phase == 'TAKEOFF' and rel > 10 + cfg.takeoff_stagger_s * n:
+                    elif phase == 'TAKEOFF' and rel > 10 + stagger * n:
                         sup.request_land(now, fused, 'TAKEOFF_TIMEOUT')
                         phase = 'LAND'
                     elif phase == 'TAKEOFF' and all(abs(fused[d].position[2] - pcfg.hover_z) < 0.10 for d in ids):
@@ -514,7 +521,7 @@ class Mission:
                     refs = {}
                     for d in ids:
                         tau = max(0.0, now - t_start_d[d])
-                        z_, vz_, az_ = self._takeoff_profile(tau, pcfg.hover_z, cfg.takeoff_speed_mps)
+                        z_, vz_, az_ = self._takeoff_profile(tau, pcfg.hover_z, climb, climb_accel)
                         refs[d] = Reference(
                             d, np.array([*home[d], z_]), np.array([0, 0, vz_]), np.array([0, 0, az_]), t_exec, now
                         )
@@ -623,7 +630,7 @@ class Mission:
                                 for _ in range(40):
                                     mid = 0.5 * (lo + hi)
                                     if (
-                                        self._takeoff_profile(mid, pcfg.hover_z, cfg.takeoff_speed_mps)[0]
+                                        self._takeoff_profile(mid, pcfg.hover_z, climb, climb_accel)[0]
                                         < fused[d].position[2]
                                     ):
                                         lo = mid
