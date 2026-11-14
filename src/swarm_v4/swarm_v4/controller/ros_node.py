@@ -22,6 +22,15 @@ HOW IT WORKS:
 
 SAFETY NOTE:
   Publishes RC candidate previews only. Does NOT directly arm motors or bridge to hardware.
+
+V5 SUPERVISOR CONTRACT (swarm_v4/controller/supervisor.py, nodes/v4_supervisor_node.py):
+  - /swarm/desired_trajectory may name only a SUBSET of the drones: the ones the supervisor still trusts the closed
+    loop with. The controller steps only those, so one blind / crashed / link-lost drone never blocks the others.
+  - /swarm/formation_status carries `rc_owner` {id: controller|supervisor|none}: this node publishes RC only for
+    drones it owns (the supervisor publishes its own fallback RC for the rest), and `state_remap` {id: estimate id}
+    after a confirmed marker-identity swap.
+  - Supervisor heartbeat: once the v4 supervisor has been heard, silence longer than `supervisor_timeout_s` in a
+    flight phase makes this node publish a level, gently descending RC for EVERY drone (dead-man land).
 """
 
 from __future__ import annotations
@@ -82,6 +91,9 @@ def main():
             self.declare_parameter('fallback_hover_on_block', False)
             self.declare_parameter('compute_deadline_s', 0.0)  # 0 = one inner-loop period (legacy behaviour)
             self.declare_parameter('tick_on_estimate', False)
+            # v5 dead-man: v4 supervisor silent this long in a flight phase -> level + gentle descent for every drone
+            self.declare_parameter('supervisor_timeout_s', 0.5)
+            self.declare_parameter('supervisor_silent_descent_rc', 25.0)  # RC counts below hover
             ids = list(self.get_parameter('drone_ids').value)
             check_drone_count(len(ids), 'controller_node')
             if len(ids) != len(set(ids)):
@@ -124,6 +136,11 @@ def main():
             self.health_receive = {}
             self.mission = 'IDLE'
             self.last_reason = ''
+            self.rc_owner = None  # None = every drone is ours (no v5 supervisor heard yet)
+            self.state_remap = {}
+            self.last_supervisor_t = None
+            self.sup_timeout_s = float(self.get_parameter('supervisor_timeout_s').value)
+            self.sup_silent_rc = float(self.get_parameter('supervisor_silent_descent_rc').value)
             self.preview = bool(self.get_parameter('enable_preview').value)
             self.out_status = self.create_publisher(String, '/swarm/control_status', 10)
             self.out_group = self.create_publisher(String, '/swarm/rc_candidates', 10)
@@ -242,23 +259,32 @@ def main():
             try:
                 dat = json.loads(m.data)
                 self.mission = str(dat.get('status', 'INVALID'))
+                if dat.get('source') == 'v4_supervisor':
+                    self.last_supervisor_t = self.now()
+                    own = dat.get('rc_owner')
+                    self.rc_owner = {str(k): str(v) for k, v in own.items()} if isinstance(own, dict) else None
+                    rm = dat.get('state_remap')
+                    self.state_remap = ({str(k): str(v) for k, v in rm.items() if v in self.ids}
+                                        if isinstance(rm, dict) else {})
                 if self.mission not in ACTIVE_PHASES:
                     self.refs = {}
                     self.core.reset()
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, AttributeError):
                 self.mission = 'INVALID'
 
         # Ingests multi-drone reference trajectory setpoints published by the swarm planner.
         def on_reference(self, m):
             if m.header.frame_id != 'map' or not m.points:
                 return
-            if len(m.joint_names) != len(self.ids) or set(m.joint_names) != set(self.ids):
+            # v5: a non-empty SUBSET of the configured drones is valid (the supervisor removed the others)
+            names = list(m.joint_names)
+            if not names or len(set(names)) != len(names) or not set(names) <= set(self.ids):
                 return
             point = m.points[0]
             if (
-                len(point.transforms) != len(self.ids)
-                or len(point.velocities) != len(self.ids)
-                or len(point.accelerations) != len(self.ids)
+                len(point.transforms) != len(names)
+                or len(point.velocities) != len(names)
+                or len(point.accelerations) != len(names)
             ):
                 return
             t = stamped(m.header.stamp) + point.time_from_start.sec + 1e-9 * point.time_from_start.nanosec
@@ -281,14 +307,47 @@ def main():
             now = self.now()
             self.last_tick_t = now
             self.batch_pending = set()
+            # ---- v5 dead-man: the supervisor went silent in flight -> every drone levels and descends gently ----
+            if (self.mission in FLIGHT_PHASES and self.last_supervisor_t is not None
+                    and now - self.last_supervisor_t > self.sup_timeout_s):
+                self.core.reset(keep_trim=True)
+                thr = int(round(self.core.cfg.hover_rc - self.sup_silent_rc))
+                group = String()
+                group.data = json.dumps({'t_exec': now + self.core.cfg.intended_command_delay_s, 'stamp': now,
+                                         'drone_ids': self.ids,
+                                         'rc_preview': {d: [1500, 1500, 1500, thr] for d in self.ids},
+                                         'fallback': 'SUPERVISOR_SILENT_DESCENT', 'preview_only': True,
+                                         'requires_validated_hardware_bridge': True})
+                self.out_group.publish(group)
+                st = String()
+                st.data = json.dumps({'stamp': now, 'status': 'BLOCKED', 'reason': 'SUPERVISOR_SILENT',
+                                      'mission': self.mission, 'n': len(self.ids), 'preview_only': True,
+                                      'diagnostics': {}})
+                self.out_status.publish(st)
+                if self.last_reason != 'SUPERVISOR_SILENT':
+                    self.get_logger().error('SUPERVISOR_SILENT: no /swarm/formation_status from the v4 supervisor for '
+                                            f'{now - self.last_supervisor_t:.2f}s -> level + descent RC to every drone')
+                self.last_reason = 'SUPERVISOR_SILENT'
+                return
+            # ---- v5: only the drones the supervisor gave us (subset refs + rc_owner) --------------------------
+            # 'shadow' = computed (so the supervisor can see the controller recover) but its RC is NOT published
+            active = [d for d in sorted(self.refs)
+                      if self.rc_owner is None or self.rc_owner.get(d) in ('controller', 'shadow')]
+            publish = [d for d in active if self.rc_owner is None or self.rc_owner.get(d) == 'controller']
+            src = {d: self.state_remap.get(d, d) for d in active}
             if self.mission not in ACTIVE_PHASES:
                 status = 'BLOCKED'
                 reason = 'MISSION_NOT_ACTIVE'
                 result = None
+            elif not active:
+                status = 'BLOCKED'
+                reason = 'NO_DRONE_UNDER_CLOSED_LOOP_CONTROL'
+                result = None
+                self.core.reset(keep_trim=True)
             elif any(
-                d not in self.health
-                or not (-0.05 <= now - self.health_receive.get(d, 0) <= self.core.cfg.max_packet_age_s)
-                for d in self.ids
+                src[d] not in self.health
+                or not (-0.05 <= now - self.health_receive.get(src[d], 0) <= self.core.cfg.max_packet_age_s)
+                for d in active
             ):
                 status = 'BLOCKED'
                 reason = 'ESTIMATOR_HEALTH_STALE'
@@ -299,8 +358,9 @@ def main():
                 # not merely the 50 Hz rate of its predicted Odometry messages.
                 observed_ages = {}
                 age_problem = None
-                for d in self.ids:
-                    age = effective_sensor_ages(self.health[d], now - self.health_receive[d], self.sensor_age_guard_s)
+                for d in active:
+                    age = effective_sensor_ages(self.health[src[d]], now - self.health_receive[src[d]],
+                                                self.sensor_age_guard_s)
                     if age is None:
                         if self.require_source_ages:
                             age_problem = f'{d}:OBSERVATION_AGE_UNKNOWN'
@@ -316,22 +376,27 @@ def main():
                     result = None
                     self.core.reset(keep_trim=True)
                 else:
-                    # Health may arrive AFTER state. Join latest health at execution.
-                    states = {
-                        d: State(
-                            x.drone_id,
+                    # Health may arrive AFTER state. Join latest health at execution. (v5: the estimate of the
+                    # re-mapped marker label, under the radio drone's own id, after a confirmed identity swap)
+                    states = {}
+                    for d in active:
+                        x = self.states.get(src[d])
+                        if x is None:
+                            continue
+                        h = self.health.get(src[d], {})
+                        states[d] = State(
+                            d,
                             x.p,
                             x.v,
                             x.stamp,
                             x.receive_stamp,
                             x.sigma,
-                            bool(self.health.get(d, {}).get('flight_ready', False)),
-                            str(self.health.get(d, {}).get('status', 'UNKNOWN')),
+                            bool(h.get('flight_ready', False)),
+                            str(h.get('status', 'UNKNOWN')),
                             x.vel_sigma,
                         )
-                        for d, x in self.states.items()
-                    }
-                    result = self.core.step(now, states, self.refs, self.heading, self.mission)
+                    refs_active = {d: self.refs[d] for d in active}
+                    result = self.core.step(now, states, refs_active, self.heading, self.mission)
                     status = result.status
                     reason = result.reason
             # Recompute percentile statistics once each second, rather than doing
@@ -355,6 +420,7 @@ def main():
                 'reason': reason,
                 'mission': self.mission,
                 'n': len(self.ids),
+                'active_ids': active,
                 'preview_only': True,
                 'compute_ms': compute_ms,
                 'diagnostics': result.diagnostics if result else {},
@@ -378,6 +444,7 @@ def main():
                 and self.preview
                 and self.mission in FLIGHT_PHASES
                 and (result is None or status != 'SAFE_CANDIDATE')
+                and publish
             ):
                 hover = int(round(self.core.cfg.hover_rc))
                 group = String()
@@ -385,8 +452,8 @@ def main():
                     {
                         't_exec': now + self.core.cfg.intended_command_delay_s,
                         'stamp': now,
-                        'drone_ids': self.ids,
-                        'rc_preview': {d: [1500, 1500, 1500, hover] for d in self.ids},
+                        'drone_ids': publish,
+                        'rc_preview': {d: [1500, 1500, 1500, hover] for d in publish},
                         'fallback': 'LEVEL_HOVER_WHILE_BLOCKED',
                         'blocked_reason': reason,
                         'requires_validated_hardware_bridge': True,
@@ -402,15 +469,16 @@ def main():
                 {
                     't_exec': result.diagnostics['t_exec'],
                     'stamp': now,
-                    'drone_ids': self.ids,
-                    'rc_preview': {d: list(result.commands[d].rc) for d in self.ids},
+                    'drone_ids': publish,
+                    'rc_preview': {d: list(result.commands[d].rc) for d in publish},
+                    'accel_world_mps2': {d: result.commands[d].accel.tolist() for d in publish},
                     'safety_modified': result.diagnostics.get('modified_by_safety'),
                     'requires_validated_hardware_bridge': True,
                     'preview_only': True,
                 }
             )
             self.out_group.publish(group)
-            for d in self.ids:
+            for d in publish:
                 cmd = Int16MultiArray()
                 cmd.data = list(result.commands[d].rc)
                 self.out_rc[d].publish(cmd)

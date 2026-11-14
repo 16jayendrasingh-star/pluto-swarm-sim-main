@@ -5,7 +5,7 @@ WHAT THIS FILE DOES:
   dataclasses the code already uses:
       planner_overrides()     -> planner.models.PlannerConfig   (speed limits, hover height, formation, wave, rotation)
       controller_overrides()  -> controller.core.Config         (PID gains, speed/accel/tilt limits, yaw)
-      supervisor_overrides()  -> controller.supervisor.SupervisorConfig (landing, perception-loss handling)
+      supervisor_overrides()  -> controller.supervisor.SupervisorConfig (landing, perception loss, failsafe)
       takeoff()               -> executive climb speed / acceleration / stagger
   The SAME file feeds the ROS nodes (v4_executive_node, v4_supervisor_node, controller_node) and the offline
   mission (mission/executive.py), so they cannot drift apart.
@@ -41,6 +41,10 @@ SCHEMA = {
     'pid': {'pos_kp', 'pos_ki', 'vel_kp', 'vel_ki', 'vel_kd', 'derivative_filter_tau_s', 'outer_hz',
             'int_accel_limit_xy', 'int_accel_limit_z', 'yaw_kp', 'yaw_rate_max_radps'},
     'perception_loss': {'coast_s', 'hold_gap_s', 'lost_gap_s', 'hold_timeout_s'},
+    # v5 supervisor failsafes (names = SupervisorConfig field names; see the YAML comments)
+    'failsafe': {'link_loss_hold_s', 'link_loss_land_s', 'keepout_base_m', 'land_column_min_xy_m', 'block_hold_s',
+                 'block_land_s', 'open_loop_max_s', 'thrust_margin_mps2', 'alt_deficit_m', 'batt_warn_v',
+                 'batt_land_v', 'rtt_hold_s', 'rtt_land_s', 'acquire_timeout_s', 'max_airborne_s', 'min_flying'},
 }
 
 
@@ -98,7 +102,7 @@ def validate(data: dict, where: str = 'params'):
             elif k == 'acquisition_schedule':
                 if v not in ('parallel', 'sequential'):
                     raise ValueError(f'{where}: {sec}.{k} must be parallel or sequential')
-            elif v is None and k in ('angular_velocity_radps', 'acquisition_speed_mps', 'acquisition_accel_mps2'):
+            elif v is None and k in ('angular_velocity_radps', 'acquisition_speed_mps', 'acquisition_accel_mps2', 'min_flying'):
                 continue
             elif not _num(v):
                 raise ValueError(f'{where}: {sec}.{k} must be a number, got {v!r}')
@@ -176,6 +180,10 @@ def supervisor_overrides(p: dict) -> dict:
     _put(out, la, 'touchdown_dwell_s', 'touchdown_dwell_s')
     for k in ('coast_s', 'hold_gap_s', 'lost_gap_s', 'hold_timeout_s'):
         _put(out, pl, k, k)
+    fs = p.get('failsafe', {}) or {}
+    for k in sorted(SCHEMA['failsafe'] - {'min_flying'}):
+        _put(out, fs, k, k)
+    _put(out, fs, 'min_flying', 'min_flying', int)
     return out
 
 

@@ -203,14 +203,21 @@ WAIT_SENSORS → DISCOVER → TAKEOFF → SETTLE → PLAN → ACQUIRE ⇄ RECOVE
 
 ### Supervisor Safety Modes
 
-The supervisor runs independently from the executive and can override any mission command:
+The supervisor (`swarm_v4/controller/supervisor.py`, v5) runs independently from the executive and can override any
+mission command. Full description, every monitor and its threshold, and the scenario coverage:
+[`docs/FAILSAFE_SUPERVISOR.md`](docs/FAILSAFE_SUPERVISOR.md).
 
 | Level | Swarm Mode | What Triggers It | What Happens |
 |:---|:---|:---|:---|
 | **Normal** | `CONTINUE` | Everything healthy | Mission trajectory is forwarded to the controller as-is. |
-| **Hold** | `HOLD` | High tracking uncertainty, perception gap, controller BLOCKED for 25+ ticks | All drones hold their current position. Executive may resume after the fault clears (up to 3 resumes). |
-| **Land** | `LAND` | Persistent fault, controller BLOCKED for 100+ ticks, geofence breach, fewer than N healthy drones | Coordinated emergency landing of the entire swarm. |
-| **Disarm** | `DISARMED` | Touchdown confirmed, or single drone at ≥60° tilt / flyaway | Motors cut. Per-drone only (except after touchdown). |
+| **Hold** | `HOLD` | Perception gap, estimate jump, tilt > 25 deg, RC link loss, separation (ellipsoid) breach, controller blocked >= 0.5 s (time window, not exact tick counts), clock skew, high link RTT | All drones hold their current position; HOLD points are pushed out of the keep-out column of any drone that cannot be commanded. Executive may resume after the fault clears (up to 3 resumes), never while a drone is in fallback or identity-re-mapped. |
+| **Land** | `LAND` | Persistent fault, controller blocked >= 2 s, identity swap, no progress (ACQUIRE/RECOVERY livelock), airborne time limit, fewer than N healthy drones | Coordinated landing; landing columns are spread horizontally, nobody descends onto another drone. |
+| **Disarm** | `DISARMED` | Touchdown confirmed (camera or own baro), tumbling > 60 deg for 0.3 s, flyaway for 0.3 s, crashed on the ground | Motors cut. Per drone only. |
+
+Per-drone authority (v5): only `CLOSED_LOOP` drones are given to the controller, so one blind, crashed, link-lost or
+identity-suspect drone can no longer block the commands of every other drone. Drones the controller cannot use are
+flown by the supervisor's own level + vertical-speed fallback RC (`FALLBACK`), or treated as uncommandable obstacles
+(`NO_LINK`). Reproduce the fault matrix without ROS: `python3 tools/failsafe_matrix.py run all`.
 
 ---
 
@@ -338,6 +345,7 @@ InterIIT_Swarm_v4/
 │
 ├── docs/                          # 📖 Documentation
 │   ├── ARCHITECTURE.md            #    START HERE: nodes, topics, data flow
+│   ├── FAILSAFE_SUPERVISOR.md     #    v5 safety supervisor: monitors, authority, fault matrix
 │   ├── V4_INTEGRATION.md          #    How pure-Python v4 became ROS nodes
 │   ├── controller/
 │   │   ├── README.md              #    Controller gains, safety QP, RC mapping

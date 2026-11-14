@@ -352,6 +352,15 @@ class Mission:
         stop_reason = None
         outcome = 'RUNNING'
         self._last_diag = None
+        # v5 supervisor side channels: the drone's own baro, raw camera fixes, the controller's last result
+        baro_last = {}
+        det_last = {}
+        last_ctl_ok = None
+        last_ctl_reason = ''
+        last_ctl_cmds = {}
+        last_ctl_rc = {}
+        last_flown_refs = {}
+        fallback_ticks = Counter()
         self.sensor.next_t = START_T
         for k in range(steps):
             now = START_T + k * cfg.physics_dt
@@ -373,6 +382,7 @@ class Mission:
                         if f['kind'] == 'baro_jump' and f.get('drone') == d and rel >= f['t0']
                     )
                     zb = zt + baro_bias[d] + jump + float(self.rng.normal(0, cfg.baro_sigma_m))
+                    baro_last[d] = (ts, zb)
                     fusion.swarm.add(
                         d,
                         Packet('baro', ts, now, (math.nan, math.nan, zb), (0.06, 0.06, 0.04), seq=fusion._next()),
@@ -404,6 +414,7 @@ class Mission:
                         now=now,
                     )
                     last_det[m.drone_id] = now
+                    det_last[m.drone_id] = (float(m.t_capture), pos.copy())
                 if phase == 'DISCOVER' and 'first_overlay' not in images:
                     images['first_rgb'] = fr.bgr
                     images['first_depth'] = P.depth_to_colormap(fr.depth_m)
@@ -574,12 +585,13 @@ class Mission:
                             g = float(out.info['global_wave_time_s'])
                             seg = (task_i, wave_epoch)
                             gtlog.setdefault(seg, []).append((now, g))
-                            for d in ids:
+                            for d in planner.ids:  # survivors only: a drone dropped on resume has no slot (KeyError)
                                 nom = planner._wave_reference(
                                     d, g, now + 0.03
                                 )  # nominal GLOBAL wave, no per-drone offset
                                 wave_log.setdefault((seg, d), []).append((g, float(nom.position[2])))
                 # ===== supervisor ===========================================================
+                # (update() never raises: an internal supervisor error lands the swarm by itself)
                 dec = sup.update(
                     SupervisorInput(
                         now,
@@ -590,6 +602,15 @@ class Mission:
                         att,
                         {d: (bodies[d].t - bodies[d].last_delivered_t < 0.25) for d in ids},
                         armed,
+                        controller_ok=last_ctl_ok,
+                        controller_reason=last_ctl_reason,
+                        commands=last_ctl_cmds,
+                        rc=last_ctl_rc,
+                        refs=last_flown_refs,
+                        baro=dict(baro_last),
+                        detections=dict(det_last),
+                        # the takeoff identity verdict stays alive after an early LAND (it used to stop with TAKEOFF)
+                        identity_suspects=ident.evaluate(now) if takeoff_t0 is not None else None,
                     )
                 )
                 for r in dec.new_faults:
@@ -600,20 +621,28 @@ class Mission:
                             f'{r.severity} {r.drone} {r.detail}',
                         )
                     )
+                # v5: the controller only ever sees the drones the supervisor still trusts it with (dec.ctrl_ids);
+                # a blind / identity-suspect / link-lost / crashed drone can no longer block everyone else.
+                ctrl_set = set(dec.ctrl_ids)
+                fused_ctl = {d: fused[dec.state_remap.get(d, d)] for d in ids}  # identity-swap re-map (else identity)
                 if dec.swarm_mode != 'CONTINUE':
                     if phase not in ('LAND',) and dec.swarm_mode == 'LAND':
                         phase = 'LAND'
                     refs = {}
                     for d in ids:
+                        if d not in ctrl_set:
+                            continue
                         if d in dec.overrides:
                             p, v, a = dec.overrides[d]
                             refs[d] = Reference(d, p, v, a, t_exec, now)
                         else:
-                            refs[d] = Reference(d, fused[d].position.copy(), np.zeros(3), np.zeros(3), t_exec, now)
+                            refs[d] = Reference(d, fused_ctl[d].position.copy(), np.zeros(3), np.zeros(3), t_exec, now)
                     ctl_phase = dec.controller_phase
-                elif refs is not None and any(d in dec.overrides for d in ids):
+                elif refs is not None:
                     for d, (p, v, a) in dec.overrides.items():
                         refs[d] = Reference(d, p, v, a, t_exec, now)
+                    refs = {d: r for d, r in refs.items() if d in ctrl_set}
+                last_flown_refs = {d: r.p.copy() for d, r in refs.items()} if refs else {}
                 for d in dec.disarm:
                     if bodies[d].armed:
                         bodies[d].armed = False
@@ -659,7 +688,8 @@ class Mission:
                             sup.request_land(now, fused, 'RESUME_FAILED ' + str(rr.info))
                             phase = 'LAND'
                 # ===== controller ============================================================
-                if refs is not None:
+                ro = None
+                if refs:
                     state = {
                         d: State(
                             d,
@@ -672,7 +702,8 @@ class Mission:
                             s.status,
                             float(max(s.vel_sigma)),
                         )
-                        for d, s in fused.items()
+                        for d, s in fused_ctl.items()
+                        if d in refs
                     }
                     headings = {d: Heading(0.0, now, now) for d in ids}
                     ro = ctl.step(now, state, refs, headings, ctl_phase)
@@ -683,22 +714,30 @@ class Mission:
                         tiers[(ctl_phase, ro.diagnostics.get('tier', 0))] += 1
                         if ro.diagnostics.get('emergency'):
                             emergency_ticks += 1
-                        for d in ids:
-                            if bodies[d].armed:
-                                bodies[d].set_rc(ro.commands[d].rc)
                     else:
                         blocked_ticks += 1
                         self._last_diag = None
-                        # failsafe: level attitude, hover throttle (NOT a tuned recovery)
-                        for d in ids:
-                            if bodies[d].armed:
-                                bodies[d].set_rc((1500, 1500, 1500, q.assumed_hover_rc))
-                        if blocked_ticks == 25 and sup.swarm_mode == 'CONTINUE' and phase not in ('DISCOVER',):
-                            sup.request_hold(now, fused, 'CONTROLLER_BLOCKED ' + ro.reason)
-                            self.events.append((rel, 'CONTROLLER_BLOCKED_HOLD', ro.reason))
-                        if blocked_ticks == 100 and sup.swarm_mode != 'LAND':
-                            sup.request_land(now, fused, 'CONTROLLER_BLOCKED_PERSISTS ' + ro.reason)
-                            phase = 'LAND'
+                    # the controller-block escalation (HOLD / LAND / open-loop time limit) lives in the supervisor now
+                    last_ctl_ok = ro.status == 'SAFE_CANDIDATE'
+                    last_ctl_reason = ro.reason
+                    last_ctl_cmds = {d: c_.accel.copy() for d, c_ in ro.commands.items()} if last_ctl_ok else {}
+                    last_ctl_rc = {d: c_.rc for d, c_ in ro.commands.items()} if last_ctl_ok else {}
+                elif refs is not None or dec.fallback_rc:
+                    last_ctl_ok, last_ctl_reason = None, 'NO_DRONE_UNDER_CLOSED_LOOP_CONTROL'
+                # ---- RC dispatch: supervisor fallback RC wins; then the controller; open-loop level hover only
+                #      for controller drones while it is blocked (the supervisor time-limits that) -------------------
+                if refs is not None or dec.fallback_rc:
+                    for d in ids:
+                        if not bodies[d].armed:
+                            continue
+                        if d in dec.fallback_rc:
+                            bodies[d].set_rc(dec.fallback_rc[d])
+                            fallback_ticks[d] += 1
+                        elif ro is not None and ro.status == 'SAFE_CANDIDATE' and d in ro.commands:
+                            bodies[d].set_rc(ro.commands[d].rc)
+                        elif d in ctrl_set:
+                            # failsafe: level attitude, hover throttle (NOT a tuned recovery)
+                            bodies[d].set_rc((1500, 1500, 1500, q.assumed_hover_rc))
                 if phase == 'WAVE' and gtlog.get((task_i, wave_epoch)):
                     for d in ids:
                         zlog.setdefault(((task_i, wave_epoch), d), []).append((now, float(bodies[d].p[2])))
@@ -777,6 +816,9 @@ class Mission:
             faults_logged=[asdict(f) for f in sup.faults],
             supervisor_stats=sup.stats,
             supervisor_final_modes=dict(sup.mode),
+            supervisor_final_authority=dict(sup.auth),
+            supervisor_fallback_rc_ticks=dict(fallback_ticks),
+            supervisor_state_remap=dict(sup.remap),
             min_true_center_separation_m=None if min_sep == math.inf else round(min_sep, 4),
             min_sep_time_s=min_sep_t,
             body_contact_ticks_lt_0p20m=contact_ticks,

@@ -74,3 +74,21 @@ perception_loss:                 # what the supervisor does when the camera lose
   hold_gap_s: 0.70               # gap after which the swarm HOLDs [s]
   lost_gap_s: 1.20               # gap after which that drone LANDs [s]
   hold_timeout_s: 6.0            # a HOLD that does not clear within this lands everyone [s]
+
+failsafe:                        # v5 safety supervisor (swarm_v4/controller/supervisor.py, docs/FAILSAFE_SUPERVISOR.md)
+  link_loss_hold_s: 0.30         # RC link reported down this long -> drone is an uncommandable obstacle, swarm HOLDs [s]
+  link_loss_land_s: 1.00         # ... still down -> that drone LANDs whenever its link returns [s]
+  keepout_base_m: 0.55           # radius of the vertical keep-out column around a drone the swarm cannot command [m]
+  land_column_min_xy_m: 0.45     # horizontal spacing between landing columns (drones never descend onto another) [m]
+  block_hold_s: 0.50             # controller blocked (leaky time accumulator) -> HOLD [s]
+  block_land_s: 2.00             # ... -> LAND [s]
+  open_loop_max_s: 1.50          # controller blocked continuously -> supervisor's own fallback RC flies the drones [s]
+  thrust_margin_mps2: 0.30       # vertical trim above its post-takeoff baseline (battery sag) -> land that drone [m/s^2]
+  alt_deficit_m: 0.15            # below its reference by this for 1.5 s (thrust limit) -> land that drone [m]
+  batt_warn_v: 3.45              # per cell, loaded: warning [V]   (needs battery telemetry from the hardware bridge)
+  batt_land_v: 3.30              # per cell, loaded, 2 s: land that drone [V]
+  rtt_hold_s: 0.15               # command round-trip time above this for 1 s -> HOLD [s] (needs the bridge's RTT)
+  rtt_land_s: 0.35               # ... above this -> land that drone [s]
+  acquire_timeout_s: 45.0        # cumulative ACQUIRE/RECOVERY time without reaching the wave -> LAND (livelock) [s]
+  max_airborne_s: 420.0          # airborne time limit (battery endurance guard) [s]
+  min_flying: null               # drones that must stay flying, else the whole swarm lands (null = min(4, n))
