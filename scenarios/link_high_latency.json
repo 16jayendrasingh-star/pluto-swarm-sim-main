@@ -1,0 +1,27 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh link_high_latency   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START."
+  ],
+  "name": "link_high_latency",
+  "category": "link",
+  "description": "Slow, jittery RC link: 120 ms delay, 40 ms jitter (nominal 30 +/- 10 ms).",
+  "expected": "EXPECTED (not yet observed, from reading the code): Reduced phase margin; expect larger tracking error, more controller tier activity, possibly RECOVERY.",
+  "how_to_run": [
+    "./run_scenario.sh link_high_latency",
+    "GUI=false ./run_scenario.sh link_high_latency          # headless",
+    "./run_scenario.sh --dry-run link_high_latency          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true link_delay_s:=0.12 link_jitter_s:=0.04",
+    "Where to look afterwards: sim_logs/scenario_link_high_latency_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [],
+  "launch_args": {
+    "link_delay_s": 0.12,
+    "link_jitter_s": 0.04
+  }
+}

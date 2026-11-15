@@ -1,0 +1,28 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh wind_from_start   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START."
+  ],
+  "name": "wind_from_start",
+  "category": "dynamics",
+  "description": "Constant wind 0.5 m/s in x and y plus gusts from t=0 (including takeoff).",
+  "expected": "EXPECTED (not yet observed, from reading the code): Takeoff and settling are harder; may take longer to pass SETTLE. Uses launch args, not faults.",
+  "how_to_run": [
+    "./run_scenario.sh wind_from_start",
+    "GUI=false ./run_scenario.sh wind_from_start          # headless",
+    "./run_scenario.sh --dry-run wind_from_start          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true wind_x:=0.5 wind_y:=0.5 gust_sd_mps:=0.2",
+    "Where to look afterwards: sim_logs/scenario_wind_from_start_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [],
+  "launch_args": {
+    "wind_x": 0.5,
+    "wind_y": 0.5,
+    "gust_sd_mps": 0.2
+  }
+}

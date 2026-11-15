@@ -1,0 +1,27 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh preflight_hide_camera   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START."
+  ],
+  "name": "preflight_hide_camera",
+  "category": "vision",
+  "description": "Anti-leak test: the camera publishes nothing, the mission must refuse to start.",
+  "expected": "EXPECTED (not yet observed, from reading the code): Outcome PREFLIGHT_REJECTED (PREFLIGHT_MARKERS_NOT_ACQUIRED_WITHIN_3S). Nothing should ever arm.",
+  "how_to_run": [
+    "./run_scenario.sh preflight_hide_camera",
+    "GUI=false ./run_scenario.sh preflight_hide_camera          # headless",
+    "./run_scenario.sh --dry-run preflight_hide_camera          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 5 3 true hide_camera:=true",
+    "Where to look afterwards: sim_logs/scenario_preflight_hide_camera_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 5,
+  "seed": 3,
+  "faults": [],
+  "launch_args": {
+    "hide_camera": true
+  },
+  "observed": "RUN 2026-11-11: PREFLIGHT_REJECTED after 3.02 s (PREFLIGHT_MARKERS_NOT_ACQUIRED_WITHIN_3S). Nothing armed. Matches expectation."
+}

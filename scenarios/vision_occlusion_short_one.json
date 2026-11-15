@@ -1,0 +1,32 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh vision_occlusion_short_one   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START.",
+    "Fault times are seconds after MISSION_START. In the reference run (4 drones, circle, seed 3) the wave started at about t+21 s, so t0=28 lands inside the wave. Check \"WAVE_STARTED\" in the console log and adjust t0/t1 if you change drones, task or seed."
+  ],
+  "name": "vision_occlusion_short_one",
+  "category": "vision",
+  "description": "D2 marker hidden from the camera for 0.5 s.",
+  "expected": "EXPECTED (not yet observed, from reading the code): Estimator coasts on its prediction (PREDICTED) for 0.5 s, then recovers. Possibly a brief controller BLOCKED.",
+  "how_to_run": [
+    "./run_scenario.sh vision_occlusion_short_one",
+    "GUI=false ./run_scenario.sh vision_occlusion_short_one          # headless",
+    "./run_scenario.sh --dry-run vision_occlusion_short_one          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true faults_json:='[{\"kind\":\"marker_occlusion\",\"drone\":\"D2\",\"t0\":28.0,\"t1\":28.5}]'",
+    "Where to look afterwards: sim_logs/scenario_vision_occlusion_short_one_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [
+    {
+      "kind": "marker_occlusion",
+      "drone": "D2",
+      "t0": 28.0,
+      "t1": 28.5
+    }
+  ],
+  "launch_args": {}
+}

@@ -1,0 +1,35 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh six_drones_line_rc_blackout   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START.",
+    "Fault times are seconds after MISSION_START. In the reference run (4 drones, circle, seed 3) the wave started at about t+21 s, so t0=28 lands inside the wave. Check \"WAVE_STARTED\" in the console log and adjust t0/t1 if you change drones, task or seed."
+  ],
+  "name": "six_drones_line_rc_blackout",
+  "category": "combo",
+  "description": "6 drones, line formation, D5 loses RC for 2 s (checks non-default layout).",
+  "expected": "EXPECTED (not yet observed, from reading the code): Wave timing differs for a line; check WAVE_STARTED first and move t0 if it falls outside the wave.",
+  "how_to_run": [
+    "./run_scenario.sh six_drones_line_rc_blackout",
+    "GUI=false ./run_scenario.sh six_drones_line_rc_blackout          # headless",
+    "./run_scenario.sh --dry-run six_drones_line_rc_blackout          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 6 line 25 1 true faults_json:='[{\"kind\":\"rc_blackout\",\"drone\":\"D5\",\"t0\":28.0,\"t1\":30.0}]'",
+    "Where to look afterwards: sim_logs/scenario_six_drones_line_rc_blackout_*/mission_v4_n6_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 6,
+  "task": "line",
+  "wave_seconds": 25,
+  "seed": 1,
+  "faults": [
+    {
+      "kind": "rc_blackout",
+      "drone": "D5",
+      "t0": 28.0,
+      "t1": 30.0
+    }
+  ],
+  "launch_args": {},
+  "notes": [
+    "The line formation may start the wave at a different time; verify and adjust t0."
+  ]
+}

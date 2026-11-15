@@ -1,0 +1,18 @@
+# build products (rebuilt inside the image)
+build/
+install/
+log/
+sim_logs/
+# python / tooling noise
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+.gitignore
+.vscode/
+.idea/
+# docker files themselves need not be in the context's COPY payload except docker/entrypoint.sh
+Dockerfile
+docker-compose.yml
+.dockerignore
+rosgraph.png

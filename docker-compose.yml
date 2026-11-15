@@ -1,0 +1,100 @@
+# Usage (from this folder):
+#   export USER_UID=$(id -u) USER_GID=$(id -g)   # only needed if your uid is not 1000
+#   docker compose build
+#   docker compose run --rm --service-ports sim   # 4-drone sim, Gazebo in your browser: http://localhost:6080/vnc.html?autoconnect=1&resize=scale
+#   docker compose run --rm sim-x11     # same, native X11 window (native Docker Engine only)
+#   docker compose run --rm headless    # same mission, no window
+#   docker compose run --rm test        # offline test suite
+#   CAMERA_MODE=rgb docker compose run --rm headless   # same mission with the RGB-only camera pipeline (one image, both modes)
+#   docker compose run --rm hardware    # real-drone bridge (host networking, dry run by default)
+#
+# The source tree is bind-mounted at /ws so edits on the host take effect immediately.
+# build/ install/ log/ live in named volumes so host and container builds never mix.
+
+x-common: &common
+  image: pluto-swarm:latest
+  build:
+    context: .
+    args:
+      USER_UID: ${USER_UID:-1000}
+      USER_GID: ${USER_GID:-1000}
+      WITH_PYBULLET: ${WITH_PYBULLET:-1}
+      WITH_GUI_TOOLS: ${WITH_GUI_TOOLS:-1}
+      WITH_GAZEBO: ${WITH_GAZEBO:-1}
+      WITH_WEB_DESKTOP: ${WITH_WEB_DESKTOP:-1}
+  user: "${USER_UID:-1000}:${USER_GID:-1000}"
+  volumes:
+    - .:/ws
+    - ws_build:/ws/build
+    - ws_install:/ws/install
+    - ws_log:/ws/log
+    - ros_cache:/home/swarm/.ros
+    - hw_logs:/home/swarm/swarm_hw_logs
+  environment:
+    - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+    # camera pipeline for the simulation scripts: rgbd (default, depth camera) | rgb (RGB-only camera, e.g. C920).
+    # One image serves both: CAMERA_MODE=rgb docker compose run --rm headless
+    - CAMERA_MODE=${CAMERA_MODE:-rgbd}
+
+services:
+  # DEFAULT 3-D window: a virtual desktop shown in your browser. Works on Docker Desktop and native Docker alike.
+  # Open http://localhost:6080/vnc.html?autoconnect=1&resize=scale  (published on 127.0.0.1 only).
+  sim:
+    <<: *common
+    ports:
+      - "127.0.0.1:6080:6080"
+    command: ["swarm-web-desktop", "./run_v4_mission.sh", "--drones", "4"]
+
+  # Native window on your own X11 desktop. Needs a NATIVE Docker Engine (docker-ce): Docker Desktop refuses to mount
+  # /tmp/.X11-unix. Uses your Xauthority cookie, so no `xhost +` is needed.
+  sim-x11:
+    <<: *common
+    hostname: ${HOSTNAME:-localhost}
+    environment:
+      - DISPLAY=${DISPLAY}
+      - XAUTHORITY=/tmp/.Xauthority
+      - QT_X11_NO_MITSHM=1
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+      - CAMERA_MODE=${CAMERA_MODE:-rgbd}
+    volumes:
+      - .:/ws
+      - ws_build:/ws/build
+      - ws_install:/ws/install
+      - ws_log:/ws/log
+      - ros_cache:/home/swarm/.ros
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - ${XAUTHORITY:-/dev/null}:/tmp/.Xauthority:ro
+    devices:
+      - /dev/dri:/dev/dri
+    command: ["./run_v4_mission.sh", "--drones", "4"]
+
+  headless:
+    <<: *common
+    command: ["./run_v4_mission.sh", "--no-gui", "--no-paths", "--viewer", "none", "--drones", "4"]
+
+  test:
+    <<: *common
+    command: ["python3", "-m", "pytest", "-q", "-m", "not slow"]
+
+  shell:
+    <<: *common
+    stdin_open: true
+    tty: true
+    command: ["bash"]
+
+  # Real Pluto drones: they are reached over Wi-Fi, so share the host network stack. The camera page is then
+  # simply http://localhost:8080/ on the host. Dry run (never arms) is the launch default; add dry_run:=false to fly.
+  hardware:
+    <<: *common
+    network_mode: host
+    stdin_open: true
+    tty: true
+    # build first: the install/ volume can predate new entry points (e.g. rgb_estimator_node) after an image update
+    command: ["bash", "-c", "colcon build --symlink-install > /dev/null && source install/setup.bash && exec ros2 launch swarm_v4 hardware_mission.launch.py hardware_config:=/ws/src/swarm_v4/config/hardware.yaml"]
+
+volumes:
+  ws_build:
+  ws_install:
+  ws_log:
+  ros_cache:
+  hw_logs:

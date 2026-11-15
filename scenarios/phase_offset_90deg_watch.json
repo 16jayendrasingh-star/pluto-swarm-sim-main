@@ -1,0 +1,34 @@
+{
+  "_comment": [
+    "VIEWING version of phase_offset_90deg_one_drone: same fault, but the wave runs 45 s instead of 25 s so D3 stays out of phase for about 38 s and you have time to watch it.",
+    "Run it with the 3-D window:  ./watch_phase_offset_90deg.sh      (or: ./run_scenario.sh phase_offset_90deg_watch)",
+    "Fault time t0 is seconds after MISSION_START. In the reference run (4 drones, circle, seed 3) the wave starts at about t+21 s, so the fault hits 7 s into the wave. The wave ends around t+66 s.",
+    "WHAT THE FAULT DOES: from t0 until the wave ends, drone D3's wave reference is shifted by +90 degrees of the wave phase = 90/360 * 6 s = +1.5 s (same per-drone time shift the planner's phase coordinator uses), so BOTH D3's vertical wave (+-0.12 m) and its position on the circle (30 degrees of arc) move ahead of the other three drones.",
+    "WHAT TO WATCH: before the fault all four drones bob up and down one after another around the circle (a travelling wave). At the fault D3 jumps ahead in its cycle: it is suddenly at the wrong height for its place in the wave, and its spacing to its neighbours on the circle changes. The controller then flies it there smoothly, and D3 keeps bobbing 90 degrees out of step until the wave stops.",
+    "The shift is applied after the planner's own reference validation (the planner would otherwise reject it on the circle), see tests/planner/test_phase_fault.py."
+  ],
+  "name": "phase_offset_90deg_watch",
+  "category": "phase",
+  "description": "VIEWING version: D3 runs 90 degrees (1.5 s) ahead of the swarm wave phase from t+28 s, with a 45 s wave so the offset stays visible for about 38 s.",
+  "expected": "EXPECTED: same as phase_offset_90deg_one_drone (COMPLETED; D3 tracking error peaks near 0.3 m right after the step, then returns to about 0.03 m). Only the wave length differs.",
+  "how_to_run": [
+    "./watch_phase_offset_90deg.sh                      # 3-D window, the normal way to watch",
+    "RTF=0.3 ./watch_phase_offset_90deg.sh             # slower than the default 0.5x, easier to follow",
+    "./watch_phase_offset_90deg.sh rviz:=true           # also open RViz (fixed frame: map)",
+    "./run_scenario.sh --dry-run phase_offset_90deg_watch    # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 45 3 true faults_json:='[{\"kind\":\"phase_offset\",\"drone\":\"D3\",\"degrees\":90,\"t0\":28.0}]'"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 45,
+  "seed": 3,
+  "faults": [
+    {
+      "kind": "phase_offset",
+      "drone": "D3",
+      "degrees": 90,
+      "t0": 28.0
+    }
+  ],
+  "launch_args": {}
+}

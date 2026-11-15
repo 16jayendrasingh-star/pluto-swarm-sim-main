@@ -1,0 +1,26 @@
+{
+  "_comment": [
+    "Scenario file for the v4 simulation. JSON has no comments, so this block explains the file.",
+    "Run it with: ./run_scenario.sh plant_slow_motors   (from the workspace root)",
+    "Fault times t0/t1 are seconds after MISSION_START."
+  ],
+  "name": "plant_slow_motors",
+  "category": "dynamics",
+  "description": "Motor time constant 1.6x slower than modelled.",
+  "expected": "EXPECTED (not yet observed, from reading the code): Less phase margin in the attitude loop: possible oscillation or sluggish response.",
+  "how_to_run": [
+    "./run_scenario.sh plant_slow_motors",
+    "GUI=false ./run_scenario.sh plant_slow_motors          # headless",
+    "./run_scenario.sh --dry-run plant_slow_motors          # only print the command",
+    "Manual equivalent: ./run_v4_mission.sh 4 circle 25 3 true motor_tau_scale:=1.6",
+    "Where to look afterwards: sim_logs/scenario_plant_slow_motors_*/mission_v4_n4_report.json  (outcome, faults_logged, events)"
+  ],
+  "drones": 4,
+  "task": "circle",
+  "wave_seconds": 25,
+  "seed": 3,
+  "faults": [],
+  "launch_args": {
+    "motor_tau_scale": 1.6
+  }
+}
