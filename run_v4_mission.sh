@@ -46,7 +46,7 @@
 # slower (achieved_real_time_factor in /swarm/plant_status) and stays valid.
 set -e
 
-DRONES=4; TASK=circle; WAVE=10.0; SEED=3; GUI=true; VIEWER=""; SPEED=""; PATHS=""; TRAIL=""; RVIZ=""; IMGV=""; FAULTS=""
+DRONES=4; TASK=circle; WAVE=10.0; SEED=3; GUI=true; VIEWER="gazebo"; SPEED=""; PATHS=""; TRAIL=""; RVIZ=""; IMGV=""; FAULTS=""
 FORCE="${FORCE:-0}"
 EXTRA=()
 
