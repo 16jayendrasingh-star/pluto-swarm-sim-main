@@ -87,7 +87,11 @@ def main(args=None):
                          ('params_file', ''),   # '' = config/drone_params.yaml (swarm_v4/params.py)
                          # the GCS clock must be synchronised with every drone (clock_sync_node) before the
                          # mission starts and before arming
-                         ('require_clock_sync', True)]:
+                         ('require_clock_sync', True),
+                         # hardware: the real marker side and a preflight sigma gate that fits a webcam
+                         # (defaults = the simulator's values)
+                         ('marker_side_m', float(P.MARKER_SIDE_M)), ('preflight_max_sigma_m', 0.025),
+                         ('preflight_ground_tol_m', 0.08), ('image_width', 1280), ('image_height', 960)]:
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
             self.ids = sorted(g('drone_ids'))
@@ -120,8 +124,12 @@ def main(args=None):
                                    f'k={pc.wave_cycles:g}, rotation period {pc.rotation_period_s:.2f} s, climb '
                                    f'{self.climb:g} m/s')
             cam = CameraConfig(camera_z_m=float(g('camera_height_m')), horizontal_fov_deg=float(g('hfov_deg')),
-                               marker_side_m=P.MARKER_SIDE_M)
-            pc.camera_wave_bounds_xy = cam.visible_bounds(pc.hover_z + pc.wave_amplitude, buffer_m=P.MARKER_SIDE_M * .7)
+                               marker_side_m=float(g('marker_side_m')), width=int(g('image_width')),
+                               height=int(g('image_height')))
+            pc.camera_wave_bounds_xy = cam.visible_bounds(pc.hover_z + pc.wave_amplitude,
+                                                          buffer_m=float(g('marker_side_m')) * .7)
+            self.pf_max_sigma = float(g('preflight_max_sigma_m'))
+            self.pf_ground_tol = float(g('preflight_ground_tol_m'))
             self.pcfg = pc
             self.planner = SwarmPlanner(pc)
             # phase_offset fault: {"kind":"phase_offset","drone":"D3","degrees":90,"t0":28[,"t1":40]}
@@ -412,13 +420,13 @@ def main(args=None):
             if rel > self.pf_timeout and self.preflight_ok < self.pf_frames:
                 self.finish('PREFLIGHT_REJECTED', f'PREFLIGHT_MARKERS_NOT_ACQUIRED_WITHIN_{self.pf_timeout:.0f}S')
                 return
-            if self.preflight_ok >= self.pf_frames and all(max(fused[d].pos_sigma) < 0.025 and
+            if self.preflight_ok >= self.pf_frames and all(max(fused[d].pos_sigma) < self.pf_max_sigma and
                                                            fused[d].status in ('TRACKING', 'PREDICTED') for d in self.ids):
                 pc = self.pcfg
                 obs = {d: fused[d].position.copy() for d in self.ids}
                 mind = min_pairwise_distance([obs[d][:2] for d in self.ids], default=math.inf)   # inf for one drone
                 within = all(pc.x_min + .30 < p[0] < pc.x_max - .30 and pc.y_min + .30 < p[1] < pc.y_max - .30 for p in obs.values())
-                grounded = all(abs(p[2]) < 0.08 for p in obs.values())
+                grounded = all(abs(p[2]) < self.pf_ground_tol for p in obs.values())
                 why = None
                 if mind < self.min_sep - 0.05:
                     why = f'PREFLIGHT_START_SPACING {mind:.3f}'

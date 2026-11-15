@@ -1,0 +1,84 @@
+# =====================================================================================================================
+#  Drone / mission parameters for the REAL test site: a 9 ft x 7 ft floor with a webcam 9 ft above its centre.
+#
+#  Same format and loader as drone_params.yaml (swarm_v4/params.py). Used by default by
+#  launch/hardware_mission.launch.py; override with params_file:=/path.
+#
+#  Why these differ from the simulation defaults:
+#    * arena:  the simulator assumes a 6 m x 6 m floor. Here the planner arena, the controller geofence and the
+#              supervisor's operating area are all derived from the real floor size below.
+#    * heights are low: a webcam with a 70 deg lens sees only about +-0.8 m in y at 0.75 m altitude; higher up
+#              the drones leave the picture. hover + wave amplitude must stay inside the camera's view.
+#    * speeds / accelerations are reduced: the position fix comes through a browser (roughly 0.1-0.2 s old), and
+#              the walls are less than 1.4 m from the centre.
+#  These are STARTING values chosen from geometry. They have not been flown.
+# =====================================================================================================================
+
+arena:
+  size_x_m: 2.7432               # 9 ft
+  size_y_m: 2.1336               # 7 ft
+  max_height_m: 1.60             # planner ceiling; the controller geofence tops out 0.22 m below it
+
+flight:
+  max_speed_mps: 0.35
+  max_accel_xy_mps2: 0.50
+  max_accel_z_mps2: 0.45
+  max_tilt_deg: 10.0
+  hover_height_m: 0.65
+
+formation:
+  spacing_m: 0.62                # >= 0.42 + 4.24 * sigma so the controller's comfort clearance holds at sigma ~0.045 m
+  slot_margin_m: 0.10
+  acquisition_speed_mps: 0.18
+  acquisition_accel_mps2: 0.30
+  acquisition_schedule: parallel
+  safety_early_margin_m: 0.10
+
+wave:
+  amplitude_m: 0.10
+  period_s: 6.0
+  wavelengths_across_formation: 1
+  ramp_s: 3.0
+
+rotation:
+  period_s: 24.0
+  angular_velocity_radps: null
+  ramp_s: 5.0
+
+takeoff:
+  climb_speed_mps: 0.25
+  climb_accel_mps2: 0.30
+  stagger_s: 0.80
+
+landing:
+  sink_mps: 0.22
+  touchdown_sink_mps: 0.08
+  slowdown_height_m: 0.25
+  start_ramp_s: 0.8
+  max_lead_m: 0.12
+  touchdown_height_m: 0.08
+  touchdown_speed_mps: 0.05
+  touchdown_dwell_s: 0.40
+
+pid:
+  pos_kp: [2.0, 2.0, 1.1]
+  pos_ki: [0.0, 0.0, 0.0]
+  vel_kp: [1.25, 1.25, 1.9]
+  vel_ki: [0.15, 0.15, 0.45]
+  vel_kd: [0.2, 0.2, 0.4]
+  derivative_filter_tau_s: 0.06
+  outer_hz: 25.0
+  int_accel_limit_xy: 0.25
+  int_accel_limit_z: 0.30
+  yaw_kp: 1.7
+  yaw_rate_max_radps: 0.7
+
+perception_loss:                 # a browser-fed camera has more latency and jitter than the simulated one
+  coast_s: 0.40
+  hold_gap_s: 0.90
+  lost_gap_s: 1.50
+  hold_timeout_s: 6.0
+
+failsafe:
+  link_loss_hold_s: 0.30
+  link_loss_land_s: 1.00

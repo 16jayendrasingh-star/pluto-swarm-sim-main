@@ -75,6 +75,7 @@ def main(args=None):
             self.baro = {}
             self.att, self.link, self.armed, self.batt, self.rtt = {}, {}, {}, {}, {}
             self.phase = 'IDLE'
+            self.telemetry_seen = False
             self.mission_refs = None     # (recv_t, stamp, {id: (p,v,a)})
             self.ctl_diag = None
             self.ctl_ok = None
@@ -206,7 +207,13 @@ def main(args=None):
             w0 = time.perf_counter()
             now = self.now()
             fused = self.est.all()
-            if fused is None:
+            # Do not start judging the swarm before every drone has reported its armed state at least once. The
+            # supervisor core treats "armed unknown" as armed (the safe reading in flight); at start-up that would
+            # make it latch a LAND on the first, still converging estimates if they arrive before the first
+            # telemetry (seen on the hardware bridge, where the nodes do not start on a common simulated clock).
+            if fused is not None and not self.telemetry_seen:
+                self.telemetry_seen = all(d in self.armed for d in self.ids)
+            if fused is None or not self.telemetry_seen:
                 self.form_pub.publish(json_msg({'status': 'WAITING_FOR_GCS', 'stamp': now, 'source': 'v4_supervisor',
                                                 'rc_owner': {d: 'none' for d in self.ids}}))
                 self.status_pub.publish(json_msg({'stamp': now, 'swarm_mode': self.sup.swarm_mode,

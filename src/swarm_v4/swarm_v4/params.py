@@ -30,6 +30,8 @@ ENV_VAR = 'SWARM_PARAMS_FILE'
 
 # section -> allowed keys (None = value may be null)
 SCHEMA = {
+    # optional: flight volume of the test site (origin = centre of the floor). Absent = the built-in 6 m arena.
+    'arena': {'size_x_m', 'size_y_m', 'max_height_m'},
     'flight': {'max_speed_mps', 'max_accel_xy_mps2', 'max_accel_z_mps2', 'max_tilt_deg', 'hover_height_m'},
     'formation': {'spacing_m', 'slot_margin_m', 'acquisition_speed_mps', 'acquisition_accel_mps2',
                   'acquisition_schedule', 'safety_early_margin_m'},
@@ -117,9 +119,33 @@ def _put(out, d, key, field, conv=float):
         out[field] = conv(d[key])
 
 
+# PlannerConfig.boundary_margin / z_min: the built-in controller geofence (+-2.78 m, 0.42..2.18 m) and supervisor
+# area are the built-in planner arena (+-3 m, 0.2..2.4 m) shrunk by these. An `arena:` section keeps that relation.
+ARENA_BOUNDARY_MARGIN_M = 0.22
+ARENA_Z_MIN_M = 0.20
+
+
+def arena_box(p: dict):
+    """(half x, half y, max height) from the optional `arena` section, or None when it is absent."""
+    a = p.get('arena') or {}
+    if not a:
+        return None
+    missing = [k for k in ('size_x_m', 'size_y_m', 'max_height_m') if a.get(k) is None]
+    if missing:
+        raise ValueError(f'arena: needs size_x_m, size_y_m and max_height_m (missing: {", ".join(missing)})')
+    sx, sy, zmax = float(a['size_x_m']), float(a['size_y_m']), float(a['max_height_m'])
+    if min(sx, sy) < 1.0 or not 0.8 <= zmax <= 20.0:
+        raise ValueError('arena: size_x_m / size_y_m must be >= 1 m and max_height_m within 0.8..20 m')
+    return sx / 2.0, sy / 2.0, zmax
+
+
 def planner_overrides(p: dict) -> dict:
     """PlannerConfig keyword overrides."""
     out = {}
+    box = arena_box(p)
+    if box is not None:
+        hx, hy, zmax = box
+        out.update(x_min=-hx, x_max=hx, y_min=-hy, y_max=hy, z_max=zmax)
     fl, fo, wv, ro = (p.get(s, {}) for s in ('flight', 'formation', 'wave', 'rotation'))
     _put(out, fl, 'max_speed_mps', 'velocity_max')
     _put(out, fl, 'max_accel_xy_mps2', 'accel_max')
@@ -151,6 +177,12 @@ def controller_overrides(p: dict) -> dict:
     import numpy as np
 
     out = {}
+    box = arena_box(p)
+    if box is not None:      # geofence = arena shrunk by the planner's boundary margin (as the built-in values are)
+        hx, hy, zmax = box
+        m = ARENA_BOUNDARY_MARGIN_M
+        out['min_xyz'] = (-hx + m, -hy + m, ARENA_Z_MIN_M + m)
+        out['max_xyz'] = (hx - m, hy - m, zmax - m)
     fl, pid = p.get('flight', {}), p.get('pid', {})
     _put(out, fl, 'max_speed_mps', 'max_vel')
     _put(out, fl, 'max_accel_xy_mps2', 'max_accel_xy')
@@ -169,6 +201,12 @@ def controller_overrides(p: dict) -> dict:
 def supervisor_overrides(p: dict) -> dict:
     """controller.supervisor.SupervisorConfig keyword overrides."""
     out = {}
+    box = arena_box(p)
+    if box is not None:
+        hx, hy, zmax = box
+        m = ARENA_BOUNDARY_MARGIN_M
+        out['area'] = (-hx + m, hx - m, -hy + m, hy - m)
+        out['z_range'] = (-0.10, zmax - 0.20)
     la, pl = p.get('landing', {}), p.get('perception_loss', {})
     _put(out, la, 'sink_mps', 'land_sink_mps')
     _put(out, la, 'touchdown_sink_mps', 'land_touchdown_sink_mps')

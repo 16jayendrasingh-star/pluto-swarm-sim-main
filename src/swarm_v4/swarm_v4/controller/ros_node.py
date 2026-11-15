@@ -83,6 +83,9 @@ def main():
             self.declare_parameter('max_reference_age_s', 0.12)
             self.declare_parameter('max_estimator_age_s', 0.15)
             self.declare_parameter('max_heading_age_s', 0.15)
+            # hardware: a single webcam localises less sharply than the simulated RGB-D camera. 0 = keep core.Config
+            # default (0.03 m). The safety layer still widens every clearance by uncertainty_k * sigma.
+            self.declare_parameter('max_sigma_m', 0.0)
             self.declare_parameter('hover_rc_preflight_placeholder', 1500.0)
             self.declare_parameter('rc_per_rad', 350.0)  # PROVISIONAL RC mapping (core.Config / QuadParameters)
             self.declare_parameter('rc_per_mps2_thrust', 75.0)
@@ -114,6 +117,8 @@ def main():
             cfg.max_reference_age_s = float(self.get_parameter('max_reference_age_s').value)
             cfg.max_packet_age_s = float(self.get_parameter('max_estimator_age_s').value)
             cfg.max_heading_age_s = float(self.get_parameter('max_heading_age_s').value)
+            if float(self.get_parameter('max_sigma_m').value) > 0:
+                cfg.max_sigma_m = float(self.get_parameter('max_sigma_m').value)
             cfg.hover_rc = float(self.get_parameter('hover_rc_preflight_placeholder').value)
             cfg.rc_per_rad_roll = cfg.rc_per_rad_pitch = float(self.get_parameter('rc_per_rad').value)
             cfg.rc_per_mps2_thrust = float(self.get_parameter('rc_per_mps2_thrust').value)
