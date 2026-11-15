@@ -1,4 +1,4 @@
-# Inter IIT Swarm — v4 Simulation Framework
+#  v4 Simulation Framework
 
 > **⚠️ SIMULATION ONLY.** No hardware bridge, no real arming. All plant parameters, camera models, and RC-mapping numbers are **PROVISIONAL** — they must be measured on real hardware before any flight claim.
 
