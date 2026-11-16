@@ -22,12 +22,50 @@ ENV_VAR = 'SWARM_HARDWARE_CONFIG'
 # exactly as if camera.allow_nominal_intrinsics were true in the file. A calibration file that IS set is still used.
 # Set by `hardware_mission.launch.py skip_calibration:=true` or docker compose SKIP_CAMERA_CALIBRATION=true.
 SKIP_CALIBRATION_ENV = 'SWARM_SKIP_CAMERA_CALIBRATION'
+# Fly the FIRST k drones listed in the file: comma list D1..Dk, e.g. "D1" (one drone) or "D1,D2". Ids must stay
+# consecutive (validator rule), so another physical drone flies alone by putting its ip / marker_id under D1.
+# Empty = every listed drone. The mission requires every SELECTED drone at preflight, so a 1-drone flight with the
+# 4-drone hardware.yaml needs SWARM_HARDWARE_DRONES=D1. Only the selected drones' IPs must be set.
+# Set by `hardware_mission.launch.py drones:=D1`, `hw_preflight --drones D1` or docker compose HARDWARE_DRONES=D1.
+DRONES_ENV = 'SWARM_HARDWARE_DRONES'
 FT_TO_M = 0.3048
 
 
 def calibration_bypassed() -> bool:
     """True when the environment asks to run without a camera calibration file (see SKIP_CALIBRATION_ENV)."""
     return os.environ.get(SKIP_CALIBRATION_ENV, '').strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def selected_drones(value: str | None = None) -> list[str]:
+    """Drone ids chosen with DRONES_ENV (or `value`): "D1, d3" -> ['D1', 'D3']; [] = no selection (all drones)."""
+    raw = os.environ.get(DRONES_ENV, '') if value is None else value
+    out = []
+    for tok in str(raw).replace(';', ',').split(','):
+        tok = tok.strip()
+        if tok:
+            tok = 'D' + tok[1:] if tok[0] in 'dD' else ('D' + tok if tok.isdigit() else tok)   # "1"/"d1" -> "D1"
+            if tok not in out:
+                out.append(tok)
+    return out
+
+
+def _select_drones(data: dict, source: str) -> dict:
+    """Keep only the drones chosen with DRONES_ENV (unchanged when nothing is selected)."""
+    sel = selected_drones()
+    drones_in = data.get('drones')
+    if not sel or not isinstance(drones_in, dict):
+        return data
+    listed = {str(d): d for d in drones_in}
+    missing = [d for d in sel if d not in listed]
+    if missing:
+        raise HardwareConfigError(f'{DRONES_ENV}={",".join(sel)}: {", ".join(missing)} not in {source} '
+                                  f'(listed drones: {", ".join(listed) or "none"})')
+    want = [f'D{k}' for k in range(1, len(sel) + 1)]
+    if sorted(sel, key=lambda s: (len(s), s)) != want:
+        raise HardwareConfigError(f'{DRONES_ENV}={",".join(sel)}: drone ids must stay consecutive, select '
+                                  f'{",".join(want)}. To fly another physical drone, put its ip / marker_id under '
+                                  f'{want[-1] if len(want) == 1 else "those ids"} in {source}')
+    return {**data, 'drones': {d: drones_in[listed[d]] for d in sel}}
 
 # Per-drone entry (the `drones:` map is keyed by drone id D1..Dn).
 DRONE_DEFAULTS = {
@@ -414,11 +452,13 @@ def load_hardware_config(path: str = '', require_complete: bool = False) -> dict
             raise HardwareConfigError(f'{resolved}: not valid YAML: {exc}') from exc
     if not isinstance(data, dict):
         raise HardwareConfigError(f'{resolved}: top level must be a mapping')
+    data = _select_drones(data, resolved)
     bypass = calibration_bypassed()
     if bypass and isinstance(data.get('camera', {}), dict):
         data = {**data, 'camera': {**(data.get('camera') or {}), 'allow_nominal_intrinsics': True}}
     cfg = build_config(data, require_complete, resolved)
     cfg['_calibration_bypassed'] = bool(bypass and not cfg['camera']['calibration_file'])
+    cfg['_drone_selection'] = selected_drones()
     cal = cfg['camera']['calibration_file']
     if cal:                                    # relative calibration paths are relative to the config file
         cal = os.path.expanduser(cal)

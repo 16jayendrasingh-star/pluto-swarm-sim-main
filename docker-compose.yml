@@ -7,6 +7,7 @@
 #   docker compose run --rm test        # offline test suite
 #   CAMERA_MODE=rgb docker compose run --rm headless   # same mission with the RGB-only camera pipeline (one image, both modes)
 #   docker compose run --rm hardware    # real-drone bridge (host networking, dry run by default)
+#   HARDWARE_DRONES=D1 docker compose up hardware   # ONE drone: fly only D1 of the drones listed in hardware.yaml
 #
 # The source tree is bind-mounted at /ws so edits on the host take effect immediately.
 # build/ install/ log/ live in named volumes so host and container builds never mix.
@@ -38,6 +39,9 @@ x-common: &common
     # hardware only: true = run without a camera calibration file (nominal lens, marker-size depth; TEST USE)
     #   SKIP_CAMERA_CALIBRATION=true docker compose up hardware
     - SWARM_SKIP_CAMERA_CALIBRATION=${SKIP_CAMERA_CALIBRATION:-false}
+    # hardware only: fly the first drones of hardware.yaml, comma list (D1 = one drone, D1,D2 = two).
+    # Empty = every listed drone.   HARDWARE_DRONES=D1 docker compose up hardware
+    - SWARM_HARDWARE_DRONES=${HARDWARE_DRONES:-}
 
 services:
   # DEFAULT 3-D window: a virtual desktop shown in your browser. Works on Docker Desktop and native Docker alike.

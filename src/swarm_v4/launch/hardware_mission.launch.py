@@ -15,6 +15,8 @@ arena, RC maps). The launch refuses to start while that file is incomplete and l
   dry_run:=true (DEFAULT)   the drones are never armed and no stick commands are sent; the rest runs for real
   dry_run:=false            arm commands and RC are sent to the drones
   skip_calibration:=true    run without a camera calibration file (nominal lens; TEST USE, positions biased)
+  drones:=D1                fly only the first drones of the config (D1, or D1,D2 ...; empty = all listed).
+                            Preflight requires EVERY flown drone, so one drone on the floor needs drones:=D1.
 """
 import json
 import math
@@ -51,12 +53,15 @@ def _start(context):
     from swarm_v4.hardware.config import load_hardware_config
     from swarm_v4.params import load_params
 
-    from swarm_v4.hardware.config import SKIP_CALIBRATION_ENV
+    from swarm_v4.hardware.config import DRONES_ENV, SKIP_CALIBRATION_ENV, selected_drones
 
     L = lambda k: LaunchConfiguration(k).perform(context)
     dry_run = parse_bool(L('dry_run'))
     skip_cal = parse_bool(L('skip_calibration'))
-    pre = []
+    selection = ','.join(selected_drones(L('drones')))
+    # same pattern as skip_calibration: this process and every node load the config with the same selection
+    os.environ[DRONES_ENV] = selection
+    pre = [SetEnvironmentVariable(DRONES_ENV, selection)]
     if skip_cal:
         # this process loads the config below; the nodes load it again, so they get the switch through their env
         os.environ[SKIP_CALIBRATION_ENV] = '1'
@@ -100,7 +105,7 @@ def _start(context):
     nodes = [
         *pre,
         LogInfo(msg=f'HARDWARE mission: {len(ids)} drones {ids}, config {config_path}, params {params_file}, '
-                    f'logs {run_dir}'),
+                    f'logs {run_dir}' + (f' (selected with drones:={selection})' if selection else '')),
         LogInfo(msg='DRY RUN: drones will NOT be armed (dry_run:=false to fly)' if dry_run else
                     '*** LIVE: drones WILL be armed and flown ***'),
         Node(package='swarm_v4', executable='pluto_bridge_node', name='swarm_pluto_bridge', output='screen',
@@ -178,6 +183,9 @@ def generate_launch_description():
           description='true = run without camera.calibration_file: nominal lens model, depth from marker size + '
                       'barometer (positions biased; TEST USE). A calibration file that is set is still used. '
                       'Default: env SWARM_SKIP_CAMERA_CALIBRATION, else false'),
+        A('drones', default_value=EnvironmentVariable('SWARM_HARDWARE_DRONES', default_value=''),
+          description='fly only these drones of the hardware config, consecutive comma list (D1 = one drone, '
+                      'D1,D2 = two). Empty = every listed drone. Default: env SWARM_HARDWARE_DRONES'),
         A('task', default_value='circle', description='circle | line | both | comma list'),
         A('wave_seconds', default_value='10.0', description='travelling-wave duration per formation'),
         A('max_seconds', default_value='120.0', description='mission time limit after MISSION_START (then land)'),

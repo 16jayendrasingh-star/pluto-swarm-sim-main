@@ -61,6 +61,12 @@ No camera calibration file yet? `SKIP_CAMERA_CALIBRATION=true docker compose up 
 `$env:SKIP_CAMERA_CALIBRATION="true"` first) runs on the nominal lens model, with depth from the marker size and the
 barometer. Positions are biased (worst near the image edges): test use only. Same switch: launch argument
 `skip_calibration:=true`, or `hw_preflight --skip-calibration`.
+
+Fewer drones than `hardware.yaml` lists (e.g. ONE drone)? Preflight requires every drone it flies, so select them:
+`HARDWARE_DRONES=D1 docker compose up hardware` (PowerShell: `$env:HARDWARE_DRONES="D1"` first; `D1,D2` for two).
+Ids must stay consecutive from D1: to fly another physical drone alone, put its `ip` / `marker_id` under `D1`.
+Only the selected drones' IPs must be set. Same switch: launch argument `drones:=D1`, or `hw_preflight --drones D1`.
+One drone in simulation needs no switch: `./run_v4_mission.sh -n 1` (any task).
 The camera is opened by the browser on the host, not by the container.
 
 ## Notes

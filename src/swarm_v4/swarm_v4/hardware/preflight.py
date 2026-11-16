@@ -17,7 +17,7 @@ import sys
 import time
 
 from . import camera_model as CM
-from .config import SKIP_CALIBRATION_ENV, HardwareConfigError, load_hardware_config
+from .config import DRONES_ENV, SKIP_CALIBRATION_ENV, HardwareConfigError, load_hardware_config, selected_drones
 from .pluto_link import PlutoLink
 
 
@@ -100,7 +100,11 @@ def main(argv=None):
     ap.add_argument('--watch', action='store_true', help='keep printing attitude / heading (Ctrl+C to stop)')
     ap.add_argument('--skip-calibration', action='store_true',
                     help='accept a missing camera calibration file (nominal lens model; TEST USE)')
+    ap.add_argument('--drones', default=None,
+                    help='check only these drones of the config, comma list (e.g. D1); default: env SWARM_HARDWARE_DRONES')
     args = ap.parse_args(argv)
+    if args.drones is not None:
+        os.environ[DRONES_ENV] = ','.join(selected_drones(args.drones))
     if args.skip_calibration:
         os.environ[SKIP_CALIBRATION_ENV] = '1'
     try:
