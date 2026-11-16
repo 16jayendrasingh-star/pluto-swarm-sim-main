@@ -89,6 +89,10 @@ answers a sync probe only after a real MSP exchange with that drone, so the "syn
 * Marker convention: the marker's **top edge faces the drone's nose** (else set `marker_yaw_offset_deg`).
 * Calibration file: OpenCV / ROS `camera_info` YAML or JSON. It is rescaled to the delivered resolution if the
   aspect ratio matches; otherwise perception stays not-ready.
+* No calibration yet: `skip_calibration:=true` (or env `SWARM_SKIP_CAMERA_CALIBRATION=true`, docker compose
+  `SKIP_CAMERA_CALIBRATION=true`, `hw_preflight --skip-calibration`) behaves like `camera.allow_nominal_intrinsics: true`
+  without editing the file: nominal `nominal_hfov_deg` lens, no distortion, depth from marker size + barometer.
+  A calibration file that is set is still used. Positions are biased: test use only.
 * Optional floor tags refine the camera pose at start-up (`camera.floor_tags*`).
 * The page shows the detection overlay, drone links and mission phase. With `camera.token` set and
   `?token=...` in the URL it also offers **Land all** and **KILL**.

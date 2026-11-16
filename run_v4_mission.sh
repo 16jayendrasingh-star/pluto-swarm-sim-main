@@ -158,7 +158,8 @@ mkdir -p "$RUN_DIR"
 echo "=========================================================="
 echo " v4 mission  drones=$DRONES task=$TASK wave=${WAVE}s seed=$SEED gui=$GUI viewer=$VIEWER camera=$CAMERA_MODE speed=${SPEED:-1x (default)}"
 echo " run folder: $RUN_DIR"
-echo " first start calibrates the RGB-D camera (~1 min, then cached in ~/.ros/swarm_v4)"
+echo " first start calibrates the RGB-D camera (~2 min, drones stay on the ground until it finishes;"
+echo " cached in ~/.ros/swarm_v4 afterwards; 'docker compose down -v' deletes the cache)"
 if [ "$GUI" = true ] && [ "${PATHS:-true}" = true ]; then
 echo " window legend: bright line = where each drone ACTUALLY went | dark line = DESIRED path | dark ball = target now"
 fi

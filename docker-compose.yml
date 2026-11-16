@@ -35,6 +35,9 @@ x-common: &common
     # camera pipeline for the simulation scripts: rgbd (default, depth camera) | rgb (RGB-only camera, e.g. C920).
     # One image serves both: CAMERA_MODE=rgb docker compose run --rm headless
     - CAMERA_MODE=${CAMERA_MODE:-rgbd}
+    # hardware only: true = run without a camera calibration file (nominal lens, marker-size depth; TEST USE)
+    #   SKIP_CAMERA_CALIBRATION=true docker compose up hardware
+    - SWARM_SKIP_CAMERA_CALIBRATION=${SKIP_CAMERA_CALIBRATION:-false}
 
 services:
   # DEFAULT 3-D window: a virtual desktop shown in your browser. Works on Docker Desktop and native Docker alike.
@@ -82,11 +85,16 @@ services:
     tty: true
     command: ["bash"]
 
-  # Real Pluto drones: they are reached over Wi-Fi, so share the host network stack. The camera page is then
-  # simply http://localhost:8080/ on the host. Dry run (never arms) is the launch default; add dry_run:=false to fly.
+  # Real Pluto drones: the container opens outbound TCP to each drone (port 23), which works through Docker's NAT,
+  # so no host networking is needed. The camera page is published on http://localhost:8080/ on the host.
+  # (network_mode: host is NOT used: Docker Desktop only forwards it when "host networking" is enabled in its settings,
+  #  and then the camera page is unreachable from the host.) Dry run (never arms) is the launch default.
+  # Start with `docker compose up hardware` (or `docker compose run --rm --service-ports hardware`: plain `run`
+  # does not publish ports).
   hardware:
     <<: *common
-    network_mode: host
+    ports:
+      - "127.0.0.1:8080:8080"
     stdin_open: true
     tty: true
     # build first: the install/ volume can predate new entry points (e.g. rgb_estimator_node) after an image update

@@ -18,7 +18,16 @@ import os
 import re
 
 ENV_VAR = 'SWARM_HARDWARE_CONFIG'
+# Testing switch: 1/true = run WITHOUT a camera calibration file (nominal lens model, marker-size range for depth),
+# exactly as if camera.allow_nominal_intrinsics were true in the file. A calibration file that IS set is still used.
+# Set by `hardware_mission.launch.py skip_calibration:=true` or docker compose SKIP_CAMERA_CALIBRATION=true.
+SKIP_CALIBRATION_ENV = 'SWARM_SKIP_CAMERA_CALIBRATION'
 FT_TO_M = 0.3048
+
+
+def calibration_bypassed() -> bool:
+    """True when the environment asks to run without a camera calibration file (see SKIP_CALIBRATION_ENV)."""
+    return os.environ.get(SKIP_CALIBRATION_ENV, '').strip().lower() in ('1', 'true', 'yes', 'on')
 
 # Per-drone entry (the `drones:` map is keyed by drone id D1..Dn).
 DRONE_DEFAULTS = {
@@ -405,7 +414,11 @@ def load_hardware_config(path: str = '', require_complete: bool = False) -> dict
             raise HardwareConfigError(f'{resolved}: not valid YAML: {exc}') from exc
     if not isinstance(data, dict):
         raise HardwareConfigError(f'{resolved}: top level must be a mapping')
+    bypass = calibration_bypassed()
+    if bypass and isinstance(data.get('camera', {}), dict):
+        data = {**data, 'camera': {**(data.get('camera') or {}), 'allow_nominal_intrinsics': True}}
     cfg = build_config(data, require_complete, resolved)
+    cfg['_calibration_bypassed'] = bool(bypass and not cfg['camera']['calibration_file'])
     cal = cfg['camera']['calibration_file']
     if cal:                                    # relative calibration paths are relative to the config file
         cal = os.path.expanduser(cal)

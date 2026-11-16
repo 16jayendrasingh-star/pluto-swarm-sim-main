@@ -18,16 +18,16 @@ arena:                           # world frame: origin = centre of the floor, x 
 
 drones:                          # one entry per drone, ids D1..Dn (n = number of entries)
   D1:
-    ip: null                     # <-- SITE  station-mode IP of this drone on the router
+    ip: 192.168.0.122            # <-- SITE  station-mode IP on the router (pluto_1, test ESP32 clone)
     port: 23                     # Pluto MSP-over-TCP port
     marker_id: 0                 # ArUco id on top of this drone
     marker_yaw_offset_deg: 0.0   # 0 = the marker's top edge faces the drone's nose (CCW positive, seen from above)
     roll_trim: 0                 # RC counts added to roll  (drift correction, measure in hover)
     pitch_trim: 0                # RC counts added to pitch
     hover_throttle: null         # only for rc.throttle.mode: direct
-  D2: {ip: null, port: 23, marker_id: 1}     # <-- SITE
-  D3: {ip: null, port: 23, marker_id: 2}     # <-- SITE
-  D4: {ip: null, port: 23, marker_id: 3}     # <-- SITE
+  D2: {ip: 192.168.0.118, port: 23, marker_id: 1}     # <-- SITE  pluto_2 (test ESP32 clone)
+  D3: {ip: 192.168.0.101, port: 23, marker_id: 2}     # <-- SITE  pluto_3 (test ESP32 clone)
+  D4: {ip: 192.168.0.159, port: 23, marker_id: 3}     # <-- SITE  pluto_4 (test ESP32 clone)
 
 link:
   rc_hz: 50.0                    # MSP_SET_RAW_RC stream rate per drone
@@ -106,6 +106,7 @@ camera:
   jpeg_quality: 0.8
   calibration_file: null         # <-- SITE  intrinsics of the webcam (OpenCV / ROS camera_info YAML or JSON)
   allow_nominal_intrinsics: false  # true = fly without a calibration on a nominal lens model (positions biased)
+                                 # (or leave false and start with skip_calibration:=true / SKIP_CAMERA_CALIBRATION=true)
   nominal_hfov_deg: 70.4         # Logitech C920 at 16:9
   mount_x_m: 0.0                 # lens position; the camera looks straight down from the centre of the ceiling
   mount_y_m: 0.0

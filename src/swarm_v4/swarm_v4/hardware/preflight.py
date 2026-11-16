@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import sys
 import time
 
 from . import camera_model as CM
-from .config import HardwareConfigError, load_hardware_config
+from .config import SKIP_CALIBRATION_ENV, HardwareConfigError, load_hardware_config
 from .pluto_link import PlutoLink
 
 
@@ -97,7 +98,11 @@ def main(argv=None):
     ap.add_argument('--config', default='', help='hardware.yaml (default: SWARM_HARDWARE_CONFIG or the packaged one)')
     ap.add_argument('--seconds', type=float, default=2.5, help='how long to listen to each drone')
     ap.add_argument('--watch', action='store_true', help='keep printing attitude / heading (Ctrl+C to stop)')
+    ap.add_argument('--skip-calibration', action='store_true',
+                    help='accept a missing camera calibration file (nominal lens model; TEST USE)')
     args = ap.parse_args(argv)
+    if args.skip_calibration:
+        os.environ[SKIP_CALIBRATION_ENV] = '1'
     try:
         cfg = load_hardware_config(args.config, require_complete=True)
     except HardwareConfigError as exc:

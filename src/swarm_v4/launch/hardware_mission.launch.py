@@ -14,6 +14,7 @@ arena, RC maps). The launch refuses to start while that file is incomplete and l
 
   dry_run:=true (DEFAULT)   the drones are never armed and no stick commands are sent; the rest runs for real
   dry_run:=false            arm commands and RC are sent to the drones
+  skip_calibration:=true    run without a camera calibration file (nominal lens; TEST USE, positions biased)
 """
 import json
 import math
@@ -22,7 +23,7 @@ import time
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction, SetEnvironmentVariable
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import EnvironmentVariable, LaunchConfiguration
 from launch_ros.actions import Node
 
 from swarm_v4.run_options import parse_bool
@@ -50,9 +51,21 @@ def _start(context):
     from swarm_v4.hardware.config import load_hardware_config
     from swarm_v4.params import load_params
 
+    from swarm_v4.hardware.config import SKIP_CALIBRATION_ENV
+
     L = lambda k: LaunchConfiguration(k).perform(context)
     dry_run = parse_bool(L('dry_run'))
+    skip_cal = parse_bool(L('skip_calibration'))
+    pre = []
+    if skip_cal:
+        # this process loads the config below; the nodes load it again, so they get the switch through their env
+        os.environ[SKIP_CALIBRATION_ENV] = '1'
+        pre.append(SetEnvironmentVariable(SKIP_CALIBRATION_ENV, '1'))
     cfg = load_hardware_config(L('hardware_config').strip(), require_complete=True)     # raises with every problem
+    if cfg.get('_calibration_bypassed'):
+        pre.append(LogInfo(msg='*** CAMERA CALIBRATION BYPASSED (skip_calibration): nominal '
+                               f'{cfg["camera"]["nominal_hfov_deg"]} deg lens, no distortion; depth = marker-size '
+                               'range + barometer. Positions are biased, worst near the image edges. TEST USE ONLY ***'))
     config_path = cfg['_path']
     ids = list(cfg['drones'])
     check_drone_count(len(ids), 'hardware config drones')
@@ -85,6 +98,7 @@ def _start(context):
     common = {'drone_ids': ids, 'use_sim_time': False}
     hw = {'hardware_config': config_path, 'require_complete': True}
     nodes = [
+        *pre,
         LogInfo(msg=f'HARDWARE mission: {len(ids)} drones {ids}, config {config_path}, params {params_file}, '
                     f'logs {run_dir}'),
         LogInfo(msg='DRY RUN: drones will NOT be armed (dry_run:=false to fly)' if dry_run else
@@ -160,6 +174,10 @@ def generate_launch_description():
           description='rgb = RGB-only estimator (pixel ray + marker-size range + barometer); legacy = original estimator'),
         A('dry_run', default_value='true',
           description='true = never arm, never send stick commands (everything else runs). false = FLY'),
+        A('skip_calibration', default_value=EnvironmentVariable('SWARM_SKIP_CAMERA_CALIBRATION', default_value='false'),
+          description='true = run without camera.calibration_file: nominal lens model, depth from marker size + '
+                      'barometer (positions biased; TEST USE). A calibration file that is set is still used. '
+                      'Default: env SWARM_SKIP_CAMERA_CALIBRATION, else false'),
         A('task', default_value='circle', description='circle | line | both | comma list'),
         A('wave_seconds', default_value='10.0', description='travelling-wave duration per formation'),
         A('max_seconds', default_value='120.0', description='mission time limit after MISSION_START (then land)'),

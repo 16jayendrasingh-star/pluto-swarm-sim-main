@@ -50,11 +50,17 @@ Details and measurements: `docs/RGB_ESTIMATOR.md`.
 ```bash
 # 1. put drone IPs + camera calibration into src/swarm_v4/config/hardware.yaml (or a copy under this folder)
 docker compose run --rm shell ros2 run swarm_v4 hw_preflight --config /ws/src/swarm_v4/config/hardware.yaml
-docker compose run --rm hardware                  # DRY RUN (never arms). Open http://localhost:8080/ on the host.
-docker compose run --rm hardware ros2 launch swarm_v4 hardware_mission.launch.py \
+docker compose up hardware                        # DRY RUN (never arms). Open http://localhost:8080/ on the host.
+docker compose run --rm --service-ports hardware ros2 launch swarm_v4 hardware_mission.launch.py \
     hardware_config:=/ws/src/swarm_v4/config/hardware.yaml dry_run:=false     # flies; read docs/HARDWARE_INTERFACE.md first
 ```
-The `hardware` service uses `network_mode: host` so the container sees the Wi-Fi network your drones are on.
+The `hardware` service reaches the drones with outbound TCP through Docker's NAT and publishes the camera page on
+`127.0.0.1:8080`. Use `up`, or `run --service-ports`: plain `run` does not publish ports.
+
+No camera calibration file yet? `SKIP_CAMERA_CALIBRATION=true docker compose up hardware` (PowerShell:
+`$env:SKIP_CAMERA_CALIBRATION="true"` first) runs on the nominal lens model, with depth from the marker size and the
+barometer. Positions are biased (worst near the image edges): test use only. Same switch: launch argument
+`skip_calibration:=true`, or `hw_preflight --skip-calibration`.
 The camera is opened by the browser on the host, not by the container.
 
 ## Notes
