@@ -39,8 +39,8 @@ def _start(context):
     path_markers = parse_bool(marker_txt) if marker_txt else _b(L('rviz'))   # default: with RViz
     task = L('task').strip().lower()
     tasks = ['circle', 'line'] if task == 'both' else [t.strip() for t in task.split(',') if t.strip()]
-    if not tasks or any(t not in ('circle', 'line') for t in tasks):
-        raise ValueError('task must be circle, line, both, or a comma list such as line,circle')
+    if tasks != ['hover'] and (not tasks or any(t not in ('circle', 'line') for t in tasks)):
+        raise ValueError('task must be hover, circle, line, both, or a comma list such as line,circle')
     ids = [f'D{i+1}' for i in range(n)]
     seed = int(L('seed'))
     faults = L('faults_json')
@@ -54,9 +54,19 @@ def _start(context):
     viewer = L('viewer') if gui else 'none'
     run_dir = L('log_dir') or os.path.expanduser(f'~/swarm_sim_logs/v4_n{n}_seed{seed}')
     cam_h, hfov = float(L('camera_height_m')), float(L('hfov_deg'))
+    camera_mode = L('camera_mode').strip().lower()      # rgbd (default, unchanged pipeline) | rgb (RGB-only pipeline)
+    if camera_mode not in ('rgbd', 'rgb'):
+        raise ValueError(f"camera_mode must be 'rgbd' or 'rgb' (got {camera_mode!r})")
+    rgb = camera_mode == 'rgb'
+    # per-drone clock offsets (seconds): one value for all drones, or a comma list with one per drone
+    clock_offsets = [float(x) for x in L('drone_clock_offset_s').split(',') if x.strip()] or [0.0]
     # The v4 plant is the /clock source (simulated time advances only with physics steps, so host stalls pause the
     # simulation instead of looking like 2 s sensor dropouts). Every other node runs on that clock.
     common = {'drone_ids': ids, 'use_sim_time': True}
+    # drone / mission parameters (speeds, wave, rotation, takeoff, landing, PID): one YAML for executive, supervisor
+    # and controller. '' = src/swarm_v4/config/drone_params.yaml (resolved and validated here so a typo fails now)
+    from swarm_v4.params import load_params
+    params_file = load_params(L('params_file').strip()).get('_path', '')   # absolute path ('' = built-in defaults)
 
     nodes = [
         Node(package='swarm_v4', executable='v4_plant_node', name='swarm_v4_plant', output='screen',
@@ -73,23 +83,35 @@ def _start(context):
                           'wind_x': float(L('wind_x')), 'wind_y': float(L('wind_y')),
                           'baro_report_sigma_m': float(L('baro_report_sigma_m')),
                           'heading_zero': _b(L('heading_zero')),
+                          'drone_clock_offset_s': clock_offsets, 'camera_height_m': cam_h,
                           'gust_sd_mps': float(L('gust_sd_mps'))}]),
+        # GCS <-> drone clock synchronisation: must report `synced` before the executive starts the mission
+        Node(package='swarm_v4', executable='clock_sync_node', name='swarm_clock_sync', output='screen',
+             parameters=[common]),
         Node(package='swarm_v4', executable='v4_rgbd_camera_node', name='swarm_v4_rgbd_camera', output='screen',
              parameters=[{**common, 'seed': seed, 'camera_hz': float(L('camera_hz')), 'camera_height_m': cam_h,
                           'latency_s': float(L('camera_latency_s')), 'latency_jitter_s': 0.0,  # zero-latency camera (emulates per-drone parallel capture)
                           'hfov_deg': hfov, 'render_workers': int(L('render_workers')),
                           'hide_camera': _b(L('hide_camera')), 'faults_json': faults}]),
-        Node(package='swarm_v4', executable='v4_perception_node', name='swarm_v4_perception', output='screen',
-             parameters=[{**common, 'faults_json': faults}]),
-        Node(package='swarm_v4', executable='estimator_node', name='swarm_gcs_v4', output='screen',
-             parameters=[{**common, 'command_delay_s': lead, 'v4_mode': True,
-                          'ready_max_xy_age_s': 0.25, 'ready_max_z_age_s': 0.25}]),
+        # camera_mode:=rgbd (default) -> the RGB-D perception + estimator, exactly as before.
+        # camera_mode:=rgb            -> RGB-only perception (colour image, no depth) + ray/range/baro estimator.
+        # Both publish the same detections / estimated_state / estimator_health topics.
+        *(([Node(package='swarm_v4', executable='v4_rgb_perception_node', name='swarm_v4_rgb_perception',
+                 output='screen', parameters=[{**common, 'faults_json': faults}]),
+            Node(package='swarm_v4', executable='rgb_estimator_node', name='swarm_gcs_rgb', output='screen',
+                 parameters=[{**common, 'command_delay_s': lead}])]) if rgb else
+          ([Node(package='swarm_v4', executable='v4_perception_node', name='swarm_v4_perception', output='screen',
+                 parameters=[{**common, 'faults_json': faults}]),
+            Node(package='swarm_v4', executable='estimator_node', name='swarm_gcs_v4', output='screen',
+                 parameters=[{**common, 'command_delay_s': lead, 'v4_mode': True,
+                              'ready_max_xy_age_s': 0.25, 'ready_max_z_age_s': 0.25}])])),
         Node(package='swarm_v4', executable='v4_executive_node', name='swarm_v4_executive', output='screen',
              parameters=[{**common, 'tasks': tasks, 'wave_seconds': wave, 'max_seconds': max_s, 'command_delay_s': lead,
                           'camera_height_m': cam_h, 'hfov_deg': hfov, 'report_dir': run_dir,
-                          'faults_json': faults}]),
+                          'faults_json': faults, 'params_file': params_file,
+                          **({'preflight_max_sigma_m': 0.04, 'planner_sigma_axes': 'xy'} if rgb else {})}]),
         Node(package='swarm_v4', executable='v4_supervisor_node', name='swarm_v4_supervisor', output='screen',
-             parameters=[{**common, 'command_delay_s': lead}]),
+             parameters=[{**common, 'command_delay_s': lead, 'params_file': params_file}]),
         # v4 executive builds the controller with flight_ready forced True and no source-age gate: the core's own
         # phase-dependent sigma / packet-age limits (HOLD/LAND accept a coasting estimator) are the gate.
         Node(package='swarm_v4', executable='controller_node', name='swarm_cascaded_controller',
@@ -98,9 +120,10 @@ def _start(context):
                           'require_source_ages': False, 'max_xy_observation_age_s': 2.5,
                           'max_z_observation_age_s': 2.5, 'max_estimator_age_s': 0.15, 'max_reference_age_s': 0.12,
                           'max_heading_age_s': 0.15, 'hover_rc_preflight_placeholder': 1500.0, 'rc_per_rad': 350.0,
-                          'rc_per_mps2_thrust': 75.0, 'fallback_hover_on_block': True,
+                          'rc_per_mps2_thrust': 75.0, 'fallback_hover_on_block': True, 'params_file': params_file,
                           'tick_on_estimate': _b(L('tick_on_estimate')),
-                          'compute_deadline_s': float(L('compute_deadline_s'))}]),
+                          'compute_deadline_s': float(L('compute_deadline_s')),
+                          **({'max_sigma_m': 0.05, 'sigma_axes': 'xy'} if rgb else {})}]),
         Node(package='swarm_v4', executable='metrics_node', name='swarm_bench_metrics', output='screen',
              parameters=[common]),
     ]
@@ -108,8 +131,8 @@ def _start(context):
         cfg = dict(pipeline='v4', drones=n, tasks=tasks, seed=seed, wave_seconds=wave, max_seconds=max_s,
                    faults=faults, starts=starts, hide_camera=_b(L('hide_camera')), camera_hz=float(L('camera_hz')),
                    link_delay_s=float(L('link_delay_s')), link_jitter_s=float(L('link_jitter_s')),
-                   link_loss_prob=float(L('link_loss_prob')), simulator='v4_rigid_body', viewer=viewer,
-                   command_delay_s=lead)
+                   link_loss_prob=float(L('link_loss_prob')), simulator='v4_rigid_body', viewer=viewer, camera_mode=camera_mode,
+                   command_delay_s=lead, params_file=params_file)
         nodes.insert(0, Node(package='swarm_v4', executable='logger_node', name='swarm_sim_logger',
                              output='screen', parameters=[{**common, 'run_dir': run_dir,
                                                            'config_json': json.dumps(cfg)}]))
@@ -163,6 +186,9 @@ def generate_launch_description():
           description='publish /swarm/viz/paths (desired vs actual) for RViz. Empty = on when rviz:=true'),
         A('task', default_value='circle', description='circle | line | both (circle then line) | comma list'),
         A('wave_seconds', default_value='10.0', description='travelling-wave duration per formation'),
+        A('params_file', default_value='',
+          description='drone/mission parameter YAML (speeds, wave amplitude/period/wavelength, rotation, takeoff, '
+                      'landing, PID). Empty = src/swarm_v4/config/drone_params.yaml'),
         A('seed', default_value='3', description='random ground layout + noise seed (same layout as run.py --seed)'),
         A('starts_json', default_value='', description='explicit ground layout, e.g. "[[-1,-1],[1,-1],[-1,1],[1,1]]"'),
         A('max_seconds', default_value='180.0', description='mission time limit after MISSION_START (then land)'),
@@ -176,6 +202,9 @@ def generate_launch_description():
         A('camera_latency_s', default_value='0.0',  # was 0.055; set to 0 to emulate parallel per-drone processing
           description='capture->delivery latency of the simulated camera (v4 SensorTiming: 55 ms); compute time is a '
                       'floor. Measured capture->detection age: /swarm/perception/status capture_to_detection_ms_*'),
+        A('camera_mode', default_value='rgbd', choices=['rgbd', 'rgb'],
+          description='rgbd = depth-camera pipeline (default, unchanged); rgb = RGB-only camera (e.g. Logitech C920): '
+                      'ray + marker-size range + barometer estimator, depth image never used'),
         A('camera_height_m', default_value='5.01'),
         A('hfov_deg', default_value='100.0'),
         A('render_workers', default_value='4', description='renderer processes (one frame ~60 ms)'),
@@ -185,12 +214,17 @@ def generate_launch_description():
         A('motor_tau_scale', default_value='1.0'),
         A('baro_report_sigma_m', default_value='0.04', description='baro 1-sigma the GCS fuses with (executive: 0.04 m)'),
         A('heading_zero', default_value='false', description='feed heading 0 like executive.py (yaw not estimated)'),
+        A('drone_clock_offset_s', default_value='0.0',
+          description='simulated drone clock offset(s) in seconds, e.g. "0.5" or "0.5,-0.2,1.0,0.0": tests that the GCS '
+                      'synchronises its clock with the drones before take-off'),
         A('tick_on_estimate', default_value='true',
           description='controller steps when the estimator batch arrives (v4: estimate->command in one tick)'),
         A('wind_x', default_value='0.0'), A('wind_y', default_value='0.0'), A('gust_sd_mps', default_value='0.0'),
         A('compute_deadline_s', default_value='0.035', description='controller tick compute deadline'),
         A('gui', default_value='true', description='3-D viewer window'),
-        A('viewer', default_value='pybullet', choices=['none', 'pybullet', 'gazebo']),
+        A('viewer', default_value='gazebo', choices=['none', 'pybullet', 'pybullet-direct', 'gazebo', 'gazebo-direct'],
+          description='3-D window (render only; physics is always the v4 plant). gazebo = Gazebo Harmonic window, '
+                      'gazebo-direct = Gazebo server without a window'),
         A('rviz', default_value='false', description='also start RViz with the v4 layout'),
         A('image_view', default_value='false', description='rqt_image_view on the detection overlay'),
         A('log', default_value='true'),

@@ -1,13 +1,12 @@
-"""Render-only viewers for the SDF plant. They never feed anything back into control.
+"""Render-only 3-D windows for the simulation. They never feed anything back into control.
 
-  pybullet : PyBullet GUI, base_link.dae + 4 spinning rotor_N.dae from the supplied SDF.
-  gazebo   : gz sim (Harmonic) world with N static copies of model://pluto_1_2; the true
-             6-DoF pose is pushed with the set_pose_vector service.
+  pybullet : PyBullet GUI, base_link.dae + 4 spinning rotor_N.dae from the supplied SDF (this file).
+  gazebo   : gz sim (Harmonic) window with the same drones, trails and target balls (gazebo_viewer.py).
+
+Both run in their own process (ProcessViewer), so closing the window never stops the simulation.
 """
 import os
 import queue
-import subprocess
-import tempfile
 
 import numpy as np
 
@@ -24,24 +23,27 @@ def models_dir():
     return os.path.dirname(os.path.dirname(sdf))          # .../models
 
 
-def make_viewer(kind, ids, swarm, show_paths=True, trail_len=150):
-    """kind: pybullet | pybullet-direct (headless, for tests) | gazebo.
-    show_paths / trail_len only apply to PyBullet (desired + actual trails and target balls)."""
-    kind = {'bullet': 'pybullet', 'true': 'pybullet', 'gz': 'gazebo'}.get(kind, kind)
-    if kind not in ('pybullet', 'pybullet-direct', 'gazebo'):
-        raise ValueError(f'unknown viewer {kind!r} (use none|pybullet|gazebo)')
-    return ProcessViewer(kind, ids, swarm, show_paths=show_paths, trail_len=trail_len)
+def make_viewer(kind, ids, swarm, show_paths=True, trail_len=150, scene=None):
+    """kind: pybullet | pybullet-direct (headless, for tests) | gazebo | gazebo-direct (server only, no window).
+    show_paths / trail_len: desired + actual trails and target balls (both viewers).
+    scene: gazebo_viewer.GazeboScene (arena and camera drawn by Gazebo); None = defaults."""
+    kind = {'bullet': 'pybullet', 'true': 'pybullet', 'gz': 'gazebo', 'gz-direct': 'gazebo-direct'}.get(kind, kind)
+    if kind not in ('pybullet', 'pybullet-direct', 'gazebo', 'gazebo-direct'):
+        raise ValueError(f'unknown viewer {kind!r} (use none|pybullet|gazebo|gazebo-direct)')
+    return ProcessViewer(kind, ids, swarm, show_paths=show_paths, trail_len=trail_len, scene=scene)
 
 
-def _viewer_main(kind, ids, swarm_state, show_paths, trail_len, fps, q, stop):
+def _viewer_main(kind, ids, swarm_state, show_paths, trail_len, fps, q, stop, scene=None):
     """Body of the viewer PROCESS: build the GUI here and draw the newest state handed over by the plant."""
     import time
     import traceback
     from types import SimpleNamespace
     swarm = SimpleNamespace(**swarm_state)
     try:
-        if kind == 'gazebo':
-            inner = GazeboViewer(ids, swarm)
+        if kind in ('gazebo', 'gazebo-direct'):
+            from .gazebo_viewer import GazeboViewer
+            inner = GazeboViewer(ids, swarm, headless=(kind == 'gazebo-direct'), show_paths=show_paths,
+                                 trail_len=trail_len, scene=scene)
         else:
             inner = PyBulletViewer(ids, swarm, direct=(kind == 'pybullet-direct'),
                                    show_paths=show_paths, trail_len=trail_len)
@@ -80,7 +82,7 @@ class ProcessViewer:
       * A slow GUI can never stall physics: the plant hands over at most the newest frame and never waits.
     """
 
-    def __init__(self, kind, ids, swarm, show_paths=True, trail_len=150, fps=30.0):
+    def __init__(self, kind, ids, swarm, show_paths=True, trail_len=150, fps=30.0, scene=None):
         import multiprocessing as mp
         ctx = mp.get_context('spawn')
         self._q = ctx.Queue(maxsize=1)
@@ -88,7 +90,7 @@ class ProcessViewer:
         state = {'sdf': dict(swarm.sdf), 's': np.asarray(swarm.s, float)}
         self._proc = ctx.Process(target=_viewer_main, name='pluto-viewer', daemon=True,
                                  args=(kind, list(ids), state, bool(show_paths), int(trail_len), float(fps),
-                                       self._q, self._stop))
+                                       self._q, self._stop, scene))
         self._proc.start()
         self.dropped = 0
         self._closed_reported = False
@@ -224,66 +226,5 @@ class PyBulletViewer:
     def close(self):
         try:
             self.pb.disconnect(self.cid)
-        except Exception:
-            pass
-
-
-class GazeboViewer:
-    WORLD = 'swarm'
-
-    def __init__(self, ids, swarm, headless=False):
-        from gz.transport13 import Node
-        from gz.msgs10.pose_v_pb2 import Pose_V
-        from gz.msgs10.boolean_pb2 import Boolean
-        self.ids, self.sw = ids, swarm
-        self.Pose_V, self.Boolean = Pose_V, Boolean
-        self.node = Node()
-        inc = []
-        for k, d in enumerate(ids):
-            inc.append(f'<include><uri>model://pluto_1_2</uri><name>{d}</name><static>true</static>'
-                       f'<pose>{k*0.6:.3f} 0 1 0 0 0</pose></include>')
-        world = f'''<?xml version="1.0"?>
-<sdf version="1.8"><world name="{self.WORLD}">
-<gravity>0 0 0</gravity>
-<physics name="p" type="dart"><max_step_size>0.01</max_step_size><real_time_factor>1</real_time_factor></physics>
-<plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
-<plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
-<plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
-<light type="directional" name="sun"><direction>-0.3 0.3 -1</direction><diffuse>1 1 1 1</diffuse><cast_shadows>true</cast_shadows></light>
-<model name="ground"><static>true</static><link name="l"><visual name="v"><geometry><plane><normal>0 0 1</normal><size>40 40</size></plane></geometry>
-<material><ambient>0.55 0.6 0.55 1</ambient><diffuse>0.55 0.6 0.55 1</diffuse></material></visual></link></model>
-{''.join(inc)}
-</world></sdf>'''
-        self.world_file = os.path.join(tempfile.gettempdir(), 'pluto_swarm_world.sdf')
-        with open(self.world_file, 'w') as f:
-            f.write(world)
-        env = dict(os.environ)
-        env['GZ_SIM_RESOURCE_PATH'] = models_dir() + os.pathsep + env.get('GZ_SIM_RESOURCE_PATH', '')
-        args = ['gz', 'sim', '-r', '-v', '1', self.world_file]
-        if headless:
-            args.insert(2, '-s')
-        self.proc = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.srv = f'/world/{self.WORLD}/set_pose_vector'
-        self.com = np.asarray(swarm.sdf.get('com_offset', np.zeros(3)), float)
-
-    def connected(self):
-        return self.proc.poll() is None
-
-    def update(self, p, q, om, dt, desired=None):          # `desired` (path overlay) is PyBullet-only
-        from gz.msgs10.pose_pb2 import Pose
-        req = self.Pose_V()
-        R = quat_to_R(q)
-        for k, d in enumerate(self.ids):
-            o = p[k] - R[k] @ self.com
-            ps = req.pose.add()
-            ps.name = d
-            ps.position.x, ps.position.y, ps.position.z = map(float, o)
-            ps.orientation.w, ps.orientation.x = float(q[k, 0]), float(q[k, 1])
-            ps.orientation.y, ps.orientation.z = float(q[k, 2]), float(q[k, 3])
-        self.node.request(self.srv, req, self.Pose_V, self.Boolean, 200)
-
-    def close(self):
-        try:
-            self.proc.terminate()
         except Exception:
             pass

@@ -4,6 +4,7 @@
 #   ./run_scenario.sh list                          all scenarios, grouped by category
 #   ./run_scenario.sh <name>                        run one (3-D window on)
 #   GUI=false ./run_scenario.sh <name>              headless
+#   VIEWER=pybullet ./run_scenario.sh <name>        watch it in PyBullet instead of Gazebo (Gazebo is the default)
 #   ./run_scenario.sh --dry-run <name>              only print the command it would run
 #   ./run_scenario.sh <name> rviz:=true seed:=5     extra launch args are appended (later ones win)
 #   ./run_scenario.sh all-headless                  run EVERY scenario one after another, headless (long!)
@@ -38,6 +39,7 @@ export LOG_DIR="${LOG_DIR:-$D/sim_logs/scenario_${NAME}_$(date +%Y%m%d_%H%M%S)}"
 
 CMD=("$D/run_v4_mission.sh" "$DRONES" "$TASK" "$WAVE" "$SEED" "$GUI")
 [ -n "$FAULTS" ] && CMD+=("faults_json:=$FAULTS")
+[ -n "${VIEWER:-}" ] && CMD+=("viewer:=$VIEWER")
 CMD+=("${LAUNCH_EXTRA[@]}" "$@")
 
 echo "scenario: $NAME"

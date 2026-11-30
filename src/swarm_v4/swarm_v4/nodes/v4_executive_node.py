@@ -35,6 +35,8 @@ from swarm_v4.planner.models import DroneState, PlannerConfig
 from swarm_v4.planner.geometry import choose_formation
 from swarm_v4.state_layer import rgbd_perception as P
 from swarm_v4.simulation.marker_vision import CameraConfig
+from swarm_v4.params import load_params, mission_planner_kwargs, check_mission, takeoff as params_takeoff, \
+    summary as params_summary
 from .v4_common import EstimateCache, make_traj_msg, json_msg, parse_faults
 from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
 
@@ -64,6 +66,33 @@ def takeoff_profile(tau, zf, vmax, amax=0.4):
     return zf, 0.0, 0.0
 
 
+def profile_time_at(z, zf, vmax, amax):
+    """Inverse of takeoff_profile: seconds into the climb at which the reference reaches height z."""
+    lo, hi = 0.0, 60.0
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if takeoff_profile(mid, zf, vmax, amax)[0] < z:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def acc_calibration_check(plant_status, ids):
+    """(ready, failure text or None, waiting text) for the hardware bridge's accelerometer calibration.
+
+    plant_status without 'acc_calibration' (simulated plant, older bridge) has nothing to wait for. A drone missing
+    from it is waited for; any FAILED drone rejects the preflight.
+    """
+    ac = plant_status.get('acc_calibration') if isinstance(plant_status, dict) else None
+    if not isinstance(ac, dict):
+        return True, None, ''
+    entry = {d: ac.get(d) if isinstance(ac.get(d), dict) else {} for d in ids}
+    failed = [f"{d}: {e.get('reason')}" for d, e in entry.items() if e.get('state') == 'FAILED']
+    waiting = [f"{d} {e.get('state') or 'NO_STATUS'}: {e.get('reason')}" for d, e in entry.items() if not e.get('ready')]
+    return not waiting, ('; '.join(failed) or None), '; '.join(waiting)
+
+
 def main(args=None):
     import rclpy
     from rclpy.node import Node
@@ -81,31 +110,62 @@ def main(args=None):
                          ('takeoff_stagger_s', 0.60), ('takeoff_speed_mps', 0.30), ('min_start_sep_m', 0.84),
                          ('preflight_timeout_s', 3.0), ('preflight_frames', 5),
                          ('camera_height_m', 5.01), ('hfov_deg', 100.0), ('report_dir', ''),
-                         ('autostart', True), ('startup_settle_s', 2.0), ('faults_json', '')]:
+                         ('autostart', True), ('startup_settle_s', 2.0), ('faults_json', ''),
+                         ('params_file', ''),   # '' = config/drone_params.yaml (swarm_v4/params.py)
+                         # the GCS clock must be synchronised with every drone (clock_sync_node) before the
+                         # mission starts and before arming
+                         ('require_clock_sync', True),
+                         # hardware: the real marker side and a preflight sigma gate that fits a webcam
+                         # (defaults = the simulator's values)
+                         ('marker_side_m', float(P.MARKER_SIDE_M)), ('preflight_max_sigma_m', 0.025),
+                         ('preflight_ground_tol_m', 0.08), ('image_width', 1280), ('image_height', 960),
+                         # which position-sigma axes the planner's separation margins use: 'xyz' (default, unchanged)
+                         # or 'xy' (RGB-only camera: height is baro-anchored and noisier than x/y, but pair separation
+                         # is a horizontal quantity)
+                         ('planner_sigma_axes', 'xyz')]:
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
             self.ids = sorted(g('drone_ids'))
             self.n = check_drone_count(len(self.ids), 'v4_executive_node')
             self.tasks = [str(t) for t in g('tasks')]
-            if not self.tasks or any(t not in ('circle', 'line') for t in self.tasks):
-                raise ValueError('tasks must be a list of circle/line')
+            if self.tasks == ['hover']:
+                pass        # vertical take-off, hold over the start point for wave_seconds, land (no formation)
+            elif not self.tasks or any(t not in ('circle', 'line') for t in self.tasks):
+                raise ValueError("tasks must be ['hover'] or a list of circle/line")
             self.wave_s = float(g('wave_seconds'))
             self.max_s = float(g('max_seconds'))
             self.lead = float(g('command_delay_s'))
-            self.stagger = float(g('takeoff_stagger_s'))
-            self.climb = float(g('takeoff_speed_mps'))
+            # drone/mission parameters come from the YAML (swarm_v4/params.py); the old takeoff ROS params are the
+            # fallback only when the YAML has no `takeoff` section
+            self.params = load_params(g('params_file'))
+            self.climb, self.climb_accel, self.stagger = params_takeoff(
+                self.params, speed=float(g('takeoff_speed_mps')), stagger=float(g('takeoff_stagger_s')))
             self.min_sep = float(g('min_start_sep_m'))
             self.pf_timeout = float(g('preflight_timeout_s'))
             self.pf_frames = int(g('preflight_frames'))
             self.report_dir = str(g('report_dir'))
             self.autostart = bool(g('autostart'))
+            self.require_clock_sync = bool(g('require_clock_sync'))
+            self.clock_sync = {}                     # latest /swarm/time_sync/status
             # planner configuration exactly as in executive.Mission.run
-            pc = PlannerConfig(acquisition_schedule='parallel', nominal_spacing=0.68, safety_early_margin_m=0.12,
-                               acquisition_velocity_max=0.22, acquisition_accel_max=0.40, slot_margin_m=0.25,
-                               control_lead_s=self.lead)
+            pc = PlannerConfig(**mission_planner_kwargs(self.params, control_lead_s=self.lead))
+            self.param_notes = check_mission(pc, self.tasks, self.params)
+            for note in self.param_notes:
+                self.get_logger().warn(note)
+            self.get_logger().info(params_summary(self.params) + f' | hover {pc.hover_z:g} m, max speed '
+                                   f'{pc.velocity_max:g} m/s, wave A={pc.wave_amplitude:g} m T={pc.wave_period_s:g} s '
+                                   f'k={pc.wave_cycles:g}, rotation period {pc.rotation_period_s:.2f} s, climb '
+                                   f'{self.climb:g} m/s')
             cam = CameraConfig(camera_z_m=float(g('camera_height_m')), horizontal_fov_deg=float(g('hfov_deg')),
-                               marker_side_m=P.MARKER_SIDE_M)
-            pc.camera_wave_bounds_xy = cam.visible_bounds(pc.hover_z + pc.wave_amplitude, buffer_m=P.MARKER_SIDE_M * .7)
+                               marker_side_m=float(g('marker_side_m')), width=int(g('image_width')),
+                               height=int(g('image_height')))
+            pc.camera_wave_bounds_xy = cam.visible_bounds(pc.hover_z + pc.wave_amplitude,
+                                                          buffer_m=float(g('marker_side_m')) * .7)
+            self.pf_max_sigma = float(g('preflight_max_sigma_m'))
+            self.planner_sigma_axes = str(g('planner_sigma_axes'))
+            if self.planner_sigma_axes not in ('xyz', 'xy'):
+                raise ValueError("planner_sigma_axes must be 'xyz' or 'xy'")
+            self.pf_ground_tol = float(g('preflight_ground_tol_m'))
             self.pcfg = pc
             self.planner = SwarmPlanner(pc)
             # phase_offset fault: {"kind":"phase_offset","drone":"D3","degrees":90,"t0":28[,"t1":40]}
@@ -136,10 +196,11 @@ def main(args=None):
             self.phase = 'WAIT_SENSORS'
             self.ctl_phase = None
             self.mission_t0 = None
-            self.events = []
+            self.events = [(0.0, 'WAVE_RAMP_ADJUSTED', n) for n in self.param_notes]
             self.phase_time = Counter()
             self.last_tick = None
             self.preflight_ok = 0
+            self.pf_seen = {}          # drone id -> time of its latest camera detection (preflight)
             self.home = {}
             self.t_start = {}
             self.armed_sent = set()
@@ -147,6 +208,7 @@ def main(args=None):
             self.settle_since = None
             self.task_i = 0
             self.wave_t0 = None
+            self.hover_t0 = None
             self.resume_count = 0
             self.last_release_t = -1e9
             self.ctl_seen_t = -1e9
@@ -170,6 +232,7 @@ def main(args=None):
             self.create_subscription(String, '/swarm/plant_status', lambda m: self._store(m, 'plant_status'), 10)
             self.create_subscription(String, '/swarm/supervisor_status', lambda m: self._store(m, 'sup'), 10)
             self.create_subscription(String, '/swarm/control_status', self.on_ctl, 10)
+            self.create_subscription(String, '/swarm/time_sync/status', lambda m: self._store(m, 'clock_sync'), 10)
             self.traj_pub = self.create_publisher(MultiDOFJointTrajectory, '/swarm/mission_trajectory', 10)
             self.status_pub = self.create_publisher(String, '/swarm/mission_status', 10)
             self.req_pub = self.create_publisher(String, '/swarm/supervisor_request', 10)
@@ -185,11 +248,30 @@ def main(args=None):
         def rel(self, t=None):
             return 0.0 if self.mission_t0 is None else (self.now() if t is None else t) - self.mission_t0
 
+        def headings_ready(self):
+            hs = self.plant_status.get('heading')
+            if not isinstance(hs, dict):            # simulation plant: heading comes straight from the plant
+                return True
+            return all(bool((hs.get(d) or {}).get('ready')) for d in self.ids)
+
         def _store(self, m, attr):
             try:
                 setattr(self, attr, json.loads(m.data))
             except ValueError:
                 pass
+
+        def clock_sync_problem(self, now):
+            """None if the GCS clock is synchronised with every drone (or sync is not required), else why not."""
+            if not self.require_clock_sync:
+                return None
+            status = self.clock_sync
+            if not status:
+                return 'no status from clock_sync_node'
+            if now - float(status.get('stamp', -1e9)) > 2.0:
+                return 'clock_sync_node status is stale'
+            if not status.get('synced'):
+                return str(status.get('reason') or 'not synchronised')
+            return None
 
         def event(self, kind, detail=''):
             self.events.append((round(self.rel(), 3), kind, str(detail)))
@@ -212,9 +294,18 @@ def main(args=None):
             if self.phase != 'DISCOVER':
                 return
             try:
-                ok = json.loads(m.data).get('n_markers', 0) == self.n
+                data = json.loads(m.data)
             except ValueError:
                 return
+            # All drones must be seen. A frame-batched source puts them in one message (n_markers == n); the D455
+            # bridge publishes ONE message PER DRONE (n_markers == 1), so also accept: every drone has a detection
+            # within the last 0.3 s. (Before 2026-11-29 only the first rule existed -> 2 drones could never pass.)
+            now = self.now()
+            for q in data.get('detections') or []:
+                if isinstance(q, dict) and q.get('drone_id') in self.ids:
+                    self.pf_seen[q['drone_id']] = now
+            ok = data.get('n_markers', 0) == self.n or all(
+                now - self.pf_seen.get(d, -math.inf) <= 0.3 for d in self.ids)
             self.preflight_ok = self.preflight_ok + 1 if ok else 0
 
         def on_ctl(self, m):
@@ -258,8 +349,9 @@ def main(args=None):
         def feed_planner(self, fused):
             for d in self.ids:
                 s = fused[d]
+                sig = s.pos_sigma[:2] if self.planner_sigma_axes == 'xy' else s.pos_sigma
                 self.planner.update(DroneState(d, s.position, s.velocity, s.raw.control_time,
-                                               float(max(s.pos_sigma)), s.status))
+                                               float(max(sig)), s.status))
 
         def submit(self, kind, fn, *a):
             self.future = self.pool.submit(fn, *a)
@@ -298,19 +390,42 @@ def main(args=None):
                     'camera_capturing': captured > 20,      # hide_camera (anti-leak) captures but publishes nothing
                     'perception': self.perc_ready and ((self.perception_status.get('frames') or 0) > 20 or cam_frames == 0),
                     'supervisor': now - float(self.sup.get('stamp', -1e9)) < 0.3,
-                    'controller': now - self.ctl_seen_t < 0.3}
+                    'controller': now - self.ctl_seen_t < 0.3,
+                    'clock_sync': self.clock_sync_problem(now) is None,
+                    # hardware bridge only (the simulated plant reports no 'heading'): the controller needs every
+                    # drone's heading, which the bridge publishes once its compass offset is learnt from marker yaw.
+                    # Arming before that ends in MISSING_STATE_OR_HEADING (seen with the D455f tracker, whose yaw
+                    # stays ambiguous for its first ~10 s).
+                    'heading': self.headings_ready()}
+                # hardware bridge only: every drone's accelerometer re-levelled on the floor before anything arms
+                acc_ok, acc_failed, acc_wait = acc_calibration_check(self.plant_status, self.ids)
+                ready['acc_calibration'] = acc_ok
+                if acc_failed:
+                    self.finish('PREFLIGHT_REJECTED', f'ACC_CALIBRATION_FAILED {acc_failed}')
+                    self.status(now)
+                    return
                 if all(ready.values()):
                     self.ready_since = self.ready_since if self.ready_since is not None else now
                 else:
                     self.ready_since = None
                     if now - self.last_wait_log > 5.0:
                         self.last_wait_log = now
-                        self.get_logger().info('waiting for: ' + ', '.join(k for k, v in ready.items() if not v))
+                        self.get_logger().info('waiting for: ' + ', '.join(k for k, v in ready.items() if not v) +
+                                               (f' [{acc_wait}]' if not acc_ok else ''))
                 if self.autostart and self.ready_since is not None and now - self.ready_since >= self.warmup_s:
                     self.mission_t0 = now
                     self.set_phase('DISCOVER')
                     self.event('MISSION_START', 'camera, perception, GCS, supervisor and controller live; '
                                                 'preflight discovery window opened')
+                    ac = self.plant_status.get('acc_calibration')
+                    if isinstance(ac, dict):
+                        self.event('ACC_CALIBRATION', ', '.join(
+                            f"{d}:{(ac.get(d) or {}).get('state')} before={(ac.get(d) or {}).get('before_deg')} "
+                            f"after={(ac.get(d) or {}).get('after_deg')}" for d in self.ids))
+                    if self.require_clock_sync:
+                        self.event('CLOCK_SYNC_OK', ', '.join(
+                            f"{d}:offset={s.get('offset_ms')}ms,delay={s.get('link_delay_ms')}ms"
+                            for d, s in sorted((self.clock_sync.get('drones') or {}).items())))
                 self.status(now)
                 return
             fused = self.est.all()
@@ -340,6 +455,8 @@ def main(args=None):
                 self.takeoff_settle(now, rel, fused, t_exec)
             if self.phase == 'PLAN':
                 self.plan_phase(now, fused, t_exec)
+            if self.phase == 'HOVER' and sm == 'CONTINUE':
+                self.hover_phase(now, t_exec)
             if self.phase in ('ACQUIRE', 'RECOVERY', 'WAVE', 'COMPLETE', 'TRANSITION') and sm == 'CONTINUE':
                 self.mission_phase(now, rel, fused)
             # resume after a cleared supervisor HOLD (the supervisor is another node: wait for its status to show
@@ -377,13 +494,13 @@ def main(args=None):
             if rel > self.pf_timeout and self.preflight_ok < self.pf_frames:
                 self.finish('PREFLIGHT_REJECTED', f'PREFLIGHT_MARKERS_NOT_ACQUIRED_WITHIN_{self.pf_timeout:.0f}S')
                 return
-            if self.preflight_ok >= self.pf_frames and all(max(fused[d].pos_sigma) < 0.025 and
+            if self.preflight_ok >= self.pf_frames and all(max(fused[d].pos_sigma) < self.pf_max_sigma and
                                                            fused[d].status in ('TRACKING', 'PREDICTED') for d in self.ids):
                 pc = self.pcfg
                 obs = {d: fused[d].position.copy() for d in self.ids}
                 mind = min_pairwise_distance([obs[d][:2] for d in self.ids], default=math.inf)   # inf for one drone
                 within = all(pc.x_min + .30 < p[0] < pc.x_max - .30 and pc.y_min + .30 < p[1] < pc.y_max - .30 for p in obs.values())
-                grounded = all(abs(p[2]) < 0.08 for p in obs.values())
+                grounded = all(abs(p[2]) < self.pf_ground_tol for p in obs.values())
                 why = None
                 if mind < self.min_sep - 0.05:
                     why = f'PREFLIGHT_START_SPACING {mind:.3f}'
@@ -391,11 +508,14 @@ def main(args=None):
                     why = 'PREFLIGHT_GROUND_GEOFENCE'
                 elif not grounded:
                     why = 'PREFLIGHT_NOT_ON_GROUND'
-                else:
+                elif self.tasks[0] != 'hover':
                     try:
                         choose_formation(np.array([[*obs[d][:2], pc.hover_z] for d in self.ids]), self.tasks[0], pc)
                     except ValueError as ex:
                         why = 'PREFLIGHT_FORMATION_FOV ' + str(ex)
+                if why is None and self.clock_sync_problem(now) is not None:
+                    # never arm on unsynchronised clocks: every age / staleness gate depends on them
+                    why = 'PREFLIGHT_CLOCK_SYNC ' + self.clock_sync_problem(now)
                 if why:
                     self.finish('PREFLIGHT_REJECTED', why)
                     return
@@ -422,9 +542,31 @@ def main(args=None):
                 return
             # executive.py measures this from mission start, where DISCOVER takes ~0.3 s; here discovery has real
             # sensor start-up time, so measure from the takeoff command instead.
-            if self.phase == 'TAKEOFF' and now - self.takeoff_t0 > 10 + self.stagger * self.n:
+            # 2026-11-29: the ramp reaches hz only ~7.4 s after the take-off command (0.15 m/s), so the old 10 s + stagger
+            # limit left ~3 s at 1 m. Count 8 s after the slowest ramp has finished instead.
+            ramp_s = profile_time_at(hz - 1e-4, hz, self.climb, self.climb_accel)   # full ramp length (~7.4 s)
+            if self.phase == 'TAKEOFF' and now - self.takeoff_t0 > max(10 + self.stagger * self.n,
+                                                                       ramp_s + self.stagger * self.n + 8):
                 self.land('TAKEOFF_TIMEOUT')
                 return
+            # 2026-11-29: a Pluto leaves the floor much faster than the 0.15 m/s ramp (0.8 m after 3 s while the ramp was
+            # at 0.4 m). The controller then pushed it DOWN for ~5 s, the height integrator wound negative and the drone
+            # hung at ~0.8 m for 10 s (live_20261129_160822 D1, 042942 hover sag; two drones never inside +-0.10 m of 1 m
+            # together -> TAKEOFF_TIMEOUT). While climbing, move each ramp forward to the drone's own height (never back,
+            # never past hz): the reference no longer pulls a drone down that is still below the hover height.
+            if self.phase == 'TAKEOFF':
+                for d in self.ids:
+                    if d not in self.armed_sent or now < self.t_start[d]:
+                        continue
+                    zd = float(fused[d].position[2])
+                    vzd = float(fused[d].velocity[2])
+                    zr = takeoff_profile(now - self.t_start[d], hz, self.climb, self.climb_accel)[0]
+                    # F3 (2026-11-29): never while the drone is still shooting up (vz above the climb speed + 0.10).
+                    # Re-basing a leaping drone put the reference ON it with the cruise climb velocity, which removed
+                    # the position error that brakes it: 0.76 m/s at 0.63 m -> 1.2-1.3 m overshoot (193820, 192208).
+                    # It is re-based once it has slowed down, so a drone still below 1 m is not pulled back down.
+                    if 0.10 < zd < hz - 0.02 and zd > zr + 0.03 and vzd <= self.climb + 0.10:
+                        self.t_start[d] = min(self.t_start[d], now - profile_time_at(zd, hz, self.climb, self.climb_accel))
             if self.phase == 'TAKEOFF' and all(abs(fused[d].position[2] - hz) < 0.10 for d in self.ids):
                 self.set_phase('SETTLE')
                 self.settle_since = None
@@ -444,13 +586,20 @@ def main(args=None):
             if self.phase in ('TAKEOFF', 'SETTLE'):
                 refs = {}
                 for d in self.ids:
-                    z, vz, az = takeoff_profile(max(0.0, now - self.t_start[d]), hz, self.climb)
+                    z, vz, az = takeoff_profile(max(0.0, now - self.t_start[d]), hz, self.climb, self.climb_accel)
                     refs[d] = (np.array([*self.home[d], z]), np.array([0, 0, vz]), np.array([0, 0, az]))
                 self.publish_refs(refs, t_exec, self.phase)
 
         # Dispatches Hungarian slot matching and transition planning to worker thread while maintaining hover.
         def plan_phase(self, now, fused, t_exec):
             hz = self.pcfg.hover_z
+            if self.tasks[self.task_i] == 'hover':
+                self.hover_t0 = now
+                self.set_phase('HOVER')
+                self.event('HOVER_STARTED', f'holding ({", ".join(f"{d}:{p[0]:.2f},{p[1]:.2f}" for d, p in self.home.items())})'
+                                            f' at {hz:g} m for {self.wave_s:g} s')
+                self.hover_phase(now, t_exec)
+                return
             if self.future is None:
                 self.feed_planner(fused)
                 self.submit('plan', self._job_plan, self.tasks[self.task_i], now, list(self.ids))
@@ -470,6 +619,14 @@ def main(args=None):
                 return
             # hover over home at hover_z while the worker plans (SETTLE semantics for the controller)
             self.publish_refs(self.hold_at({d: [*self.home[d], hz] for d in self.ids}), t_exec, 'SETTLE')
+
+        # task 'hover': hold the take-off point (x, y of home) at hover height, then a normal landing.
+        def hover_phase(self, now, t_exec):
+            hz = self.pcfg.hover_z
+            self.publish_refs(self.hold_at({d: [*self.home[d], hz] for d in self.ids}), t_exec, 'SETTLE')
+            if now - self.hover_t0 >= self.wave_s:
+                self.event('LANDING_STARTED')
+                self.land('MISSION_COMPLETE_LANDING')
 
         # Steps planner through active mission phases (ACQUIRE, WAVE, TRANSITION, COMPLETE) and handles recovery.
         def mission_phase(self, now, rel, fused):
@@ -590,16 +747,16 @@ def main(args=None):
                     return
                 hz = self.pcfg.hover_z
                 for d in self.ids:            # re-base each ramp on the current estimated height (no reference jump)
-                    lo, hi = 0.0, 60.0
-                    for _ in range(40):
-                        mid = 0.5 * (lo + hi)
-                        if takeoff_profile(mid, hz, self.climb)[0] < fused[d].position[2]:
-                            lo = mid
-                        else:
-                            hi = mid
-                    self.t_start[d] = now - 0.5 * (lo + hi)
+                    self.t_start[d] = now - profile_time_at(fused[d].position[2], hz, self.climb, self.climb_accel)
                 self.request('release', 'RESUMED_TAKEOFF_AFTER_HOLD')
                 self.event('RESUMED_TAKEOFF_AFTER_HOLD')
+            elif self.phase == 'HOVER' or (self.phase == 'PLAN' and self.tasks[0] == 'hover'):
+                self.resume_count += 1
+                if self.resume_count > 3:
+                    self.land('TOO_MANY_RESUMES')
+                    return
+                self.request('release', 'RESUMED_HOVER_AFTER_HOLD')
+                self.event('RESUMED_HOVER_AFTER_HOLD')
             elif self.phase in ('ACQUIRE', 'RECOVERY', 'WAVE', 'COMPLETE', 'TRANSITION', 'PLAN'):
                 self.resume_count += 1
                 if self.resume_count > 3:
@@ -651,6 +808,8 @@ def main(args=None):
                 controller_emergency_ticks=self.emergency_ticks, planner_status_counts=dict(self.planner_counts),
                 phase_seconds={a: round(b, 2) for a, b in self.phase_time.items()},
                 perception=self.perception_status, camera=self.camera_status,
+                clock_sync=dict(required=self.require_clock_sync, synced=self.clock_sync.get('synced'),
+                                drones=self.clock_sync.get('drones')),
                 plant=dict(hard_landings=self.plant_status.get('hard_landings'),
                            touchdown_impact_speeds_m_s=self.plant_status.get('touchdown_impact_speeds_m_s'),
                            rc_packets_sent=self.plant_status.get('rc_packets_sent'),

@@ -5,3 +5,18 @@ sim_logs/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+*.jsonl
+.vscode/
+
+# 2026-12-01: keep large / machine-local files out of git
+logs/
+log/
+.venv/
+*.bak_*
+*.bak
+.claude/settings.local.json
+Drone_Battery_Modelling.zip
+
+# 2026-12-01: dataset stays local (regenerate with tools/export_battery_dataset.py)
+Drone_Battery_Modelling/

@@ -64,9 +64,14 @@ state is `nav_msgs/Odometry`; images are `sensor_msgs/Image`.
 
 ## Supervisor modes
 
-Swarm: `CONTINUE → HOLD → LAND` (latched). Per drone: `NOMINAL / HOLD / LAND / DISARMED`.
-Disarm only after touchdown, or one drone at ≥ 60° tilt / flyaway. If the controller reports 25 consecutive
-BLOCKED ticks → HOLD; 100 → LAND. Mission references older than 0.08 s are not forwarded.
+Swarm: `CONTINUE → HOLD → LAND` (latched). Per drone: `NOMINAL / HOLD / LAND / DISARMED`, plus (v5) an authority
+`CLOSED_LOOP / FALLBACK / FALLBACK_CTRL / NO_LINK / OFF`: only `CLOSED_LOOP` drones go to the controller
+(`/swarm/desired_trajectory` may name a subset), the supervisor publishes its own fallback RC for the others on
+`/swarm/rc_candidates`, and `/swarm/formation_status.rc_owner` says who owns each drone's RC.
+Disarm only after touchdown, one drone tumbling > 60° for 0.3 s, flyaway for 0.3 s, or crashed on the ground.
+Controller blocked ≥ 0.5 s (leaky time accumulator) → HOLD; ≥ 2 s → LAND; 1.5 s continuously → supervisor fallback RC.
+The controller node lands every drone if `/swarm/formation_status` (supervisor heartbeat) stops for 0.5 s.
+Mission references older than 0.08 s are not forwarded. Details: [FAILSAFE_SUPERVISOR.md](FAILSAFE_SUPERVISOR.md).
 
 ## Timing rules (why things look the way they do)
 
