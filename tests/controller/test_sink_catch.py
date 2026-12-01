@@ -27,7 +27,7 @@ def thr(cfg, z, vz, phase='HOLD', ref_z=0.7):
 
 def test_flight_values():
     c = flight()
-    assert list(c.pos_kp) == [2.0, 2.0, 0.8] and list(c.vel_kp) == [1.25, 1.25, 1.2]
+    assert list(c.pos_kp) == [1.4, 1.4, 0.8] and list(c.vel_kp) == [1.6, 1.6, 1.2]  # xy: group1 2026-12-01 22h
     assert list(c.vel_ki) == [0.3, 0.3, 0.5] and c.sink_catch_kv == 0.8
 
 

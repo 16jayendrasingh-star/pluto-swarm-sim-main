@@ -36,7 +36,7 @@ from swarm_v4.planner.geometry import choose_formation
 from swarm_v4.state_layer import rgbd_perception as P
 from swarm_v4.simulation.marker_vision import CameraConfig
 from swarm_v4.params import load_params, mission_planner_kwargs, check_mission, takeoff as params_takeoff, \
-    summary as params_summary
+    summary as params_summary, resume_budget
 from .v4_common import EstimateCache, make_traj_msg, json_msg, parse_faults
 from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
 
@@ -158,6 +158,8 @@ def main(args=None):
             self.climb, self.climb_accel, self.stagger = params_takeoff(
                 self.params, speed=float(g('takeoff_speed_mps')), stagger=float(g('takeoff_stagger_s')))
             self.min_sep = float(g('min_start_sep_m'))
+            # 2026-12-01 (group1): resume budget (yaml mission.max_resumes / resume_window_s; default 3 per mission)
+            self.max_resumes, self.resume_window_s = resume_budget(self.params)
             self.pf_timeout = float(g('preflight_timeout_s'))
             self.pf_frames = int(g('preflight_frames'))
             self.report_dir = str(g('report_dir'))
@@ -240,6 +242,7 @@ def main(args=None):
             self.wave_t0 = None
             self.hover_t0 = None
             self.resume_count = 0
+            self.resume_times = []
             self.last_release_t = -1e9
             self.ctl_seen_t = -1e9
             self.ready_since = None
@@ -733,7 +736,8 @@ def main(args=None):
             self.last_setpoints = out.setpoints
             if self.phase == 'WAVE' and self.wave_t0 is None:
                 self.wave_t0 = now
-                self.event('WAVE_STARTED', self.tasks[self.task_i])
+                self.event('WAVE_STARTED', f'{self.tasks[self.task_i]} '
+                           f'{getattr(self.planner, "wave_start_reason", "")} resumes={self.resume_count}')
             if self.phase == 'WAVE' and now - self.wave_t0 >= self.wave_s and self.planner.stop_tau is None:
                 self.planner.stop()
                 self.event('WAVE_STOP_REQUESTED')
@@ -778,6 +782,19 @@ def main(args=None):
             self.feed_planner(fused)
             self.submit('transition', self._job_plan, self.tasks[self.task_i], now, list(self.planner.ids))
 
+        # 2026-12-01 (group1): more than max_resumes resumes inside resume_window_s (None = whole mission) -> land.
+        # Was: more than 3 per mission, so a 3-drone flight with a few short one-drone hiccups always ended.
+        def resume_budget_spent(self, now):
+            self.resume_count += 1
+            self.resume_times.append(now)
+            if self.resume_window_s is not None:
+                self.resume_times = [x for x in self.resume_times if now - x <= self.resume_window_s]
+            if len(self.resume_times) > self.max_resumes:
+                w = 'mission' if self.resume_window_s is None else f'{self.resume_window_s:g} s'
+                self.land(f'TOO_MANY_RESUMES {len(self.resume_times)} in {w} (total {self.resume_count})')
+                return True
+            return False
+
         # Resumes trajectory execution after supervisor reports fault condition cleared for required dwell time.
         def resume(self, now, fused):
             """executive.py: resume after the supervisor reports the HOLD cause cleared for 1 s."""
@@ -786,9 +803,7 @@ def main(args=None):
             self.transition_wait = None              # a resume replans from scratch
             self.transition_settled_since = None
             if self.phase in ('TAKEOFF', 'SETTLE'):
-                self.resume_count += 1
-                if self.resume_count > 3:
-                    self.land('TOO_MANY_RESUMES')
+                if self.resume_budget_spent(now):
                     return
                 hz = self.pcfg.hover_z
                 # fix a (2026-12-01): resume each ramp at max(current height, ramp height when the hold began); was the
@@ -800,16 +815,12 @@ def main(args=None):
                 self.request('release', 'RESUMED_TAKEOFF_AFTER_HOLD')
                 self.event('RESUMED_TAKEOFF_AFTER_HOLD')
             elif self.phase == 'HOVER' or (self.phase == 'PLAN' and self.tasks[0] == 'hover'):
-                self.resume_count += 1
-                if self.resume_count > 3:
-                    self.land('TOO_MANY_RESUMES')
+                if self.resume_budget_spent(now):
                     return
                 self.request('release', 'RESUMED_HOVER_AFTER_HOLD')
                 self.event('RESUMED_HOVER_AFTER_HOLD')
             elif self.phase in ('ACQUIRE', 'RECOVERY', 'WAVE', 'COMPLETE', 'TRANSITION', 'PLAN'):
-                self.resume_count += 1
-                if self.resume_count > 3:
-                    self.land('TOO_MANY_RESUMES')
+                if self.resume_budget_spent(now):
                     return
                 survivors = [d for d in self.ids if d not in disarmed and dm.get(d) != 'LAND']
                 self.feed_planner(fused)

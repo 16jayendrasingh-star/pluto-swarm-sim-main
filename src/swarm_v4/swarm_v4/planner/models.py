@@ -142,6 +142,15 @@ class PlannerConfig:
     settle_tol_m: float = 0.09
     settle_speed_m_s: float = 0.10
     settle_dwell_s: float = 0.5
+    # 2026-12-01 (group1, hardware only via the yaml 'mission' section; defaults = old behaviour):
+    # tracking_pause_dwell_s: the worst drone must stay above tracking_pause_m this long before the whole swarm
+    #   enters RECOVERY (one noisy sample of one wobbling drone tripped it).
+    # settle_timeout_s / settle_timeout_tol_m: after the acquisition paths end, start the wave anyway once this
+    #   many seconds have passed and every drone is within settle_timeout_tol_m of its slot (the all-at-once
+    #   0.09 m / 0.10 m/s gate was met only 4 % of the time with 3 real drones, live_20261201_193336).
+    tracking_pause_dwell_s: float = 0.0
+    settle_timeout_s: float | None = None
+    settle_timeout_tol_m: float = 0.20
     localization_timeout_s: float = 0.20
     max_sigma_m: float = 0.065
     # Optional calibrated camera-visible XY rectangle at maximum wave height.

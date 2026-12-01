@@ -121,6 +121,12 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
 - z gains 2026-12-01 14h: pos_kp z **0.80** (was 0.65), vel_kp z **1.2** (was 1.0), vel_ki z **0.50** (was 0.75); max_accel_z up 1.0 /
   down 1.6. **Sink catch** `pid.sink_catch_kv: 0.8` (core.py): > 3 cm below target and falling > 0.05 m/s (not LAND) →
   +0.8 × (fall speed − 0.05) m/s². 0.25 m low at −0.3 m/s: +60 counts (was +35). Not flown yet. (vel_kp z 1.9 swung in WAVE 2026-11.)
+- **xy gains + mission gates 2026-12-01 22h (tag group1_222207, on request, NOT flown yet):** pid xy pos_kp **1.4** (was 2.0),
+  vel_kp **1.6** (was 1.25), vel_kd **0.25** (was 0.2): the old xy loop amplified gusts 3.1x at 0.2-0.35 Hz (bench) -> drone-to-
+  drone airflow feedback near instability with 3 drones; new 1.9x. yaml `mission:` (params.py; defaults = old/simulator):
+  RECOVERY needs tracking > 0.24 m for **0.4 s** (`tracking_pause_dwell_s`); wave gate **0.12 m / 0.15 m/s** for 0.5 s, or
+  after **8 s** all within **0.20 m** (`settle_timeout_s/_tol_m`; WAVE_STARTED logs which); resumes: > **3 in 40 s** -> land
+  (was 3 per mission). NOT changed: separation/geofence/link/battery failsafes, supervisor HOLD-all, min_flying.
 - Failsafe: `batt_land_v 3.50`, `batt_warn_v 3.60` (too low — see open issues).
 - Camera: D455 at 2.80 m, ~90° HFOV, mount (0.24, −0.05). Visible y at 1.0 m ≈ −1.06…+0.96, at 1.3 m ≈ −0.89…+0.79,
   at 2.0 m ≈ −0.50…+0.40 (half-width ≈ 0.56 × (2.80 − z), centre y −0.05); at 0.70 m ≈ −1.23…+1.13, x wider than the fence.
@@ -222,7 +228,7 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
    170335 CIRCLE m2/m1/m0 failed the same way: started in a LINE along y 0.70–0.74 apart (fine for LINE, bad for CIRCLE);
    middle drone m1 boxed in, drifting ±0.10 m (σ 0.03–0.06) → hard 0.62–0.72 m crossed 5× → RESUME_FAILED. For circles start
    drones ON the circle (3 drones: (0,+0.50), (−0.48,−0.33), (+0.48,−0.33)), never one in the centre.
-14. **Wave never starts after the formation is reached** (193336 circle r 0.75): planner ACQUIRE → WAVE gate (planner/models.py
+14. (group1 22h: looser gate + 8 s fallback applied, untested) **Wave never starts after the formation is reached** (193336 circle r 0.75): planner ACQUIRE → WAVE gate (planner/models.py
    defaults, not in the yaml) needs ALL drones within `settle_tol_m` 0.09 m (3D) of their slot AND < `settle_speed_m_s` 0.10 m/s
    for `settle_dwell_s` 0.5 s at once. Real hover: m2 (+y slot) median error 0.089 m / speed 0.13 m/s, m0 0.093 / 0.14 → all
    three inside together only 4 % of the time, longest 0.4 s → 23 s in ACQUIRE, no wave. Proposed (not applied): looser gate

@@ -114,6 +114,8 @@ class SwarmPlanner:
         self.motion_tau = 0.0
         self.wave_tau = 0.0
         self.settle_since = None
+        self._settle_wait_since = None
+        self._track_over_since = None
         self.last_refs = {}
         self.sync: LocalPhaseCoordinator | None = None
         self.last_sync = None
@@ -177,6 +179,8 @@ class SwarmPlanner:
         self.last_now = None
         self.motion_tau = self.wave_tau = 0.0
         self.settle_since = None
+        self._settle_wait_since = None
+        self._track_over_since = None
         self.sync = None
         self.last_sync = None
         self.recovery_since = None
@@ -272,6 +276,8 @@ class SwarmPlanner:
         # oversized dt as a planning stall (dt=0). Normal-size dt is left untouched.
         self._after_plan = True
         self.settle_since = None
+        self._settle_wait_since = None
+        self._track_over_since = None
 
     # Run health check and planning outside the real-time loop so step() never blocks.
     def plan_now(self, now: float):
@@ -356,6 +362,8 @@ class SwarmPlanner:
         self.paths = routes
         self.motion_tau = 0.0
         self.settle_since = None
+        self._settle_wait_since = None
+        self._track_over_since = None
         self.status = 'ACQUIRE'
         self.recovery_since = None
         self.recovery_safe_since = None
@@ -425,6 +433,8 @@ class SwarmPlanner:
         self.motion_tau = 0.0
         self.wave_tau = 0.0
         self.settle_since = None
+        self._settle_wait_since = None
+        self._track_over_since = None
         self.status = 'ACQUIRE'
         self.recovery_since = None
         self.recovery_safe_since = None
@@ -754,7 +764,16 @@ class SwarmPlanner:
 
             c = self.cfg
             trigger = any(should_yield(r) for r in warning)
-            if self.status == 'ACQUIRE' and (trigger or tracking > self.cfg.tracking_pause_m):
+            # 2026-12-01 (group1): debounce the tracking trigger (tracking_pause_dwell_s, default 0 = immediate)
+            if tracking > self.cfg.tracking_pause_m and self.status == 'ACQUIRE':
+                if getattr(self, '_track_over_since', None) is None:
+                    self._track_over_since = now
+            else:
+                self._track_over_since = None
+            track_trip = (self._track_over_since is not None
+                          and now - self._track_over_since >= self.cfg.tracking_pause_dwell_s)
+            if self.status == 'ACQUIRE' and (trigger or track_trip):
+                self._track_over_since = None
                 self.status = 'RECOVERY'
                 self.recovery_since = now
                 self.recovery_safe_since = None
@@ -822,7 +841,18 @@ class SwarmPlanner:
                         < self.cfg.settle_tol_m
                         for d in self.ids
                     )
-                    if stable:
+                    # 2026-12-01 (group1): fallback start after settle_timeout_s if every drone is near its slot
+                    if self._settle_wait_since is None:
+                        self._settle_wait_since = now
+                    timed_out = (
+                        self.cfg.settle_timeout_s is not None
+                        and now - self._settle_wait_since >= self.cfg.settle_timeout_s
+                        and all(np.linalg.norm(self.states[d].position - self.formation.slots[self.drone_slot[d]])
+                                < self.cfg.settle_timeout_tol_m for d in self.ids)
+                    )
+                    if timed_out and not stable:
+                        self.settle_since = now - self.cfg.settle_dwell_s
+                    if stable or timed_out:
                         if self.settle_since is None:
                             self.settle_since = now
                         if now - self.settle_since >= self.cfg.settle_dwell_s:
@@ -831,6 +861,10 @@ class SwarmPlanner:
                                 self.status = 'BLOCKED'
                                 self.reason = why
                                 return PlannerOutput('BLOCKED', {}, {'reason': why})
+                            # logged by the executive in WAVE_STARTED
+                            self.wave_start_reason = (
+                                f'settle_timeout after {now - self._settle_wait_since:.1f} s' if not stable
+                                else f'settled after {now - self._settle_wait_since:.1f} s')
                             self._begin_wave()
                             refs = self._wave(t_exec, 0.0)
                     else:

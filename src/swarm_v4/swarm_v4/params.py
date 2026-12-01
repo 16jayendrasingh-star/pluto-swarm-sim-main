@@ -61,6 +61,11 @@ SCHEMA = {
                  'block_land_s', 'open_loop_max_s', 'thrust_margin_mps2', 'alt_deficit_m', 'batt_warn_v',
                  'batt_land_v', 'rtt_hold_s', 'rtt_land_s', 'acquire_timeout_s', 'max_airborne_s', 'min_flying',
                  'jump_m', 'max_sigma_m'},
+    # 2026-12-01 (group1): mission-level gates. Planner keys = PlannerConfig fields (tracking_pause_m,
+    # tracking_pause_dwell_s, settle_tol_m, settle_speed_m_s, settle_dwell_s, settle_timeout_s, settle_timeout_tol_m);
+    # max_resumes / resume_window_s = executive resume budget (absent = 3 per mission, the old behaviour).
+    'mission': {'tracking_pause_m', 'tracking_pause_dwell_s', 'settle_tol_m', 'settle_speed_m_s', 'settle_dwell_s',
+                'settle_timeout_s', 'settle_timeout_tol_m', 'max_resumes', 'resume_window_s'},
 }
 
 
@@ -141,7 +146,8 @@ def validate(data: dict, where: str = 'params'):
             elif k == 'recovery_hold_height':
                 if not isinstance(v, bool):
                     raise ValueError(f'{where}: {sec}.{k} must be true or false, got {v!r}')
-            elif v is None and k in ('angular_velocity_radps', 'acquisition_speed_mps', 'acquisition_accel_mps2', 'min_flying'):
+            elif v is None and k in ('angular_velocity_radps', 'acquisition_speed_mps', 'acquisition_accel_mps2', 'min_flying',
+                                     'settle_timeout_s', 'resume_window_s'):
                 continue
             elif not _num(v):
                 raise ValueError(f'{where}: {sec}.{k} must be a number, got {v!r}')
@@ -280,7 +286,21 @@ def planner_overrides(p: dict) -> dict:
             raise ValueError('rotation.angular_velocity_radps must be > 0 (use a large period_s for a slow spin)')
         out['rotation_period_s'] = 2 * math.pi / w
     _put(out, ro, 'ramp_s', 'rotation_ramp_s')
+    mi = p.get('mission', {}) or {}
+    for k in ('tracking_pause_m', 'tracking_pause_dwell_s', 'settle_tol_m', 'settle_speed_m_s', 'settle_dwell_s',
+              'settle_timeout_s', 'settle_timeout_tol_m'):
+        _put(out, mi, k, k)
     return out
+
+
+def resume_budget(p: dict) -> tuple[int, float | None]:
+    """(max resumes, window s): more than max resumes within the window -> TOO_MANY_RESUMES. window None = per mission."""
+    mi = p.get('mission', {}) or {}
+    n = int(mi.get('max_resumes', 3))
+    w = mi.get('resume_window_s')
+    if n < 0 or (w is not None and float(w) <= 0):
+        raise ValueError('mission.max_resumes must be >= 0 and mission.resume_window_s > 0 (or null)')
+    return n, None if w is None else float(w)
 
 
 def controller_overrides(p: dict) -> dict:
