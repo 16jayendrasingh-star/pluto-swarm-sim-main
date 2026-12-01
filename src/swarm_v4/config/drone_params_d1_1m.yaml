@@ -66,8 +66,8 @@ formation:
   acquisition_schedule: parallel
   safety_early_margin_m: 0.10
   line_angle_deg: 90.0           # 2026-12-01: LINE fixed along world y (90 deg), no angle/centre search (circle unchanged).
-  min_circle_radius_m: 0.55      # 2026-12-01 on request: circle radius at least 0.55 m (2 drones: 0.405 -> 0.55, 1.10 m apart; 3: 0.46
-                                 # -> 0.55; 4: 0.56 unchanged). 2-drone circle hit ACTUAL_SEPARATION_EMERGENCY at 0.81 m (132555).
+  min_circle_radius_m: 0.75      # 2026-12-01 19:2x on request: circle radius at least 0.75 m (2 drones 1.50 m apart, 3: 1.30, 4: 1.06).
+                                 # Was 0.55 (1.0 tried 17:13, undone). 2-drone circle hit ACTUAL_SEPARATION_EMERGENCY at 0.81 m (132555).
   line_center_xy: [0.0, -0.05]   # line centre = (0, camera y). KEEP y = hardware.yaml camera.mount_y_m if the camera is re-measured.
   recovery_hold_height: true      # 2026-12-01: planner RECOVERY brake/hold keeps the hover height (was: a sag became the
                                  # new height, live_20261201_035030 D2 0.79 -> 0.34 m). false = old behaviour.
@@ -106,6 +106,11 @@ takeoff:
   relift_push_rc: 40.0           # 2026-12-01 on request: a drone that flew above 0.40 m and drops below 0.30 m (not in LAND) gets
                                  # +40 throttle counts until it is back above 0.45 m, faded over 1.5 s, max 8 s per sink (core.py
                                  # relift_rc). m2 / m0 sat stuck at 0.06-0.16 m (live_20261201_122259, 124158). 0 = off.
+                                 # 19:3x (fix b): also in TAKEOFF / SETTLE for a drone stuck below 0.30 m whose target is >= 0.20 m
+                                 # above it for 2 s (never flew high; once until it has flown above 0.40 m). m3 192120 / 192212.
+  floor_row_free_below_m: 0.30   # 2026-12-01 19:3x on request (fix c): in TAKEOFF / SETTLE / HOLD the controller's floor row is
+                                 # skipped below 0.30 m (a drone hopping on the floor demanded > +1.0 m/s^2 -> tier-2 emergency ->
+                                 # HOLD of all drones -> take-off restarted; 191858, 192120, 192212). Cruise floor 0.42 m unchanged. 0 = off.
   ground_effect_rc: [[0.10, -30], [0.25, -15], [0.40, 0]]   # 2026-12-01 RE-ENABLED MILDLY on request (< half the -70 that kept marker 1 on the floor): lift-off leap to 0.99-1.19 m (064139, 071306)
 
 landing:

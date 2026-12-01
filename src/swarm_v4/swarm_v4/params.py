@@ -41,7 +41,7 @@ SCHEMA = {
     'wave': {'amplitude_m', 'period_s', 'wavelengths_across_formation', 'ramp_s'},
     'rotation': {'period_s', 'angular_velocity_radps', 'ramp_s'},
     'takeoff': {'climb_speed_mps', 'climb_accel_mps2', 'stagger_s', 'ground_effect_rc', 'command_smoothing_s',
-                'base_offset_rc', 'relift_push_rc'},
+                'base_offset_rc', 'relift_push_rc', 'floor_row_free_below_m'},
     'landing': {'sink_mps', 'touchdown_sink_mps', 'slowdown_height_m', 'start_ramp_s', 'max_lead_m',
                 'touchdown_height_m', 'touchdown_speed_mps', 'touchdown_dwell_s'},
     'pid': {'pos_kp', 'pos_ki', 'vel_kp', 'vel_ki', 'vel_kd', 'derivative_filter_tau_s', 'outer_hz',
@@ -126,6 +126,9 @@ def validate(data: dict, where: str = 'params'):
             elif sec == 'takeoff' and k == 'relift_push_rc':
                 if not (_num(v) and 0.0 <= float(v) <= 80.0):
                     raise ValueError(f'{where}: takeoff.relift_push_rc must be a number in 0..80 RC counts, got {v!r}')
+            elif sec == 'takeoff' and k == 'floor_row_free_below_m':
+                if not (_num(v) and 0.0 <= float(v) <= 0.60):
+                    raise ValueError(f'{where}: takeoff.floor_row_free_below_m must be a number in 0..0.60 m, got {v!r}')
             elif k == 'acquisition_schedule':
                 if v not in ('parallel', 'sequential'):
                     raise ValueError(f'{where}: {sec}.{k} must be parallel or sequential')
@@ -327,6 +330,9 @@ def controller_overrides(p: dict) -> dict:
     rp = (p.get('takeoff') or {}).get('relift_push_rc')
     if rp is not None:
         out['relift_push_rc'] = float(rp)
+    fr = (p.get('takeoff') or {}).get('floor_row_free_below_m')
+    if fr is not None:
+        out['floor_row_free_below_m'] = float(fr)
     ge =p.get('takeoff', {}).get('ground_effect_rc')
     if ge:
         out['ground_effect_rc'] = tuple((float(z), float(r)) for z, r in ge)

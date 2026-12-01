@@ -1,4 +1,4 @@
-"""2026-12-01 (on request): lower bound for the auto circle radius (formation.min_circle_radius_m)."""
+"""2026-12-01 (on request): lower bound for the auto circle radius (formation.min_circle_radius_m); 0.55 -> 0.75 m at 19:2x."""
 import os
 
 import numpy as np
@@ -27,11 +27,11 @@ def test_default_is_off():
     assert PlannerConfig().min_circle_radius_m == 0.0
 
 
-def test_flight_file_sets_055():
-    assert flight_cfg().min_circle_radius_m == 0.55
+def test_flight_file_sets_075():
+    assert flight_cfg().min_circle_radius_m == 0.75
 
 
-@pytest.mark.parametrize('n,expected', [(2, 0.55), (3, 0.55), (4, 0.560)])
+@pytest.mark.parametrize('n,expected', [(2, 0.75), (3, 0.75), (4, 0.75)])
 def test_auto_radius_is_at_least_the_minimum(n, expected):
     f, _ = choose_formation(np.array(HOMES[n], float), 'circle', flight_cfg())
     assert f.radius == pytest.approx(expected, abs=1e-3)

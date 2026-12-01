@@ -78,6 +78,23 @@ def profile_time_at(z, zf, vmax, amax):
     return 0.5 * (lo + hi)
 
 
+def resume_ramp_start(now, hold_t0, t_start, z_now, zf, vmax, amax):
+    """New take-off ramp start time for one drone when TAKEOFF / SETTLE resumes after a supervisor HOLD.
+
+    2026-12-01 19:3x (on request, fix a): the ramp used to restart from the drone's CURRENT height. A drone still on the
+    floor went back to the bottom of its ramp, and with the -20 offset + ground effect it stayed there (marker 3 at
+    0-0.23 m for 13-17 s, live_20261201_192120 / 192212). Now the reference resumes at the HIGHER of the drone's height and
+    the ramp height it had when the hold began; a drone that had not started its ramp yet keeps its stagger.
+    hold_t0 None (hold start unknown) = the old behaviour.
+    """
+    tau_z = profile_time_at(max(0.0, float(z_now)), zf, vmax, amax)
+    if hold_t0 is None:
+        return now - tau_z
+    if t_start > hold_t0:                       # not started when the hold began: shift by the hold length
+        return t_start + (now - hold_t0)
+    return now - max(tau_z, hold_t0 - t_start)
+
+
 def acc_calibration_check(plant_status, ids):
     """(ready, failure text or None, waiting text) for the hardware bridge's accelerometer calibration.
 
@@ -214,6 +231,7 @@ def main(args=None):
             self.pf_seen = {}          # drone id -> time of its latest camera detection (preflight)
             self.home = {}
             self.t_start = {}
+            self.hold_t0 = None        # fix a (2026-12-01): when the current supervisor HOLD was first seen
             self.armed_sent = set()
             self.takeoff_t0 = None
             self.settle_since = None
@@ -455,6 +473,11 @@ def main(args=None):
                 self.event('MISSION_TIME_LIMIT', f'{self.max_s:.0f} s')
                 self.land('MISSION_TIME_LIMIT')
             sm = self.swarm_mode
+            if sm == 'HOLD':
+                if self.hold_t0 is None:
+                    self.hold_t0 = now
+            else:
+                self.hold_t0 = None
             if sm == 'LAND' and self.phase not in ('LAND',):
                 self.set_phase('LAND')
             t_exec = now + self.lead
@@ -768,8 +791,12 @@ def main(args=None):
                     self.land('TOO_MANY_RESUMES')
                     return
                 hz = self.pcfg.hover_z
-                for d in self.ids:            # re-base each ramp on the current estimated height (no reference jump)
-                    self.t_start[d] = now - profile_time_at(fused[d].position[2], hz, self.climb, self.climb_accel)
+                # fix a (2026-12-01): resume each ramp at max(current height, ramp height when the hold began); was the
+                # current height only (a drone on the floor restarted its ramp from the bottom)
+                for d in self.ids:
+                    self.t_start[d] = resume_ramp_start(now, self.hold_t0, self.t_start[d], fused[d].position[2], hz,
+                                                        self.climb, self.climb_accel)
+                self.hold_t0 = None
                 self.request('release', 'RESUMED_TAKEOFF_AFTER_HOLD')
                 self.event('RESUMED_TAKEOFF_AFTER_HOLD')
             elif self.phase == 'HOVER' or (self.phase == 'PLAN' and self.tasks[0] == 'hover'):

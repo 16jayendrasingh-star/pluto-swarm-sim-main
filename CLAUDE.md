@@ -72,7 +72,7 @@ a clean lift-off against the −20 take-off offset and ground-effect reduction; 
 | D1 | 2 | .102 | 2c:f4:32:11:f7:50 | 1610 + 256 | 0 / −7 | 0 | best drone; tuned 14:4x like marker 3: line ~+22 above the steady-hover need at every V (need 1621 at 4.00 V, fit of 8 flights 141320..143649 weighted to 4.0 V); an exact-need line (1588) lifts slower; was 1608 + 224, pitch trim +10; offsets shifted ~13–14h; boost OFF; not flown yet |
 | D2 | 1 | .104 | 2c:f4:32:51:af:29 | 1645 + 246 | +5 / +12 | 180 | comp cap 230; 09:30–09:42 lost thrust (sank to the floor 093430, could not lift 094240); after the user's hardware check 10:06 fine again (−18, ±0.03 m); 14:5x margin check: line ~+15 above need at 4.0 V but only +4 at 3.9 (needs ~358/V) — proposed 1640 + 340 (not applied); **16:55 sudden drop again** at 4.00 V: 0.70 → 0.33 m in 1 s at 1697–1749 (~+40…+95 over need), link fine → check props/motors before tuning |
 | D3 | 3 | **.101** (18:3x on request; was .100 → taken by another device dc:45:…; earlier .105/.107) | 2c:f4:32:51:af:b7 (board answers as ..ae:82! → `./update_ips.sh` can't find it) | 1618 + 240 | +25 / −8 | 0 | weakest: wobbles (tilt sd 5× D1), varying lean; suspect props/motors; most falls |
-| D4 | 0 | .103 | 2c:f4:32:51:a9:69 | 1630 + 220 | +10 / 0 | −90 | **14:5x like marker 3**: ~+22 above the steady-hover need at 4.0 V (need ~1637; old 1605 + 267 was +3, −9 at 4.1); slope from 3 flights only; boost OFF since 14h (was 40); 15° flip + fall at 1 m (031252) and AGAIN 170915 (−16° in 0.4 s, 0.6 m → floor, sticks opposing, 3.85 V; tilt sd 4.6° in ACQUIRE vs m2 1.3°): check props/motors; not flown yet with the new line |
+| D4 | 0 | .103 | 2c:f4:32:51:a9:69 | 1630 + 220 | +10 / 0 | −90 | **14:5x like marker 3**: ~+22 above the steady-hover need at 4.0 V (need ~1637; old 1605 + 267 was +3, −9 at 4.1); slope from 3 flights only; boost OFF since 14h (was 40); 15° flip + fall at 1 m (031252) and AGAIN 170915 (−16° in 0.4 s, 0.6 m → floor, sticks opposing, 3.85 V; tilt sd 4.6° in ACQUIRE vs m2 1.3°): check props/motors; 193336 (3.92 V): line +42…+46 over need (fit 1594 + 177, 6 flights) → leapt to 1.06 m in 1.7 s, hung 0.9–1.0 m for 10 s, bobs most (sd 7.8 cm); proposed ~1616 + 177 (not applied) |
 Values must match in every `hardware*.yaml` that contains the marker. Refit with `./fit_throttle.sh --marker N --last 6`
 (add `--write`; it backs up and edits all files with that marker).
 
@@ -85,8 +85,8 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
   fails with `Fixed line ... does not fit` otherwise. Circle unchanged. Simulator defaults keep the old search/margins.
 - Hover **0.70 m** (2026-12-01; wave 0.55–0.85 m); wave amplitude 0.15 m, period 6 s; formation spacing 0.75 m (separation
   unchanged → minimum spacing 0.64). At 0.70 m a 4-drone LINE along y does not fit the camera (refused); 2–3-drone lines
-  and 2–4-drone circles plan. **Min circle radius 0.55 m** (`formation.min_circle_radius_m`; 1.0 m tried 17:13, undone 18:5x
-  on request): 2 drones 0.405 → 0.55 (1.10 m apart), 3 drones 0.46 → 0.55 (0.95 apart), 4 drones 0.56 unchanged (0.79 apart). Lines unchanged (2-drone line 0.75 apart).
+  and 2–4-drone circles plan. **Min circle radius 0.75 m** (`formation.min_circle_radius_m`; 19:2x on request, was 0.55; 1.0 m tried 17:13,
+  undone): 2 drones 1.50 m apart, 3 drones 1.30, 4 drones 1.06. Start drones near r ≈ 0.75, nobody in the centre. Lines unchanged (2-drone line 0.75 apart).
 - Separation: planner `min_separation_m 0.50` (clearance 0.62, Hungarian radius unchanged); controller repulsion starts
   ~0.45 m, stronger ~0.40 m (`controller_comfort/hard_base_m 0.36`); supervisor breach HOLD < 0.35 m xy (`params.layer_separations`).
 - Take-off: climb 0.20 m/s, accel 0.12 (2026-12-01; ramp to 0.70 m ≈ 5.2 s; 0.25/0.20 leapt to 1.19 m), `stagger_s: 1.00`; `command_smoothing_s: 0.20`. Identity check (hardware node
@@ -104,7 +104,14 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
   faded over 3 s, bumpless into the integrator (core.py `takeoff_base_offset`). Flown: peaks m1 0.86–0.95, m3 0.71, m0 0.73.
   **Re-lift push** (2026-12-01, all drones, controller `relift_rc`, params `takeoff.relift_push_rc: 40`): a drone that has
   been above 0.40 m and drops below 0.30 m (any phase but LAND) gets +40 counts on top of the +75 cap until above 0.45 m,
-  faded 1.5 s, max 8 s per sink. Status `/swarm/control_status` → `relift_rc`. Not flown yet.
+  faded 1.5 s, max 8 s per sink. Status `/swarm/control_status` → `relift_rc`.
+  **Take-off fixes a/b/c (19:30, tag lift3_193002, untested in flight):** (a) after a HOLD in TAKEOFF/SETTLE each ramp resumes
+  at max(own height, ramp height when the hold began) — was: restart from the current height (executive node
+  `resume_ramp_start`; not-yet-armed drones keep their stagger; sim `mission/executive.py` unchanged). (b) re-lift push also
+  in TAKEOFF/SETTLE for a drone < 0.30 m whose target is ≥ 0.20 m above it for 2 s (once until it flew > 0.40 m).
+  (c) `takeoff.floor_row_free_below_m: 0.30`: no controller floor row below 0.30 m in TAKEOFF/SETTLE/HOLD (a hopping drone
+  made it demand > +1.0 m/s² → tier-2 emergency → HOLD of all drones); cruise floor 0.42 unchanged.
+  First flight 193336 (m2/m3/m0, 3.9 V): take-off 15 s with NO holds; all three reached the 0.75 m circle.
   Per-drone lift-off boost (bridge `LiftoffBoost`, hardware `drones.Dn.liftoff_boost_counts/_s/_fade_s`, default 0): +counts from
   the first throttle > 1300 after arming, held 3 s, faded 3 s. **All 0 since 2026-12-01 14h** (was 40 on markers 2/0; its fade
   caused sinks 6–8 s after lift-off).
@@ -150,6 +157,8 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
 4. **Wi-Fi RC link drops** right after arming on low packs (`RC_LINK_LOSS_PERSISTS` → swarm land).
    171918/171958 (m2+m1 circle, 3.77–3.78 V): BOTH drones lost acks at the same instant 4–9 s after lift-off (RTT frozen
    ~1.5 s) → shared cause likely (router/2.4 GHz ch 11/laptop Wi-Fi) or brown-out on both low packs.
+   192212 (m2/m3/m0, FULL packs 4.0 V): all THREE links glitched at once, RTT 20 → 190–234 ms → LINK_LATENCY_HIGH →
+   TOO_MANY_RESUMES → land → not brown-out; shared Wi-Fi/router/laptop cause most likely.
 5. Take-off leaps (ground effect + lift-off push + late, soft brake): marker 1 0.87–1.19 m then dip 0.29–0.41 m
    (064139…071306); after climb 0.20/0.12 + mild ground effect + slow SETTLE windup: smoother climb, still 1.05–1.50 m
    (0722–0732). Cause: lift-off base 10–50 counts too high (post-arm battery jump +0.02…0.12 V, pack spread ±15,
@@ -168,6 +177,9 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
    (tilt 0.8–1.35°, stick 14–21) — between upstream (0.4–0.8°, 7–14) and downstream (1.5–2.0°, 22–30); solo 0.26–0.39°.
    Take-off order is NOT the cause (37 drone-flights: reached height first 1.10° mean, later 1.20°; most +y 1.61° vs
    0.77°). In x pairs the +x drone was the worse one 3/3 (1.35/1.16/1.41° vs 0.78/1.12/0.41°) → air may move diagonally.
+   3-drone study (~/swarm_hw_logs/analysis_3drone_20261201.md): tilt sd solo 0.18–0.83°, pair 0.36–1.48°, trio 0.84–2.76°;
+   ρ(tilt, nearest distance) −0.47; at 1.2–1.6 m pairs 0.40° vs trios 1.30° (third drone adds airflow); in trios ALL drones wobble.
+   Vision, tracker fps, compute, clock, link unchanged with 3 drones. Test: trio on a ≥ 1.8 m triangle vs ~1.2 m.
 9. **Group take-off sinks** (124158, 122259, 123253): (a) the bridge boost (m2, m0) is invisible to the controller → when it
    fades (6–8 s after lift-off) the drone sinks, solo too (123113 m2 0.90 → 0.40); (b) with more drones TAKEOFF lasts 5–20 s
    (all within ±0.10 together), −20 offset + ground effect stay on → a sunk drone is stuck at 0.06–0.16 m; (c) low packs
@@ -197,6 +209,12 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
 12. **Marker 2 slow lift-off on full packs** (165329, 4.15 V → 4.23 V after arming): stuck at 0.11–0.28 m for ~10 s; the
    line at 4.2 V is only ~+8 over the need (1610 + 256 equals the old line there) − ground effect − F2 offset; re-lift push
    never arms (needs > 0.40 m first) → 3-drone TAKEOFF lasted 27 s. 151741 (3.70 V) never lifted → IDENTITY_MISMATCH.
+   Same for **marker 3 on full packs** (19:2x, 4.0–4.1 V): 192120 stuck at 0.00–0.17 m for 13 s → IDENTITY_MISMATCH → land;
+   192212 stuck at 0.05–0.23 m for 17 s, then overshot to 1.14 m. Throttle sat −10…−89 below its line while on the floor;
+   take-off was paused 1–3× per run by short tier-2 separation holds (drones ≥ 1.0 m apart, cause not found) — likely the
+   paused climb ref + −20 offset + ground effect (−30) keep it down; the re-lift push can't arm below 0.40 m.
+   CAUSE of the holds found: controller floor row (single-drone tier-2, z 0.02/−0.07 m at −0.79/−0.48 m/s needed +1.72/+1.18
+   m/s² > cap 1.0). Fixes a/b/c applied 19:30 (see Take-off), untested.
 13. **3-drone LINE blocked by its own separation rule** (165954, m2/m1/m0): drones reached their slots 0.73–0.75 m apart, but
    planner hard = 0.50 + 3·√(σa²+σb²) + closing·reaction rose to 0.816 m because m1/m0 position sigma was 0.05–0.084 (estimator
    PREDICTED, camera age 0.13–0.15 s; tracker ~55 min old) vs m2 ≤ 0.036 → hold/resume ×3 → RESUME_FAILED → land. Line spacing
@@ -204,5 +222,10 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
    170335 CIRCLE m2/m1/m0 failed the same way: started in a LINE along y 0.70–0.74 apart (fine for LINE, bad for CIRCLE);
    middle drone m1 boxed in, drifting ±0.10 m (σ 0.03–0.06) → hard 0.62–0.72 m crossed 5× → RESUME_FAILED. For circles start
    drones ON the circle (3 drones: (0,+0.50), (−0.48,−0.33), (+0.48,−0.33)), never one in the centre.
+14. **Wave never starts after the formation is reached** (193336 circle r 0.75): planner ACQUIRE → WAVE gate (planner/models.py
+   defaults, not in the yaml) needs ALL drones within `settle_tol_m` 0.09 m (3D) of their slot AND < `settle_speed_m_s` 0.10 m/s
+   for `settle_dwell_s` 0.5 s at once. Real hover: m2 (+y slot) median error 0.089 m / speed 0.13 m/s, m0 0.093 / 0.14 → all
+   three inside together only 4 % of the time, longest 0.4 s → 23 s in ACQUIRE, no wave. Proposed (not applied): looser gate
+   for hardware, e.g. 0.15 m / 0.20 m/s, or start anyway after N s within 0.15 m.
 7. 0.45 m spacing would need planner separation changes (formula floor, sigma factor); user chose to keep separation
    (2026-12-01). Offline sim `mission/executive.py` now takes `image_size` and `floor_tags` for the real D455 setup.

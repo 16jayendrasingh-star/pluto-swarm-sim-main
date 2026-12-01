@@ -267,6 +267,17 @@ class Config:
     sink_catch_below_m: float = 0.03
     sink_catch_min_mps: float = 0.05
     relift_arm_z_m: float = 0.40
+    # 2026-12-01 19:3x (on request, fix b): the re-lift push also helps a drone STUCK near the floor during TAKEOFF /
+    # SETTLE that never flew high: below relift_trigger_z_m while its reference is >= relift_takeoff_gap_m above it for
+    # relift_takeoff_stuck_s -> same push, release, fade and max time. One such episode per drone until it has flown above
+    # relift_arm_z_m. Marker 3 sat at 0-0.23 m for 13-17 s on full packs (live_20261201_192120, 192212). Needs relift_push_rc > 0.
+    relift_takeoff_gap_m: float = 0.20
+    relift_takeoff_stuck_s: float = 2.0
+    # 2026-12-01 19:3x (on request, fix c): in TAKEOFF / SETTLE / HOLD (floor tolerance min_z < 0) the geofence FLOOR row is
+    # skipped for a drone below this height. A drone hopping on the floor (z 0.02 m, vz -0.79 m/s) made 'never below
+    # -0.10 m within 0.8 s' demand +1.2..+1.7 m/s^2 > the +1.0 cap -> tier-2 'emergency' -> supervisor HOLD of the whole
+    # swarm -> take-off ramps restarted (live_20261201_191858, 192120, 192212). The real floor stops it anyway. 0 = off.
+    floor_row_free_below_m: float = 0.0
     relift_trigger_z_m: float = 0.30
     relift_release_z_m: float = 0.45
     relift_fade_s: float = 1.5
@@ -452,6 +463,9 @@ class CoupledSafety:
                 pair(i, None, np.asarray(po, float), np.asarray(vo, float), float(so), f'{name}(excluded)')
         zmin = c.min_xyz[2] if min_z is None else min_z
         for i in range(n):
+            # fix c (2026-12-01): no floor row for a drone close to the floor while the floor tolerance applies
+            free_floor = bool(c.floor_row_free_below_m > 0 and min_z is not None and min_z < 0
+                              and pos[i, 2] < c.floor_row_free_below_m)
             for ax in range(3):
                 # 2026-12-01: the geofence is FIXED. Position uncertainty no longer moves its walls (it used to subtract
                 # uncertainty_k * sigma, sigma = max of the x/y/z sigmas, so a noisy height shrank x/y). Sigma still
@@ -467,10 +481,11 @@ class CoupledSafety:
                         continue
                     row = np.zeros(dim)
                     row[3 * i + ax] = coeff
-                    rows.append(row)
-                    bs.append(lo_lim - pos[i, ax] - vel[i, ax] * t)
-                    tags.append('geofence_low')
-                    owners.append((i,))
+                    if not (ax == 2 and free_floor):
+                        rows.append(row)
+                        bs.append(lo_lim - pos[i, ax] - vel[i, ax] * t)
+                        tags.append('geofence_low')
+                        owners.append((i,))
                     rows.append(-row)
                     bs.append(pos[i, ax] + vel[i, ax] * t - up_lim)
                     tags.append('geofence_high')
@@ -802,22 +817,34 @@ class SwarmController:
         """Throttle feed-forward in RC counts: ground-effect table + F2 take-off base offset."""
         return self._ground_effect_table(z, phase, now) + self.takeoff_base_offset(phase, now)
 
-    def relift_rc(self, d, z, phase, now):
-        """Re-lift push in RC counts for drone d at height z (see relift_push_rc). Call once per drone per tick."""
+    def relift_rc(self, d, z, phase, now, ref_z=None):
+        """Re-lift push in RC counts for drone d at height z (see relift_push_rc). Call once per drone per tick.
+        ref_z: the drone's reference height (enables the TAKEOFF / SETTLE stuck-near-the-floor trigger, fix b)."""
         c = self.cfg
         push = float(c.relift_push_rc)
         if push <= 0.0 or z is None or now is None or not math.isfinite(float(z)):
             return 0.0
         z, now = float(z), float(now)
-        st = self.relift.setdefault(d, {'high': False, 'on': None, 'off': None})
+        st = self.relift.setdefault(d, {'high': False, 'on': None, 'off': None, 'stuck': None, 'tk_used': False})
         if phase == 'LAND':
-            st.update(high=False, on=None, off=None)
+            st.update(high=False, on=None, off=None, stuck=None, tk_used=False)
             return 0.0
         if z > c.relift_arm_z_m:
             st['high'] = True
+            st['tk_used'] = False
+        # fix b: stuck near the floor in TAKEOFF / SETTLE (never flew high), reference well above it
+        stuck = (phase in ('TAKEOFF', 'SETTLE') and not st['high'] and not st.get('tk_used') and ref_z is not None
+                 and math.isfinite(float(ref_z)) and z < c.relift_trigger_z_m
+                 and float(ref_z) - z >= c.relift_takeoff_gap_m)
+        if not stuck:
+            st['stuck'] = None
+        elif st.get('stuck') is None:
+            st['stuck'] = now
         if st['on'] is None:
             if st['high'] and z < c.relift_trigger_z_m:
                 st['on'], st['off'] = now, None
+            elif stuck and now - st['stuck'] >= c.relift_takeoff_stuck_s:
+                st['on'], st['off'], st['tk_used'] = now, None, True
         elif z > c.relift_release_z_m:
             st['on'], st['off'] = None, now
         elif now - st['on'] > c.relift_max_s:
@@ -1182,7 +1209,8 @@ class SwarmController:
                 touched = [bool(np.linalg.norm(safe[i] - requested[i]) > 1e-6) for i in range(len(ids))]
                 # Safety solution must fit actuator envelope BEFORE publishing.
                 commands = {}
-                relift = {d: self.relift_rc(d, pos_d[d][2], phase, now) for d in ids}
+                relift = {d: self.relift_rc(d, pos_d[d][2], phase, now,
+                                            float(refs[d].p[2]) if d in refs else None) for d in ids}
                 for i, d in enumerate(ids):
                     hd = headings[d]
                     self.held_yaw.setdefault(d, hd.yaw)
