@@ -197,6 +197,8 @@ def main(args=None):
             self.latency_warned = False
             self.transition_wait = None              # mission time the finished formation started settling
             self.transition_settled_since = None
+            # 2026-12-01 23h (merge from the source machine, flown): cap 0.40 -> 0.80 with stagger 1.0 -> 2.0 s
+            # (0.80 s; a marker 3 slow lift-off on full packs gave a false IDENTITY_MISMATCH). Still < stagger / 2.
             # 2026-12-01: tolerance 0.25 -> 0.4 x stagger (0.40 s at stagger 1.0, capped at 0.40). The real drones'
             # arm-to-rise delays differ by up to ~0.4 s (slow lift-off, RC glitch), which tripped false IDENTITY_MISMATCH
             # (live_20261201_025940, 030226). Keeps stagger > 2 x tol, so a real swap (off by one stagger) is still caught.
@@ -204,7 +206,7 @@ def main(args=None):
             # ground height = median of 10 samples. A marker sitting still flickered to +0.11 m and tripped the 7 cm
             # spurious-rise test before its drone was even armed (live_20261201_034232). Measured at 15 cm the real
             # arm-to-rise delays still agree within 0.32 s (8 three-drone runs). No-rise limit 3 -> 4 s (15 cm is later).
-            self.ident = P.IdentityMonitor(self.ids, tol_s=min(0.40, 0.4 * self.stagger), rise_m=0.15, spurious_m=0.15,
+            self.ident = P.IdentityMonitor(self.ids, tol_s=min(0.80, 0.4 * self.stagger), rise_m=0.15, spurious_m=0.15,
                                            hold_s=0.3, baseline_n=10, no_rise_after_s=15.0)
             # 2026-12-01 (later, on request): no-rise limit 10 -> 15 s (loosen the take-off time limits).
             # 2026-12-01 on request: no-rise limit 4 -> 10 s. Marker 0 / marker 2 at full packs hopped 5-15 cm for 5-8 s

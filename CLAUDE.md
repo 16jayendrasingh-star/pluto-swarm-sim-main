@@ -49,6 +49,9 @@ ros2 launch swarm_v4 hardware_mission.launch.py drones:=D1,D2 vision:=d455 d455_
   task:=hover wave_seconds:=60 max_seconds:=110 \
   hardware_config:=$PWD/src/swarm_v4/config/<hardware_file>.yaml \
   params_file:=$PWD/src/swarm_v4/config/drone_params_d1_1m.yaml       # T3 mission; task:=line|circle (wave_seconds 15)
+# Downwash-vs-distance test (drone_params_linex_1m.yaml = d1_1m + hover 1.0 m, LINE along x, x fence +-2.0, start x +-1.70;
+# camera sees x only ~-1.56..+2.04 at 1.0 m; edit formation.spacing_m there, 0.75 default):
+ros2 launch swarm_v4 hardware_mission.launch.py drones:=D1,D2,D3,D4 vision:=d455 d455_port:=0 dry_run:=false task:=line wave_seconds:=15 max_seconds:=130 hardware_config:=$PWD/src/swarm_v4/config/hardware.yaml params_file:=$PWD/src/swarm_v4/config/drone_params_linex_1m.yaml
 ./operator.sh land        # gentle land of all drones (needs ROS_DOMAIN_ID=42 exported)
 ./battery.sh              # battery of all drones (only when no mission runs)
 ```
@@ -71,7 +74,7 @@ a clean lift-off against the −20 take-off offset and ground-effect reduction; 
 |---|---|---|---|---|---|---|---|
 | D1 | 2 | .102 | 2c:f4:32:11:f7:50 | 1610 + 256 | 0 / −7 | 0 | best drone; tuned 14:4x like marker 3: line ~+22 above the steady-hover need at every V (need 1621 at 4.00 V, fit of 8 flights 141320..143649 weighted to 4.0 V); an exact-need line (1588) lifts slower; was 1608 + 224, pitch trim +10; offsets shifted ~13–14h; boost OFF; not flown yet |
 | D2 | 1 | .104 | 2c:f4:32:51:af:29 | 1645 + 246 | +5 / +12 | 180 | comp cap 230; 09:30–09:42 lost thrust (sank to the floor 093430, could not lift 094240); after the user's hardware check 10:06 fine again (−18, ±0.03 m); 14:5x margin check: line ~+15 above need at 4.0 V but only +4 at 3.9 (needs ~358/V) — proposed 1640 + 340 (not applied); **16:55 sudden drop again** at 4.00 V: 0.70 → 0.33 m in 1 s at 1697–1749 (~+40…+95 over need), link fine → check props/motors before tuning |
-| D3 | 3 | **.101** (18:3x on request; was .100 → taken by another device dc:45:…; earlier .105/.107) | 2c:f4:32:51:af:b7 (board answers as ..ae:82! → `./update_ips.sh` can't find it) | 1618 + 240 | +25 / −8 | 0 | weakest: wobbles (tilt sd 5× D1), varying lean; suspect props/motors; most falls |
+| D3 | 3 | **.101** (18:3x on request; was .100 → taken by another device dc:45:…; earlier .105/.107) | 2c:f4:32:51:af:b7 (board answers as ..ae:82! → `./update_ips.sh` can't find it) | 1640 + 240 (23h merge, was 1618: stuck hopping on full packs → false IDENTITY_MISMATCH; ≈1623 at 4.2 V ≈ +22 over need) | +25 / −8 | 0 | weakest: wobbles (tilt sd 5× D1), varying lean; suspect props/motors; most falls |
 | D4 | 0 | .103 | 2c:f4:32:51:a9:69 | 1630 + 220 | +10 / 0 | −90 | **14:5x like marker 3**: ~+22 above the steady-hover need at 4.0 V (need ~1637; old 1605 + 267 was +3, −9 at 4.1); slope from 3 flights only; boost OFF since 14h (was 40); 15° flip + fall at 1 m (031252) and AGAIN 170915 (−16° in 0.4 s, 0.6 m → floor, sticks opposing, 3.85 V; tilt sd 4.6° in ACQUIRE vs m2 1.3°): check props/motors; 193336 (3.92 V): line +42…+46 over need (fit 1594 + 177, 6 flights) → leapt to 1.06 m in 1.7 s, hung 0.9–1.0 m for 10 s, bobs most (sd 7.8 cm); proposed ~1616 + 177 (not applied) |
 Values must match in every `hardware*.yaml` that contains the marker. Refit with `./fit_throttle.sh --marker N --last 6`
 (add `--write`; it backs up and edits all files with that marker).
@@ -89,9 +92,9 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
   undone): 2 drones 1.50 m apart, 3 drones 1.30, 4 drones 1.06. Start drones near r ≈ 0.75, nobody in the centre. Lines unchanged (2-drone line 0.75 apart).
 - Separation: planner `min_separation_m 0.50` (clearance 0.62, Hungarian radius unchanged); controller repulsion starts
   ~0.45 m, stronger ~0.40 m (`controller_comfort/hard_base_m 0.36`); supervisor breach HOLD < 0.35 m xy (`params.layer_separations`).
-- Take-off: climb 0.20 m/s, accel 0.12 (2026-12-01; ramp to 0.70 m ≈ 5.2 s; 0.25/0.20 leapt to 1.19 m), `stagger_s: 1.00`; `command_smoothing_s: 0.20`. Identity check (hardware node
+- Take-off: climb 0.20 m/s, accel 0.12 (2026-12-01; ramp to 0.70 m ≈ 5.2 s; 0.25/0.20 leapt to 1.19 m), `stagger_s: 2.00` (23h merge, was 1.00); `command_smoothing_s: 0.20`. Identity check (hardware node
   `v4_executive_node.py` → `IdentityMonitor` args): judged at 15 cm lift (rise/spurious 0.15 m held 0.3 s, ground = median
-  of 10 samples), tolerance 0.4 × stagger = 0.40 s, no-rise 15 s (was 4 → 10 → 15, 2026-12-01); TAKEOFF_TIMEOUT = ramp + n×stagger + 12 + 6×n s (3 drones ≈ 38 s; was +12,
+  of 10 samples), tolerance min(0.80, 0.4 × stagger) = 0.80 s (cap was 0.40; 23h merge), no-rise 15 s (was 4 → 10 → 15, 2026-12-01); TAKEOFF_TIMEOUT = ramp + n×stagger + 12 + 6×n s (3 drones ≈ 38 s; was +12,
   +8 before); SETTLE_TIMEOUT needs > 25 s since take-off AND > 15 + 3×n s since ALTITUDE_REACHED (was 25 s only). TAKEOFF
   ends only when ALL drones are within ±0.10 m of hover height at the same instant (slow with 3 drones). Was 5/7 cm instant, 0.25 s → false `IDENTITY_MISMATCH`. (z-command low-pass in TAKEOFF/SETTLE only).
   Ground-effect feed-forward ON, mild (2026-12-01): −30 counts at 0.10 m, −15 at 0.25, 0 from 0.40 (TAKEOFF/SETTLE/HOLD).

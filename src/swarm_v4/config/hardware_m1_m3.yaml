@@ -51,7 +51,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     port: 23
     marker_id: 3
     marker_yaw_offset_deg: 0.0    # verified by its solo flights 2026-11-30 (no slide / circling)
-    hover_throttle: 1618          # fit 2026-11-30: 1640 + 220 x (4.13 - V)
+    hover_throttle: 1640          # fit 2026-11-30: 1640 + 220 x (4.13 - V)
     hover_ref_v_per_cell: 4.13
     hover_counts_per_volt: 240
     hover_comp_max_counts: 175
