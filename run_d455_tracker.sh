@@ -14,11 +14,14 @@
 # Keep the floor clear (or just the drone sitting still) during the ~8 s floor calibration at start-up.
 set -eo pipefail
 TRACKER_DIR="${D455_TRACKER_DIR:-$HOME/d455f_aruco/d455f_aruco_ros2}"   # 2026-11-19 long-range tracker version
-MARKER_SIZE="${MARKER_SIZE:-0.055}"      # black square side [m], same as hardware.yaml marker.size_m
+MARKER_SIZE="${MARKER_SIZE:-0.058}"      # black square side [m], same as hardware.yaml marker.size_m
 MARKER_LIFT="${MARKER_LIFT:-0.02}"       # marker height above the drone's centre [m]
-CAMERA_HEIGHT="${CAMERA_HEIGHT:-2.77}"   # lens height above the floor [m] (only a search hint; floor fit says 2.80)
+CAMERA_HEIGHT="${CAMERA_HEIGHT:-2.94}"   # lens height above the floor [m] (only a search hint; 2026-12-02 camera moved to 2.94 m, was 2.80)
 SMALL_MARKER="${SMALL_MARKER:-1}"        # 1: 5.5 cm tag mode (centre ray + stereo/size range, edge yaw); 0: stock PnP
-QUAD_TRACK="${QUAD_TRACK:-1}"            # 1: follow the tag's black square when its bits do not decode (blur)
+QUAD_TRACK="${QUAD_TRACK:-1}"
+TINY_CELLS="${TINY_CELLS:-1}"           # 2026-12-02: 1 = --tiny-cells (finer bit sampling for 11-14 px tags; 0 = old decoding)
+CORNER_SUBPIX="${CORNER_SUBPIX:-0}"     # 2026-12-02: 1 = sub-pixel marker corners (--corner-refine subpix). Default 0: offline test on
+                                         # 16-24 px tags: centre scatter 0.18 -> 0.22 px (worse xy), size scatter 1.4 -> 0.9 % but biased -1.5 %            # 1: follow the tag's black square when its bits do not decode (blur)
 RGB_EXPOSURE="${RGB_EXPOSURE:-}"         # optional manual RGB exposure (SDK units) against prop-vibration blur
 RGB_GAIN="${RGB_GAIN:-}"                 # optional manual RGB gain (needs RGB_EXPOSURE)
 
@@ -44,10 +47,24 @@ EXTRA=()
 # scale learnt from depth) and yaw from the tag edges. See ~/d455f_aruco/d455f_aruco_ros2/d455f_aruco_localization.py
 [[ "$SMALL_MARKER" == 1 ]] && EXTRA+=(--small-marker)
 [[ "$QUAD_TRACK" == 1 ]] && EXTRA+=(--quad-track)
+[[ "$TINY_CELLS" == 1 ]] && EXTRA+=(--tiny-cells)
+[[ "$CORNER_SUBPIX" == 1 ]] && EXTRA+=(--corner-refine subpix)
 [[ -n "$RGB_EXPOSURE" ]] && EXTRA+=(--rgb-exposure "$RGB_EXPOSURE")
 [[ -n "$RGB_GAIN" ]] && EXTRA+=(--rgb-gain "$RGB_GAIN")
 # Red FRONT arrow in the tracker window: each drone's nose direction from the SAME marker_yaw_offset_deg the
 # controller uses (hardware.yaml), so a wrong offset is visible on screen before take-off.
+# 2026-12-02: the tracker's 4 marker ids come from the full hardware.yaml (all four drones), override with TRACKER_IDS="4 1 2 3".
+# Before, the tracker used its built-in default ids 0 1 2 3 (marker 0 has been replaced by marker 4).
+if [[ -n "${TRACKER_IDS:-}" ]]; then read -r -a TRACKER_IDS <<< "$TRACKER_IDS"; else
+    mapfile -t TRACKER_IDS < <(python3 - "$(dirname -- "${BASH_SOURCE[0]}")/src/swarm_v4/config/hardware.yaml" <<'PY'
+import sys, yaml
+for d in (yaml.safe_load(open(sys.argv[1])).get('drones') or {}).values():
+    if d and d.get('marker_id') is not None:
+        print(int(d['marker_id']))
+PY
+)
+fi
+if [[ ${#TRACKER_IDS[@]} -ne 4 ]]; then echo "need exactly 4 tracker marker ids, got: ${TRACKER_IDS[*]}" >&2; exit 2; fi
 HW_CONFIG="${SWARM_HARDWARE_CONFIG:-$(dirname -- "${BASH_SOURCE[0]}")/src/swarm_v4/config/hardware.yaml}"
 if [[ -r "$HW_CONFIG" ]]; then
     while read -r mid deg; do EXTRA+=(--front-offset "$mid" "$deg"); done < <(python3 - "$HW_CONFIG" <<'PY'
@@ -59,7 +76,7 @@ PY
 )
 fi
 exec "${TRACKER_CMD[@]}" --ros --output-mode raw --long-range "${EXTRA[@]}" \
-    --floor-height-hint "$CAMERA_HEIGHT" \
+    --floor-height-hint "$CAMERA_HEIGHT" --ids "${TRACKER_IDS[@]}" \
     --marker-sizes "$MARKER_SIZE" "$MARKER_SIZE" "$MARKER_SIZE" "$MARKER_SIZE" \
     --mount-default 0 0 0 0 0 0 "$@"
 # zero lever arm on purpose: see tools/run_d455_windows.ps1 ("ambiguous 3D pose"); d455_bridge_node subtracts

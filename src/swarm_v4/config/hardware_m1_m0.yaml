@@ -36,7 +36,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
        # hover 2026-11-29: IN-FLIGHT fit 1601 + 238 x (4.13 - V) (hovers 162716 + 163133, sd 7 counts). 115/V made it sag ~+19 counts late in the hover.
        hover_ref_v_per_cell: 4.13, hover_throttle: 1645,
        hover_counts_per_volt: 246, hover_comp_max_counts: 230, roll_trim: 5, pitch_trim: 12}
-  D2: {ip: 192.168.0.103, port: 23, marker_id: 0, marker_yaw_offset_deg: -90.0,  # <-- SITE  MAC 2c:f4:32:51:a9:69 (old D1; was D3)
+  D2: {ip: 192.168.0.103, port: 23, marker_id: 4, marker_yaw_offset_deg: -90.0,  # <-- SITE  MAC 2c:f4:32:51:a9:69 (old D1; was D3)
        # 2026-12-01 on request (tag m0margin_150105): 1605 + 267 -> 1630 + 220 x (4.13 - V): ~+22 above the steady-hover need at 4.0 V like marker 3 (need ~1637 at 4.00 V; old line +3, -9 at 4.10); boost is 0 since 14h; slope from only 3 flights
        # hover fitted 2026-12-01 by fit_hover_throttle.py: 1605 + 267 x (4.13 - V), 8 flights, sd 13 counts (was 1597 + 294)
        # 2026-12-01 tuned on request: 1614 + 254 -> 1629 + 238 x (4.13 - V) (12 newest flights 3.81-4.29 V, sd 15; old line 5-21 counts short)
@@ -59,7 +59,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
        # 2026-11-29: offset 0 -> -90 (tilt->motion angle -82..-88 deg at 0, -101 at 180: marker 0 sits a quarter turn).
        # -90 CONFIRMED in flight: tilt->motion -15 / -6 deg, xy held within 2 cm sd (live_20261129_172345 / 172432).
        # hover 1595 -> 1607: both hovers +12/+13 counts short at 3.84-3.91 V (sagged to 0.69 / 0.54 m). Trims 0.
-       hover_ref_v_per_cell: 4.13, hover_throttle: 1630,
+       hover_ref_v_per_cell: 4.13, hover_throttle: 1650,
        liftoff_boost_counts: 0, liftoff_boost_s: 3.0, liftoff_boost_fade_s: 3.0,   # 2026-12-01 14h OFF on request (was 40: its fade caused sinks 6-8 s after lift-off; line refit instead). Before: on request: sat on the floor at 4.2 V (090036)
        hover_counts_per_volt: 220, hover_comp_max_counts: 175, roll_trim: 10, pitch_trim: 0}
   D3:   # 2026-12-01 trims: m1 roll 0->5 pitch 0->12, m2 pitch 0->10 (~75% of median steady hover correction, 6-7 runs 031252..035801)
@@ -214,7 +214,7 @@ camera:
   nominal_hfov_deg: 90.0         # RealSense D455 RGB (Logitech C920: 70.4)
   mount_x_m: 0.24                # 2026-11-30: tape square centre is 0.24 m image-left / 0.05 m image-up of the point under the
   mount_y_m: -0.05               # camera (tape x -1.77..+1.29, y -1.47..+1.57 in the tracker frame) -> origin = square centre
-  mount_height_m: 2.80           # MEASURED again 2026-11-30 (depth floor fit 2.804 m, axis 0.4 deg from vertical); was 2.768
+  mount_height_m: 2.94           # MEASURED again 2026-11-30 (depth floor fit 2.804 m, axis 0.4 deg from vertical); was 2.768
   mount_yaw_deg: 0.0             # 0: image right = world +x and image up = world +y
   mount_tilt_deg: [9.72, 7.03]   # MEASURED: optical axis 12.0 deg from straight down; was [0, 0]
   assumed_latency_s: 0.10        # capture -> arrival when the page cannot give a trustworthy capture time
@@ -224,8 +224,8 @@ camera:
   floor_tag_size_m: 0.15
   floor_tags: []                 # e.g. [{id: 40, x: -1.0, y: -0.7}, {id: 41, x: 1.0, y: 0.7}]  (top edge faces +y)
 
-marker:
-  size_m: 0.055                  # black square side of the drone markers
+marker:                          # 2026-12-02 on request: marker 0 replaced by marker 4 (same drone, MAC a9:69); all tags 58 mm (was 55); camera 2.94 m (was 2.80)
+  size_m: 0.058                  # black square side of the drone markers
   dictionary: DICT_4X4_50
   height_above_com_m: 0.02
 
