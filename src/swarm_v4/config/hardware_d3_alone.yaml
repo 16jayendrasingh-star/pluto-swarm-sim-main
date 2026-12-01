@@ -30,7 +30,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     port: 23
     marker_id: 3                  # assumed: CHECK in the camera window
     marker_yaw_offset_deg: 0.0    # UNVERIFIED: the red FRONT arrow must point at its nose
-    hover_throttle: 1618          # copied from the D1 (.170) fit 1595 + 220 x (4.13 - V). UNVERIFIED
+    hover_throttle: 1640          # copied from the D1 (.170) fit 1595 + 220 x (4.13 - V). UNVERIFIED
     hover_ref_v_per_cell: 4.13
     hover_counts_per_volt: 240
     hover_comp_max_counts: 175
