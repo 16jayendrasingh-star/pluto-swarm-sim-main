@@ -30,7 +30,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1602 + 343 x (4.13 - V), 7 flights, sd 10 counts (was 1613 + 218)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1613 + 218 x (4.13 - V), 10 flights, sd 9 counts (was 1611 + 213)
     # hover fitted 2026-11-29 by fit_hover_throttle.py: 1611 + 213 x (4.13 - V), 10 flights, sd 9 counts (was 1619 + 238)
-    ip: 192.168.0.104            # MAC 2c:f4:32:51:af:29
+    ip: 10.10.60.6            # MAC 2c:f4:32:51:af:29
     port: 23
     marker_id: 1
     marker_yaw_offset_deg: 180.0 # 0 -> 180 (2026-11-29): at 0 the drone flew away, both axes reversed (live_..._040118/040142/040233)

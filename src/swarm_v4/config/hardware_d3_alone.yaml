@@ -26,7 +26,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
        # sd 13): need = 1623 + 247 x (4.13 - V). Old line was 23-36 counts short at 4.13-4.25 V: stalled at 0.4-0.55 m (052607, 053113).
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1600 + 355 x (4.13 - V), 3 flights, sd 9 counts (was 1640 + 220)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1640 + 220 x (4.13 - V), 3 flights, sd 14 counts (was 1595 + 220)
-    ip: 192.168.0.101             # MAC 2c:f4:32:51:af:b7
+    ip: 10.10.60.7             # MAC 2c:f4:32:51:af:b7
     port: 23
     marker_id: 3                  # assumed: CHECK in the camera window
     marker_yaw_offset_deg: 0.0    # UNVERIFIED: the red FRONT arrow must point at its nose
@@ -34,8 +34,8 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     hover_ref_v_per_cell: 4.13
     hover_counts_per_volt: 240
     hover_comp_max_counts: 175
-    roll_trim: 25
-    pitch_trim: -8
+    roll_trim: -10
+    pitch_trim: -15   # 2026-12-02 03:1x was 25 / -8 (tag m3trim); 03:2x -12 -> -15 (tag m3pitch)
   D2: {ip: null, port: 23, marker_id: 2}   # the usual D1 drone (.170), not flown with this file
   D3: {ip: null, port: 23, marker_id: 1}   # the usual D2 drone, not flown with this file
   D4: {ip: null, port: 23, marker_id: 4}   # the marker-0 drone, not flown with this file

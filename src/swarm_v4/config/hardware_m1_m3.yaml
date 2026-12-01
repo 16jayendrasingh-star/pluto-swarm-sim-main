@@ -31,7 +31,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1602 + 343 x (4.13 - V), 7 flights, sd 10 counts (was 1613 + 218)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1613 + 218 x (4.13 - V), 10 flights, sd 9 counts (was 1611 + 213)
     # hover fitted 2026-11-29 by fit_hover_throttle.py: 1611 + 213 x (4.13 - V), 10 flights, sd 9 counts (was 1619 + 238)
-    ip: 192.168.0.104            # MAC 2c:f4:32:51:af:29
+    ip: 10.10.60.6            # MAC 2c:f4:32:51:af:29
     port: 23
     marker_id: 1
     marker_yaw_offset_deg: 180.0 # 0 -> 180 (2026-11-29): at 0 the drone flew away, both axes reversed (live_..._040118/040142/040233)
@@ -47,7 +47,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
        # 2026-11-30 tuned: 1600 + 355 -> 1625 + 250 x (4.13 - V). Fit of every level second above 0.6 m today (17 flights,
        # sd 13): need = 1623 + 247 x (4.13 - V). Old line was 23-36 counts short at 4.13-4.25 V: stalled at 0.4-0.55 m (052607, 053113).
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1600 + 355 x (4.13 - V), 3 flights, sd 9 counts (was 1640 + 220)
-    ip: 192.168.0.101
+    ip: 10.10.60.7
     port: 23
     marker_id: 3
     marker_yaw_offset_deg: 0.0    # verified by its solo flights 2026-11-30 (no slide / circling)
@@ -55,8 +55,8 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     hover_ref_v_per_cell: 4.13
     hover_counts_per_volt: 240
     hover_comp_max_counts: 175
-    roll_trim: 25
-    pitch_trim: -8
+    roll_trim: -10
+    pitch_trim: -15   # 2026-12-02 03:1x was 25 / -8 (tag m3trim); 03:2x -12 -> -15 (tag m3pitch)
   D3: {ip: null, port: 23, marker_id: 2}   # marker-2 drone, not flown with this file
   D4: {ip: null, port: 23, marker_id: 4}   # marker-0 drone, not flown with this file
 

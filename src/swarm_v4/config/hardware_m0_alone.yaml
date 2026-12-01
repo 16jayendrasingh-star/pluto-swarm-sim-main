@@ -38,7 +38,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     # hover fitted 2026-11-29 by fit_hover_throttle.py: 1617 + 231 x (4.13 - V), 5 flights, sd 15 counts (was 1618 + 173)
     # hover fitted 2026-11-29 by fit_hover_throttle.py: 1618 + 173 x (4.13 - V), 4 flights, sd 10 counts (was 1617 + 177)
     # hover fitted 2026-11-29 by fit_hover_throttle.py: 1617 + 177 x (4.13 - V), 3 flights, sd 13 counts (was 1623 + 220)
-    ip: 192.168.0.103            # MAC 2c:f4:32:51:a9:69  (last known .181: run ./update_ips.sh)
+    ip: 10.10.60.8            # MAC 2c:f4:32:51:a9:69  (last known .181: run ./update_ips.sh)
     port: 23
     marker_id: 4
     marker_yaw_offset_deg: -90.0  # CONFIRMED in flight 172345/172432 (tilt->motion -15/-6 deg). 0 -> -90 (2026-11-29): with 0 its tilt->motion angle was -82/-83/-88/-52 deg

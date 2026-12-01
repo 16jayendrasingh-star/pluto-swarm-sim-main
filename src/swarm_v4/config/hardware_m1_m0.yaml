@@ -19,7 +19,7 @@ arena:                           # world frame: origin = centre of the floor, x 
   height_m: 3.048                # 10 ft room height
 
 drones:                          # one entry per drone, ids D1..Dn (n = number of entries)
-  D1: {ip: 192.168.0.104, port: 23, marker_id: 1, marker_yaw_offset_deg: 180.0,  # <-- SITE  MAC 2c:f4:32:51:af:29   # 2026-12-01 trims: m1 roll 0->5 pitch 0->12, m2 pitch 0->10 (~75% of median steady hover correction, 6-7 runs 031252..035801)
+  D1: {ip: 10.10.60.6, port: 23, marker_id: 1, marker_yaw_offset_deg: 180.0,  # <-- SITE  MAC 2c:f4:32:51:af:29   # 2026-12-01 trims: m1 roll 0->5 pitch 0->12, m2 pitch 0->10 (~75% of median steady hover correction, 6-7 runs 031252..035801)
        # 2026-12-01 07:4x on request: 1637 -> 1645 (+246 unchanged): PID still added +9..+15 on average in hover (live_20261201_072229/072348/072518)
        # 2026-12-01 07:0x on request: 1626 + 239 -> 1637 + 246 x (4.13 - V) (fit of live_20261201_064139/064401/065233, 3.84-4.24 V, sd 9; PID added +11..+16 on average)
        # hover fitted 2026-11-30 by fit_hover_throttle.py: 1626 + 239 x (4.13 - V), 3 flights, sd 12 counts (was 1626 + 254)
@@ -36,7 +36,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
        # hover 2026-11-29: IN-FLIGHT fit 1601 + 238 x (4.13 - V) (hovers 162716 + 163133, sd 7 counts). 115/V made it sag ~+19 counts late in the hover.
        hover_ref_v_per_cell: 4.13, hover_throttle: 1645,
        hover_counts_per_volt: 246, hover_comp_max_counts: 230, roll_trim: 5, pitch_trim: 12}
-  D2: {ip: 192.168.0.103, port: 23, marker_id: 4, marker_yaw_offset_deg: -90.0,  # <-- SITE  MAC 2c:f4:32:51:a9:69 (old D1; was D3)
+  D2: {ip: 10.10.60.8, port: 23, marker_id: 4, marker_yaw_offset_deg: -90.0,  # <-- SITE  MAC 2c:f4:32:51:a9:69 (old D1; was D3)
        # 2026-12-01 on request (tag m0margin_150105): 1605 + 267 -> 1630 + 220 x (4.13 - V): ~+22 above the steady-hover need at 4.0 V like marker 3 (need ~1637 at 4.00 V; old line +3, -9 at 4.10); boost is 0 since 14h; slope from only 3 flights
        # hover fitted 2026-12-01 by fit_hover_throttle.py: 1605 + 267 x (4.13 - V), 8 flights, sd 13 counts (was 1597 + 294)
        # 2026-12-01 tuned on request: 1614 + 254 -> 1629 + 238 x (4.13 - V) (12 newest flights 3.81-4.29 V, sd 15; old line 5-21 counts short)
@@ -70,7 +70,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     # 2026-12-01 tuned on request: 1606 + 221 -> 1615 + 229 x (4.13 - V) (18 flights 3.74-4.26 V, sd 9; old line ~11 counts short)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1606 + 221 x (4.13 - V), 10 flights, sd 10 counts (was 1601 + 259)
     # hover fitted 2026-11-29 by fit_hover_throttle.py: 1601 + 259 x (4.13 - V), 10 flights, sd 10 counts (was 1595 + 220)
-    ip: 192.168.0.102            # 2026-11-29: new Pluto (MAC 2c:f4:32:11:f7:50, marker 2); old D1 was .181 (..a9:69)
+    ip: 10.10.60.5            # 2026-11-29: new Pluto (MAC 2c:f4:32:11:f7:50, marker 2); old D1 was .181 (..a9:69)
     port: 23                     # Pluto MSP-over-TCP port
     marker_id: 2               # ArUco id on top of this drone (0 -> 2 on 2026-11-29: new marker fitted)
     marker_yaw_offset_deg: 0.0   # 0 = the marker's top edge faces the drone's nose (CCW positive, seen from above).
@@ -108,7 +108,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
                                  # (live_20261119_233224); at 3.86 V/cell 1646 still climbed (live_20261119_233840).
                                  # Middle value; the controller now has +-90 counts of vertical authority around it.
                                  # Lower in steps of 20 if take-off is too violent.
-  D4: {ip: 192.168.0.101, port: 23, marker_id: 3, marker_yaw_offset_deg: 0.0,  # <-- SITE  MAC 2c:f4:32:51:af:b7 (NEW drone 2026-11-29)
+  D4: {ip: 10.10.60.7, port: 23, marker_id: 3, marker_yaw_offset_deg: 0.0,  # <-- SITE  MAC 2c:f4:32:51:af:b7 (NEW drone 2026-11-29)
        # 2026-12-01 on request: 1618 + 240 x (4.13 - V), between 1625+250 (overshot) and 1610+230 (sagged to 0.75 m at 4.0 V, live_20261201_024943)
        # 2026-11-30 on request: hover 1610 + 230 x (4.13 - V) (6-flight fit; was 1625 + 250), roll_trim 25, pitch_trim -8 (mean hover correction 203919/204132/211336)
        # 2026-11-30 tuned: 1600 + 355 -> 1625 + 250 x (4.13 - V). Fit of every level second above 0.6 m today (17 flights,
@@ -118,7 +118,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
        # marker 3 assumed (original pluto_3 marker): CHECK it in the camera window. Yaw offset 0 and hover copied from D1
        # (.170) fit: UNVERIFIED for this airframe until its first solo flight (hardware_d3_alone.yaml).
        hover_ref_v_per_cell: 4.13, hover_throttle: 1640,
-       hover_counts_per_volt: 240, hover_comp_max_counts: 175, roll_trim: 25, pitch_trim: -8}
+       hover_counts_per_volt: 240, hover_comp_max_counts: 175, roll_trim: -10, pitch_trim: -15}  # 2026-12-02 03:1x trims 25/-8 -> -10/-12 (tag m3trim); 03:2x pitch -12 -> -15 (tag m3pitch, hover 030823 median extra pitch -3, roll +0.5): lift-off drift to its right, hover needed rc -6..-17 / -8..-22
 
 link:
   rc_hz: 50.0                    # MSP_SET_RAW_RC stream rate per drone

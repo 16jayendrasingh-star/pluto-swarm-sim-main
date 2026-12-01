@@ -30,6 +30,8 @@ analysis finds something new — update this file in the same turn:
 - ROS 2 Jazzy. Live flights: `ROS_DOMAIN_ID=42`. Tests: `ROS_DOMAIN_ID=77`.
 - `build/swarm_v4/swarm_v4` is a symlink to `src/` → code/config edits apply on the next launch, no rebuild.
   (New machine: `colcon build --symlink-install` once.)
+- **New PC:** copy this repo + the tracker by USB (never online), then `bash setup_new_pc.sh` (Ubuntu 24.04: apt ROS Jazzy +
+  RealSense 2.59, udev, tracker venv + build, colcon build, fixes the absolute `calibration_file` path; `--no-apt`, `--tests`).
 - Camera tracker is a SEPARATE repo: `~/d455f_aruco/d455f_aruco_ros2` (not in git here), started by
   `./run_d455_tracker.sh`. It stops publishing to ROS after ~25–30 min → restart it.
 - Git: origin = PRIVATE GitHub repo `pluto-swarm-sim-main`, branch `main`, `core.filemode false`. Git-ignored:
@@ -67,16 +69,17 @@ ros2 launch swarm_v4 hardware_mission.launch.py drones:=D1,D2 vision:=d455 d455_
   (Was paused 04:55–05:54 on 2026-12-01 in the m2_m3 / m2_m3_m0 / m2_m0 files; re-enabled — now ON in every file.)
 
 ## Drones (identify by MARKER / MAC — IPs and slot names change; `./update_ips.sh` rewrites IPs by MAC)
+Network since 2026-12-02: Wi-Fi 10.10.60.0/24 (laptop wlo1 10.10.60.14, router .1); drones .5–.8 (was 192.168.0.10x).
 `hover throttle = hover_throttle + hover_counts_per_volt × (4.13 − V)`; V = smoothed per-cell reading; 4.13 is just
 the pivot. Lines should sit ~+20…+25 above the steady-hover need (marker 3 holds −19…−33): that margin gives
 a clean lift-off against the −20 take-off offset and ground-effect reduction; the controller removes it in hover. Controller adds −120…+75 counts around it; clamp 1100–1940 (1880 in the `*_alone` m0/d3 files).
 
 | hardware.yaml | Marker | IP | MAC | Line | Trims r/p | Yaw off | Notes |
 |---|---|---|---|---|---|---|---|
-| D1 | 2 | .102 | 2c:f4:32:11:f7:50 | 1610 + 256 | 0 / −7 | 0 | best drone; tuned 14:4x like marker 3: line ~+22 above the steady-hover need at every V (need 1621 at 4.00 V, fit of 8 flights 141320..143649 weighted to 4.0 V); an exact-need line (1588) lifts slower; was 1608 + 224, pitch trim +10; offsets shifted ~13–14h; boost OFF; not flown yet |
-| D2 | 1 | .104 | 2c:f4:32:51:af:29 | 1645 + 246 | +5 / +12 | 180 | comp cap 230; 09:30–09:42 lost thrust (sank to the floor 093430, could not lift 094240); after the user's hardware check 10:06 fine again (−18, ±0.03 m); 14:5x margin check: line ~+15 above need at 4.0 V but only +4 at 3.9 (needs ~358/V) — proposed 1640 + 340 (not applied); **16:55 sudden drop again** at 4.00 V: 0.70 → 0.33 m in 1 s at 1697–1749 (~+40…+95 over need), link fine → check props/motors before tuning |
-| D3 | 3 | **.101** (18:3x on request; was .100 → taken by another device dc:45:…; earlier .105/.107) | 2c:f4:32:51:af:b7 (board answers as ..ae:82! → `./update_ips.sh` can't find it) | **1640 + 240** (22:5x, was 1618: stuck on full packs 223703) | +25 / −8 | 0 | weakest: wobbles (tilt sd 5× D1), varying lean; suspect props/motors; most falls |
-| D4 | **4** (was 0, tag replaced 2026-12-02) | .103 | 2c:f4:32:51:a9:69 | **1650 + 220** (23:4x, was 1630: too weak to lift on full packs 233947) | +10 / 0 | −90 | **14:5x like marker 3**: ~+22 above the steady-hover need at 4.0 V (need ~1637; old 1605 + 267 was +3, −9 at 4.1); slope from 3 flights only; boost OFF since 14h (was 40); 15° flip + fall at 1 m (031252) and AGAIN 170915 (−16° in 0.4 s, 0.6 m → floor, sticks opposing, 3.85 V; tilt sd 4.6° in ACQUIRE vs m2 1.3°): check props/motors; 193336 (3.92 V): line +42…+46 over need (fit 1594 + 177, 6 flights) → leapt to 1.06 m in 1.7 s, hung 0.9–1.0 m for 10 s, bobs most (sd 7.8 cm); proposed ~1616 + 177 (not applied) |
+| D1 | 2 | 10.10.60.5 | 2c:f4:32:11:f7:50 | 1610 + 256 | 0 / −7 | 0 | best drone; tuned 14:4x like marker 3: line ~+22 above the steady-hover need at every V (need 1621 at 4.00 V, fit of 8 flights 141320..143649 weighted to 4.0 V); an exact-need line (1588) lifts slower; was 1608 + 224, pitch trim +10; offsets shifted ~13–14h; boost OFF; not flown yet |
+| D2 | 1 | 10.10.60.6 | 2c:f4:32:51:af:29 | 1645 + 246 | +5 / +12 | 180 | comp cap 230; 09:30–09:42 lost thrust (sank to the floor 093430, could not lift 094240); after the user's hardware check 10:06 fine again (−18, ±0.03 m); 14:5x margin check: line ~+15 above need at 4.0 V but only +4 at 3.9 (needs ~358/V) — proposed 1640 + 340 (not applied); **16:55 sudden drop again** at 4.00 V: 0.70 → 0.33 m in 1 s at 1697–1749 (~+40…+95 over need), link fine → check props/motors before tuning |
+| D3 | 3 | 10.10.60.7 (answers as MAC ..ae:82) | 2c:f4:32:51:af:b7 (board answers as ..ae:82! → `./update_ips.sh` can't find it) | **1640 + 240** (22:5x, was 1618: stuck on full packs 223703) | **−10 / −15** (03:10; was +25/−8 → lift-off drift to its right; −12 → −15 after 030823) | 0 | weakest: wobbles (tilt sd 5× D1), varying lean; suspect props/motors; most falls |
+| D4 | **4** (was 0, tag replaced 2026-12-02) | 10.10.60.8 | 2c:f4:32:51:a9:69 | **1650 + 220** (23:4x, was 1630: too weak to lift on full packs 233947) | +10 / 0 | −90 | **14:5x like marker 3**: ~+22 above the steady-hover need at 4.0 V (need ~1637; old 1605 + 267 was +3, −9 at 4.1); slope from 3 flights only; boost OFF since 14h (was 40); 15° flip + fall at 1 m (031252) and AGAIN 170915 (−16° in 0.4 s, 0.6 m → floor, sticks opposing, 3.85 V; tilt sd 4.6° in ACQUIRE vs m2 1.3°): check props/motors; 193336 (3.92 V): line +42…+46 over need (fit 1594 + 177, 6 flights) → leapt to 1.06 m in 1.7 s, hung 0.9–1.0 m for 10 s, bobs most (sd 7.8 cm); proposed ~1616 + 177 (not applied) |
 Values must match in every `hardware*.yaml` that contains the marker. Refit with `./fit_throttle.sh --marker N --last 6`
 (add `--write`; it backs up and edits all files with that marker).
 
@@ -133,6 +136,9 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
   `--tiny-cells` (8 px/cell, 30 % cell margins; synthetic 11/12/14 px: 56/77/43 % → 82/94/74 %, no wrong ids, +1.6 ms/frame).
   Visible y half-width ≈ 0.56 × (2.94 − z), centre y −0.05: at 1.0 m ≈ −1.14…+1.04, at 0.70 m ≈ −1.30…+1.20 (old 2.80 m values
   were 0.08 m narrower); x wider than y.
+  **Resting tags stay undecoded** (tracker log 022910): on the floor tags are 10.4–12.7 px; a still drone gives the same
+  image every frame, so a failing tag fails for 11–60 s and decodes after a 0.1–8 cm nudge (sub-pixel grid phase). Already
+  1280×720, DICT_4X4_50, tiny-cells. Workaround: nudge until all ids show before launch. Real fix: larger tags (not applied).
 - **First 4-drone LINE + WAVE completed** (live_20261202_005201, linex file, tiny-cells tracker): gaps 0.749/0.735/0.793 m,
   y spread 9 cm, z 1.01–1.03; markers decoded 94–100 % in flight, perception lost-rejects 0.3 %; two short RECOVERY pauses.
   For the 0.70 m hover: **start drones within x ±1.2 (preflight limit), y ±0.8** (≥ 0.15 m inside the view even at a 1.0 m
@@ -220,6 +226,15 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
 11. **xy drift** (14h flights): mostly at LIFT-OFF (0.08–0.16 m in the first 4 s, m2 worst) while trims are off (m2 pitch
    ~−22 beyond trim → trim −7 applied 14:4x, m3 roll ~−40 beyond trim) and the xy integrator (vel_ki 0.3) still learning; after 10 s solo
    95 % within 3–7 cm, no mean offset; pairs: +y drone 12 cm + 2–4 cm shake (airflow). Proposed: trims, level floor. Not applied.
+   **Marker 3 (2026-12-02 02:46–03:04, 6 flights):** shoots sideways at lift-off 0.2–0.56 m/s, always ~85° to the RIGHT of its
+   own heading (whatever the heading) → body-fixed roll bias: roll trim +25 is sent while the controller then needs −55…−96 at
+   lift-off and −6…−17 rc (≈ −35 beyond trim) in steady hover. APPLIED 03:06 (tag m3trim_030608): roll_trim −10, pitch −12.
+   030823 (3.82→3.76 V, 37 s hover): lift-off drift ≤ 8 cm (was up to 1.6 m); hover mean xy = home ±2 mm, sd 1–4 cm, max 8.5 cm;
+   controller extra median roll +0.5, pitch −3 → pitch trim −15 (03:10, tag m3pitch_031034). 031143 (−15, 3.74 V): hover xy
+   mean −0.5/−0.7 cm, sd 0.9/1.3, max 5.4 cm; extra roll +1, pitch +5 → best pitch ≈ −13 (flight-to-flight noise ±4). 031247/031325
+   (3.70 V) never lifted (z ≤ 0.13) and skidded 0.9–1.4 m to the drone's RIGHT while tilted left: floor skid on an empty pack, not trim.
+   Why 0.1 V matters: hover need at 3.7 V ≈ 1763 (031143) but take-off sent only 1676/1702 median (line 1729 − offset − ground
+   effect) → 60–90 counts short → stuck; at 3.82–3.9 V the same shortfall was still enough. Marker 3 is on the edge below ~3.75 V.
 12. **Marker 2 slow lift-off on full packs** (165329, 4.15 V → 4.23 V after arming): stuck at 0.11–0.28 m for ~10 s; the
    line at 4.2 V is only ~+8 over the need (1610 + 256 equals the old line there) − ground effect − F2 offset; re-lift push
    never arms (needs > 0.40 m first) → 3-drone TAKEOFF lasted 27 s. 151741 (3.70 V) never lifted → IDENTITY_MISMATCH.
@@ -236,6 +251,8 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
    234441 (m0 at 1650 lifted in 0.78 s): marker 3 (1640, 4.07 V) again only 0.24 m max, skidded 0.75 m (+x) at 0.1 m under marker 1,
    which overshot to 1.33–1.55 m → m1 sat 4–6 cm from the camera→m3 line of sight → m3 OCCLUDED → PERCEPTION_LOST → land.
    m3 also topped out at 0.63 m in 233947 → suspect m3 props/motors (weakest drone) before raising its line again.
+   024652 (4 drones, line, 4.07 V): camera lost marker 3 ~0.6 s after lift-off (z < 0.1 m, drifting +y) and never regained it in
+   flight → coasting estimate (fake max 1.89 m) → fallback descent → tipped 35° → firmware disarm. Real height stayed low.
 13. **3-drone LINE blocked by its own separation rule** (165954, m2/m1/m0): drones reached their slots 0.73–0.75 m apart, but
    planner hard = 0.50 + 3·√(σa²+σb²) + closing·reaction rose to 0.816 m because m1/m0 position sigma was 0.05–0.084 (estimator
    PREDICTED, camera age 0.13–0.15 s; tracker ~55 min old) vs m2 ≤ 0.036 → hold/resume ×3 → RESUME_FAILED → land. Line spacing
