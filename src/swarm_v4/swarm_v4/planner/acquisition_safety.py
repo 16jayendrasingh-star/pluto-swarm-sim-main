@@ -150,6 +150,10 @@ class AcquisitionSafety:
             st = states[d]
             if d in brake_ids:
                 mat[i] = np.clip(-c.safety_velocity_damping * st.velocity, -c.accel_max, c.accel_max)
+                if c.recovery_hold_z and d in nominal:
+                    # brake in x/y, but keep (steer back to) the planned height; the CBF constraints still bound it
+                    mat[i][2] = (c.safety_track_kp * (nominal[d].position[2] - st.position[2])
+                                 - c.safety_velocity_damping * st.velocity[2])
                 weights[i] = 1.0 if d in involved else 4.0
             else:
                 r = nominal[d]
@@ -217,8 +221,9 @@ class AcquisitionSafety:
             for i, d in enumerate(ids):
                 st = states[d]
                 for ax, (lo, hi) in enumerate(zip((c.x_min, c.y_min, c.z_min), (c.x_max, c.y_max, c.z_max))):
-                    lo += c.boundary_margin
-                    hi -= c.boundary_margin
+                    m = c.boundary_margin if ax == 2 else c.xy_margin()     # 2026-12-01: x/y may sit on the arena edge
+                    lo += m
+                    hi -= m
                     q = np.zeros(3 * n)
                     q[3 * i + ax] = 1.0
                     rows.append(q)

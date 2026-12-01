@@ -20,6 +20,8 @@ arena:                           # world frame: origin = centre of the floor, x 
 
 drones:                          # one entry per drone, ids D1..Dn (n = number of entries)
   D1:   # *** the MARKER-0 drone (old D1, MAC 2c:f4:32:51:a9:69) flown alone (this file only). Same as D3 in hardware.yaml ***
+    # 2026-12-01 tuned on request: 1614 + 254 -> 1629 + 238 x (4.13 - V) (12 newest flights 3.81-4.29 V, sd 15; old line 5-21 counts short)
+    # 2026-12-01 08:05 on request: 1629 + 238 -> 1597 + 294 (hover 075711/075941 PID -32/-28 at 4.0-4.25 V, take-off peaks 0.91/0.93; 2/4/6-flight fits all 1597 at 4.13)
     # hover set by hand 2026-11-30 (user request): 1614 + 254 x (4.13 - V) (was 1605 + 228)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1605 + 228 x (4.13 - V), 6 flights, sd 11 counts (was 1611 + 273)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1611 + 273 x (4.13 - V), 10 flights, sd 14 counts (was 1634 + 244)
@@ -34,15 +36,15 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     # hover fitted 2026-11-29 by fit_hover_throttle.py: 1617 + 231 x (4.13 - V), 5 flights, sd 15 counts (was 1618 + 173)
     # hover fitted 2026-11-29 by fit_hover_throttle.py: 1618 + 173 x (4.13 - V), 4 flights, sd 10 counts (was 1617 + 177)
     # hover fitted 2026-11-29 by fit_hover_throttle.py: 1617 + 177 x (4.13 - V), 3 flights, sd 13 counts (was 1623 + 220)
-    ip: 192.168.0.199            # MAC 2c:f4:32:51:a9:69  (last known .181: run ./update_ips.sh)
+    ip: 192.168.0.103            # MAC 2c:f4:32:51:a9:69  (last known .181: run ./update_ips.sh)
     port: 23
     marker_id: 0
     marker_yaw_offset_deg: -90.0  # CONFIRMED in flight 172345/172432 (tilt->motion -15/-6 deg). 0 -> -90 (2026-11-29): with 0 its tilt->motion angle was -82/-83/-88/-52 deg
                                   # (live_..._011926/012240/012355/012414) and with 180 it was +79 (002204 = -101): every
                                   # correction went ~90 deg sideways -> the slide / fly-away of all 20 flights. UNVERIFIED in flight.
-    hover_throttle: 1614   # 1607 -> 1623: +16 short on fresh packs, 3-drone hover live_20261129_184057          # 1595 -> 1607 (2026-11-29): +12/+13 counts short in live_..._172345 / 172432. Slope 220 copied
+    hover_throttle: 1597   # 1607 -> 1623: +16 short on fresh packs, 3-drone hover live_20261129_184057          # 1595 -> 1607 (2026-11-29): +12/+13 counts short in live_..._172345 / 172432. Slope 220 copied
     hover_ref_v_per_cell: 4.13
-    hover_counts_per_volt: 254
+    hover_counts_per_volt: 294
     hover_comp_max_counts: 175
     roll_trim: 10                  # the old -50 / -30 trims were fighting the heading error: back to 0
     pitch_trim: 0

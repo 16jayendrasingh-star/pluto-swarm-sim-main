@@ -77,6 +77,8 @@ class MissionConfig:
     camera_tilt_rotvec: tuple = (0.004, -0.003, 0.0)  # TRUE mounting tilt (unknown to the estimator)
     lens_dist: tuple = (-0.12, 0.05, 0.001, -0.001, 0.0)  # TRUE lens distortion (unknown to the estimator)
     hfov_deg: float = 100.0
+    floor_tags: tuple | None = None  # 2026-12-01: surveyed floor-tag (x, y) layout for calibration; None = FLOOR_TAGS
+    image_size: tuple = (1280, 960)  # 2026-12-01: rendered image (width, height); real D455 RGB = (1280, 720)
     camera_hz: float = 20.0
     sensor_timing: SensorTiming = field(default_factory=SensorTiming)
     depth_noise: DepthNoiseModel = field(default_factory=DepthNoiseModel)
@@ -179,7 +181,8 @@ class Mission:
     # ------------------------------------------------------------------ camera + calibration
     def _build_camera(self):
         c = self.cfg
-        self.true_intr = Intrinsics.from_hfov(hfov_deg=c.hfov_deg, dist=c.lens_dist)
+        self.true_intr = Intrinsics.from_hfov(width=int(c.image_size[0]), height=int(c.image_size[1]),
+                                              hfov_deg=c.hfov_deg, dist=c.lens_dist)
         self.true_pose = CameraPose(
             np.array([c.camera_xy_m[0], c.camera_xy_m[1], c.camera_height_m]), np.array(c.camera_tilt_rotvec)
         )
@@ -196,8 +199,9 @@ class Mission:
         c = self.cfg
         t0 = time.perf_counter()
         intr, di = P.calibrate_intrinsics(self.sim, n_views=c.calibration_views, seed=c.seed)
-        est = P.calibrate_extrinsics(self.sim, intr, FLOOR_TAGS, seed=c.seed)
-        fl = P.floor_tag_scene(FLOOR_TAGS)
+        tags = list(c.floor_tags or FLOOR_TAGS)
+        est = P.calibrate_extrinsics(self.sim, intr, tags, seed=c.seed)
+        fl = P.floor_tag_scene(tags)
         # calibration sensor: independent noise realisation, no drones in the arena
         cal_sensor = RGBDSensor(
             self.sim,
@@ -260,7 +264,7 @@ class Mission:
         cfg = self.cfg
         wall0 = time.perf_counter()
         self.calibrate()
-        self._floor_quads = P.floor_tag_scene(FLOOR_TAGS).quads
+        self._floor_quads = P.floor_tag_scene(list(self.cfg.floor_tags or FLOOR_TAGS)).quads
         ids = self.ids
         n = cfg.n
         q = self.q
@@ -274,7 +278,8 @@ class Mission:
         for note in check_mission(pcfg, cfg.tasks, params):
             self.events.append((0.0, 'WAVE_RAMP_ADJUSTED', note))
         cam_cfg = CameraConfig(
-            camera_z_m=cfg.camera_height_m, horizontal_fov_deg=cfg.hfov_deg, marker_side_m=P.MARKER_SIDE_M
+            camera_z_m=cfg.camera_height_m, horizontal_fov_deg=cfg.hfov_deg, marker_side_m=P.MARKER_SIDE_M,
+            width=int(cfg.image_size[0]), height=int(cfg.image_size[1]),
         )
         pcfg.camera_wave_bounds_xy = cam_cfg.visible_bounds(
             pcfg.hover_z + pcfg.wave_amplitude, buffer_m=P.MARKER_SIDE_M * 0.7

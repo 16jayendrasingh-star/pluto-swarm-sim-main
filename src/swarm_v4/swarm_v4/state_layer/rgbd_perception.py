@@ -422,12 +422,23 @@ class IdentityMonitor:
     Requires stagger_s > 2*tol_s to separate neighbouring slots. Verdicts latch to False.
     """
 
-    def __init__(self, ids, rise_m=0.05, tol_s=0.25, no_rise_after_s=3.0, spurious_m=0.07):
+    def __init__(self, ids, rise_m=0.05, tol_s=0.25, no_rise_after_s=3.0, spurious_m=0.07, hold_s=0.0, baseline_n=1,
+                 baseline_window_s=0.5):
+        # hold_s > 0: a rise (commanded or spurious) must stay above its threshold this long; the rise time is still
+        # the first crossing. baseline_n > 1: the ground height is the median of the first baseline_n samples (and, once
+        # commanded, of the samples up to baseline_window_s after the command, while the drone is still on the floor)
+        # instead of one sample. Defaults keep the original single-sample, instant behaviour (simulation).
         self.ids = list(ids)
         self.rise = rise_m
         self.tol = tol_s
         self.no_rise = no_rise_after_s
         self.spurious = spurious_m
+        self.hold = float(hold_s)
+        self.baseline_n = int(baseline_n)
+        self.baseline_window = float(baseline_window_s)
+        self.base = {}
+        self.rise_since = {}
+        self.spur_since = {}
         self.cmd_t = {}
         self.z0 = {}
         self.z = {}
@@ -438,18 +449,38 @@ class IdentityMonitor:
     def observe(self, drone, t, z):
         self.z.setdefault(drone, z)
         self.z0.setdefault(drone, z)
-        if drone in self.cmd_t and drone not in self.rise_t and z - self.z0[drone] > self.rise:
-            self.rise_t[drone] = t
+        if self.baseline_n > 1:
+            b = self.base.setdefault(drone, [])
+            c = self.cmd_t.get(drone)
+            if (c is None and len(b) < self.baseline_n) or (c is not None and t - c <= self.baseline_window):
+                b.append(z)
+                del b[:-3 * self.baseline_n]
+                self.z0[drone] = float(np.median(b))
+        if drone in self.cmd_t and drone not in self.rise_t:
+            if z - self.z0[drone] > self.rise:
+                s = self.rise_since.setdefault(drone, t)
+                if t - s >= self.hold:
+                    self.rise_t[drone] = s
+            else:
+                self.rise_since.pop(drone, None)
+        if drone not in self.cmd_t and z - self.z0[drone] > self.spurious:
+            self.spur_since.setdefault(drone, t)
+        else:
+            self.spur_since.pop(drone, None)
         self.z[drone] = z
 
     # Record the moment a drone was first commanded to climb.
     def commanded(self, drone, t):
         if drone not in self.cmd_t:
             self.cmd_t[drone] = t
-            self.z0[drone] = self.z.get(drone, self.z0.get(drone, 0.0))
+            if self.baseline_n <= 1:
+                self.z0[drone] = self.z.get(drone, self.z0.get(drone, 0.0))
 
     # Markers that rose although their drone was never commanded.
     def spurious_rise(self, t):
+        if self.hold > 0:
+            return [d for d in self.ids if d not in self.cmd_t and d in self.spur_since
+                    and t - self.spur_since[d] >= self.hold]
         return [d for d in self.ids if d not in self.cmd_t and self.z.get(d, 0) - self.z0.get(d, 0) > self.spurious]
 
     # Compare command-to-rise latencies; returns the list of suspect drones.

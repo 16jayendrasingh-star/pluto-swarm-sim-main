@@ -96,8 +96,8 @@ class GridSolution:
 def planning_grid(cfg: PlannerConfig, grid_step_m: float | None = None):
     """Return (step, origin). The grid lies in the hover plane, inset by the boundary margin."""
     step = float(cfg.grid_step_m if grid_step_m is None else grid_step_m)
-    origin = np.array([cfg.x_min + cfg.boundary_margin,
-                       cfg.y_min + cfg.boundary_margin,
+    origin = np.array([cfg.x_min + cfg.xy_margin(),
+                       cfg.y_min + cfg.xy_margin(),
                        cfg.hover_z])
     return step, origin
 
@@ -180,7 +180,7 @@ def find_single_agent_route(agent, start_cell, goal_cell, constraints, cfg, orig
                 (np.asarray(constraint.region_center), constraint.radius))
 
     def inside_arena(cell):
-        return cfg.inside(cell_centre(cell, origin, step), cfg.boundary_margin)
+        return cfg.inside(cell_centre(cell, origin, step))     # x/y xy_margin(), z boundary_margin (2026-12-01)
 
     def inside_forbidden_disc(cell, time_index):
         discs = discs_at_time.get(time_index)

@@ -85,6 +85,14 @@ class PlannerConfig:
     z_min: float = 0.20
     z_max: float = 2.4
     boundary_margin: float = 0.22
+    # 2026-12-01: x/y inset of the in-flight arena limit (inside(), safety rows, path grids). None = boundary_margin
+    # (simulation / legacy). Hardware params set 0.0: the x/y limit is the arena edge (fixed 3 x 3 m fence); z keeps
+    # boundary_margin, so the z limits (0.42..2.00 m on hardware) are unchanged.
+    boundary_margin_xy: float | None = None
+    # 2026-12-01: fixed LINE pose (task 'line' only; circle unchanged). None = search angles / centres (simulation).
+    # Hardware: angle 90 deg (line along world y) centred at (0, camera.mount_y_m); no search, fails if it does not fit.
+    line_angle_deg: float | None = None
+    line_center_xy: tuple | None = None
     # v4: extra inset applied ONLY to formation slots / orbit (not to start positions). The controller geofence is
     # +-2.78 m, equal to this arena minus boundary_margin, so a slot on the arena edge sits ON the geofence and the
     # tier-1 gate cannot be satisfied (found by the 9-drone LINE failure). Default 0 keeps legacy behaviour.
@@ -164,6 +172,10 @@ class PlannerConfig:
     recovery_local_s: float = 0.8
     recovery_group_stop_s: float = 1.6
     recovery_settle_dwell_s: float = 0.35
+    # 2026-12-01: True = a drone braked in RECOVERY also steers back to its planned (nominal) height instead of only
+    # damping its vertical speed. False (default, simulation) = old behaviour: a slow sag became the new height
+    # (live_20261201_035030: D2 0.79 -> 0.34 m in RECOVERY -> RESUME_FAILED outside operating area).
+    recovery_hold_z: bool = False
 
     # Sanity-check the whole config for internal consistency; returns self so it can be chained.
     def check(self):
@@ -174,6 +186,10 @@ class PlannerConfig:
             xmin,xmax,ymin,ymax=self.camera_wave_bounds_xy
             assert all(math.isfinite(v) for v in (xmin,xmax,ymin,ymax)) and xmin<xmax and ymin<ymax
         assert self.nominal_spacing > self.planning_clearance_m
+        assert self.boundary_margin_xy is None or self.boundary_margin_xy >= 0
+        assert self.line_angle_deg is None or math.isfinite(self.line_angle_deg)
+        assert self.line_center_xy is None or (len(self.line_center_xy) == 2
+                                               and all(math.isfinite(float(v)) for v in self.line_center_xy))
         assert self.velocity_max > 0 and self.accel_max > 0
         assert self.hover_z-self.wave_amplitude > self.z_min+self.boundary_margin
         assert self.hover_z+self.wave_amplitude < self.z_max-self.boundary_margin
@@ -200,13 +216,19 @@ class PlannerConfig:
         return max(self.physical_sep_m,
                    self.safety_clearance_m+2*self.safety_body_radius_m)
 
-    # True if point p lies inside the arena box shrunk by `margin` on every side.
+    # x/y inset of the in-flight arena limit (boundary_margin unless boundary_margin_xy is set).
+    def xy_margin(self) -> float:
+        return self.boundary_margin if self.boundary_margin_xy is None else self.boundary_margin_xy
+
+    # True if point p lies inside the arena box. Default: x/y shrunk by xy_margin(), z by boundary_margin.
+    # An explicit `margin` shrinks every side by that amount (formation slots use this to stay inset).
     def inside(self, p: np.ndarray, margin: float | None=None) -> bool:
-        m = self.boundary_margin if margin is None else margin
+        mxy = self.xy_margin() if margin is None else margin
+        mz = self.boundary_margin if margin is None else margin
         x,y,z = p
-        return (self.x_min+m <= x <= self.x_max-m and
-                self.y_min+m <= y <= self.y_max-m and
-                self.z_min+m <= z <= self.z_max-m)
+        return (self.x_min+mxy <= x <= self.x_max-mxy and
+                self.y_min+mxy <= y <= self.y_max-mxy and
+                self.z_min+mz <= z <= self.z_max-mz)
 
 
 @dataclass(frozen=True)

@@ -150,7 +150,7 @@ def spatial_astar(start, goal, stationary, cfg: PlannerConfig):
     def search(axes):
         step = cfg.grid_step_m
         origin = np.array(
-            [cfg.x_min + cfg.boundary_margin, cfg.y_min + cfg.boundary_margin, cfg.z_min + cfg.boundary_margin]
+            [cfg.x_min + cfg.xy_margin(), cfg.y_min + cfg.xy_margin(), cfg.z_min + cfg.boundary_margin]
         )
 
         def to_grid(p):

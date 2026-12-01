@@ -100,28 +100,58 @@ def _circle_inside_box(center, radius, x_min, x_max, y_min, y_max) -> bool:
             and y_min <= center[1] - radius and center[1] + radius <= y_max)
 
 
-def _formation_fits(slots, center, radius, task: str, cfg: PlannerConfig) -> bool:
-    """True if the formation stays in the arena, in camera view, and keeps neighbours apart."""
+def _formation_misfit(slots, center, radius, task: str, cfg: PlannerConfig) -> str | None:
+    """Why the formation does not fit (arena, camera view, neighbour spacing), or None if it fits."""
     margin = cfg.boundary_margin + cfg.slot_margin_m
-    if not all(cfg.inside(slot, margin) for slot in slots):
-        return False
+    bad = [k for k, slot in enumerate(slots) if not cfg.inside(slot, margin)]
+    if bad:
+        return (f'slot(s) {bad} outside the arena inset by {margin:.2f} m (x {cfg.x_min + margin:+.2f}..'
+                f'{cfg.x_max - margin:+.2f}, y {cfg.y_min + margin:+.2f}..{cfg.y_max - margin:+.2f}, z '
+                f'{cfg.z_min + margin:.2f}..{cfg.z_max - margin:.2f}); slots ' + _fmt_slots(slots))
     if task == 'circle' and not _circle_inside_box(
             center, radius, cfg.x_min + margin, cfg.x_max - margin,
             cfg.y_min + margin, cfg.y_max - margin):
-        return False
+        return 'circle orbit leaves the inset arena'
     # When calibrated camera limits are available, never plan a wave that will leave the image at its
     # highest altitude. For a rotating circle, check the entire orbit, not only the sampled N slots.
     if cfg.camera_wave_bounds_xy is not None:
         x_min, x_max, y_min, y_max = cfg.camera_wave_bounds_xy
         if task == 'circle':
             if not _circle_inside_box(center, radius, x_min, x_max, y_min, y_max):
-                return False
+                return 'circle orbit leaves the camera view at the wave top'
         elif not all(x_min <= slot[0] <= x_max and y_min <= slot[1] <= y_max for slot in slots):
-            return False
+            return (f'slot(s) outside the camera view at the wave top (x {x_min:+.2f}..{x_max:+.2f}, '
+                    f'y {y_min:+.2f}..{y_max:+.2f}); slots ' + _fmt_slots(slots))
     # Pairwise chord or line-slot spacing must be safe independent of Z.
     distances = np.linalg.norm(slots[:, None, :2] - slots[None, :, :2], axis=-1)
     np.fill_diagonal(distances, np.inf)
-    return bool(np.min(distances) >= cfg.planning_clearance_m + 1e-6)
+    if not np.min(distances) >= cfg.planning_clearance_m + 1e-6:
+        return f'neighbour spacing {np.min(distances):.3f} m < planning clearance {cfg.planning_clearance_m:.3f} m'
+    return None
+
+
+def _fmt_slots(slots) -> str:
+    return '[' + ', '.join(f'({p[0]:+.2f},{p[1]:+.2f})' for p in slots) + ']'
+
+
+def _formation_fits(slots, center, radius, task: str, cfg: PlannerConfig) -> bool:
+    """True if the formation stays in the arena, in camera view, and keeps neighbours apart."""
+    return _formation_misfit(slots, center, radius, task, cfg) is None
+
+
+def _fixed_line(starts: np.ndarray, cfg: PlannerConfig, spacing: float) -> tuple[Formation, np.ndarray]:
+    """LINE with a configured pose (2026-12-01, hardware): angle cfg.line_angle_deg (90 = along world y), centre
+    cfg.line_center_xy. No angle / centre search; the same arena, camera-view and spacing checks as the search, and a
+    clear error if the fixed line does not fit. Only the drone->slot assignment is optimised (Hungarian)."""
+    angle = math.radians(90.0 if cfg.line_angle_deg is None else float(cfg.line_angle_deg))
+    center = np.array([0.0, 0.0] if cfg.line_center_xy is None else [float(v) for v in cfg.line_center_xy])
+    slots = line_slots(center, angle, len(starts), spacing, cfg.hover_z)
+    why = _formation_misfit(slots, center, 0.0, 'line', cfg)
+    if why is not None:
+        raise ValueError(f'Fixed line (angle {math.degrees(angle):g} deg, centre ({center[0]:+.2f},{center[1]:+.2f}), '
+                         f'{len(starts)} drones at {spacing:.2f} m, hover {cfg.hover_z:.2f} m) does not fit: {why}')
+    assignment, travel_cost = hungarian(starts, slots)
+    return Formation('line', slots, center, 0.0, float(angle), travel_cost), assignment
 
 
 def _best_formation_around(base_center, centre_weight: float, arena_center, starts, task: str,
@@ -158,6 +188,9 @@ def choose_formation(starts: np.ndarray, task: str, cfg: PlannerConfig,
     n = len(starts)
     spacing = cfg.nominal_spacing if spacing is None else float(spacing)
     _validate_request(n, task, cfg, spacing, radius)
+
+    if task == 'line' and (cfg.line_angle_deg is not None or cfg.line_center_xy is not None):
+        return _fixed_line(starts, cfg, spacing)
 
     centroid = np.mean(starts[:, :2], axis=0)
     arena_center = np.array([(cfg.x_min + cfg.x_max) / 2, (cfg.y_min + cfg.y_max) / 2])

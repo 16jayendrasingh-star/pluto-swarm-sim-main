@@ -36,10 +36,12 @@ SCHEMA = {
                'hover_height_m',
                'max_position_sigma_m'},
     'formation': {'spacing_m', 'slot_margin_m', 'acquisition_speed_mps', 'acquisition_accel_mps2',
-                  'acquisition_schedule', 'safety_early_margin_m'},
+                  'acquisition_schedule', 'safety_early_margin_m', 'recovery_hold_height',
+                  'line_angle_deg', 'line_center_xy'},
     'wave': {'amplitude_m', 'period_s', 'wavelengths_across_formation', 'ramp_s'},
     'rotation': {'period_s', 'angular_velocity_radps', 'ramp_s'},
-    'takeoff': {'climb_speed_mps', 'climb_accel_mps2', 'stagger_s', 'ground_effect_rc', 'command_smoothing_s'},
+    'takeoff': {'climb_speed_mps', 'climb_accel_mps2', 'stagger_s', 'ground_effect_rc', 'command_smoothing_s',
+                'base_offset_rc'},
     'landing': {'sink_mps', 'touchdown_sink_mps', 'slowdown_height_m', 'start_ramp_s', 'max_lead_m',
                 'touchdown_height_m', 'touchdown_speed_mps', 'touchdown_dwell_s'},
     'pid': {'pos_kp', 'pos_ki', 'vel_kp', 'vel_ki', 'vel_kd', 'derivative_filter_tau_s', 'outer_hz',
@@ -115,9 +117,18 @@ def validate(data: dict, where: str = 'params'):
                     raise ValueError(f'{where}: {sec}.{k} must be a list [x, y, z] of numbers, got {v!r}')
             elif k == 'ground_effect_rc':
                 _check_ground_effect(v, f'{where}: {sec}.{k}')
+            elif sec == 'takeoff' and k == 'base_offset_rc':
+                if not (_num(v) and -60.0 <= float(v) <= 0.0):
+                    raise ValueError(f'{where}: takeoff.base_offset_rc must be a number in -60..0 RC counts, got {v!r}')
             elif k == 'acquisition_schedule':
                 if v not in ('parallel', 'sequential'):
                     raise ValueError(f'{where}: {sec}.{k} must be parallel or sequential')
+            elif k == 'line_center_xy':
+                if not (isinstance(v, (list, tuple)) and len(v) == 2 and all(_num(x) for x in v)):
+                    raise ValueError(f'{where}: {sec}.{k} must be [x, y] in metres, got {v!r}')
+            elif k == 'recovery_hold_height':
+                if not isinstance(v, bool):
+                    raise ValueError(f'{where}: {sec}.{k} must be true or false, got {v!r}')
             elif v is None and k in ('angular_velocity_radps', 'acquisition_speed_mps', 'acquisition_accel_mps2', 'min_flying'):
                 continue
             elif not _num(v):
@@ -153,6 +164,9 @@ def _put(out, d, key, field, conv=float):
 # PlannerConfig.boundary_margin / z_min: the built-in controller geofence (+-2.78 m, 0.42..2.18 m) and supervisor
 # area are the built-in planner arena (+-3 m, 0.2..2.4 m) shrunk by these. An `arena:` section keeps that relation.
 ARENA_BOUNDARY_MARGIN_M = 0.22
+# 2026-12-01: the in-flight x/y geofence (controller, supervisor area, planner inside()) sits ON the arena edge: a fixed
+# 3 x 3 m fence on the 3 x 3 m floor. Was 0.22 (= ARENA_BOUNDARY_MARGIN_M -> +-1.28 m). z limits still use the margin.
+ARENA_FENCE_XY_INSET_M = 0.0
 ARENA_Z_MIN_M = 0.20
 
 
@@ -219,7 +233,9 @@ def planner_overrides(p: dict) -> dict:
     box = arena_box(p)
     if box is not None:
         hx, hy, zmax = box
-        out.update(x_min=-hx, x_max=hx, y_min=-hy, y_max=hy, z_max=zmax)
+        # 2026-12-01: x/y limit = the arena edge itself (fixed 3 x 3 m fence); z keeps boundary_margin (0.42..2.00 m).
+        # Formation slots stay inset (geometry: boundary_margin + slot_margin_m).
+        out.update(x_min=-hx, x_max=hx, y_min=-hy, y_max=hy, z_max=zmax, boundary_margin_xy=ARENA_FENCE_XY_INSET_M)
     fl, fo, wv, ro = (p.get(s, {}) for s in ('flight', 'formation', 'wave', 'rotation'))
     _put(out, fl, 'max_speed_mps', 'velocity_max')
     _put(out, fl, 'max_accel_xy_mps2', 'accel_max')
@@ -229,6 +245,12 @@ def planner_overrides(p: dict) -> dict:
     _put(out, fo, 'slot_margin_m', 'slot_margin_m')
     _put(out, fo, 'safety_early_margin_m', 'safety_early_margin_m')
     _put(out, fo, 'acquisition_schedule', 'acquisition_schedule', str)
+    if fo.get('line_angle_deg') is not None:   # 2026-12-01: fixed line pose (hardware): no angle / centre search
+        out['line_angle_deg'] = float(fo['line_angle_deg'])
+    if fo.get('line_center_xy') is not None:
+        out['line_center_xy'] = tuple(float(v) for v in fo['line_center_xy'])
+    if 'recovery_hold_height' in fo:          # 2026-12-01: RECOVERY brake keeps the planned height (hardware)
+        out['recovery_hold_z'] = bool(fo['recovery_hold_height'])
     for key, field in (('acquisition_speed_mps', 'acquisition_velocity_max'),
                        ('acquisition_accel_mps2', 'acquisition_accel_max')):
         if key in fo:
@@ -253,11 +275,12 @@ def controller_overrides(p: dict) -> dict:
 
     out = {}
     box = arena_box(p)
-    if box is not None:      # geofence = arena shrunk by the planner's boundary margin (as the built-in values are)
+    if box is not None:      # 2026-12-01: x/y fence = arena edge (+-1.5 m on the 3 x 3 m floor); z = arena shrunk by the margin
         hx, hy, zmax = box
         m = ARENA_BOUNDARY_MARGIN_M
-        out['min_xyz'] = (-hx + m, -hy + m, ARENA_Z_MIN_M + m)
-        out['max_xyz'] = (hx - m, hy - m, zmax - m)
+        f = ARENA_FENCE_XY_INSET_M
+        out['min_xyz'] = (-hx + f, -hy + f, ARENA_Z_MIN_M + m)
+        out['max_xyz'] = (hx - f, hy - f, zmax - m)
     fl, pid = p.get('flight', {}), p.get('pid', {})
     _put(out, fl, 'max_speed_mps', 'max_vel')
     _put(out, fl, 'max_accel_xy_mps2', 'max_accel_xy')
@@ -284,6 +307,9 @@ def controller_overrides(p: dict) -> dict:
     sm = (p.get('takeoff') or {}).get('command_smoothing_s')
     if sm is not None:
         out['takeoff_az_smoothing_s'] = float(sm)
+    bo = (p.get('takeoff') or {}).get('base_offset_rc')
+    if bo is not None:
+        out['takeoff_base_offset_rc'] = float(bo)
     ge =p.get('takeoff', {}).get('ground_effect_rc')
     if ge:
         out['ground_effect_rc'] = tuple((float(z), float(r)) for z, r in ge)
@@ -296,8 +322,8 @@ def supervisor_overrides(p: dict) -> dict:
     box = arena_box(p)
     if box is not None:
         hx, hy, zmax = box
-        m = ARENA_BOUNDARY_MARGIN_M
-        out['area'] = (-hx + m, hx - m, -hy + m, hy - m)
+        f = ARENA_FENCE_XY_INSET_M      # 2026-12-01: operating area = the arena edge (was inset by 0.22 m)
+        out['area'] = (-hx + f, hx - f, -hy + f, hy - f)
         out['z_range'] = (-0.10, zmax - 0.20)
     la, pl = p.get('landing', {}), p.get('perception_loss', {})
     _put(out, la, 'sink_mps', 'land_sink_mps')

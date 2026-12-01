@@ -156,3 +156,71 @@ class HeadingFusion:
                 'offset_deg': None if self.offset is None else round(math.degrees(self.offset), 2),
                 'residual_deg': None if self.last_residual is None else round(math.degrees(self.last_residual), 2),
                 'outliers': self.outliers, 'reinits': self.reinits}
+
+
+class LineVoltage:
+    """Per-cell voltage used for the hover line (F1, 2026-12-01).
+
+    The Pluto battery reading jumps UP 0.02-0.12 V (median 0.05) within ~3 s of arming; with plain 3 s smoothing the
+    pre-arm (low) value was still used during lift-off -> hover line 5-30 counts too high -> leap. Disarmed: reading +
+    liftoff_v_jump_per_cell. First post_arm_fast_s after arming: max(reading, reading at arming + jump), tracked with
+    post_arm_tau_s. Afterwards: the plain reading with the old ~3 s smoothing (0.017 per tick at 20 Hz).
+    Only the hover line uses this; failsafes use the raw reading."""
+
+    SLOW_ALPHA = 0.017
+
+    def __init__(self, telemetry_cfg: dict, dt: float):
+        self.jump = float(telemetry_cfg.get('liftoff_v_jump_per_cell', 0.0))
+        self.fast_s = float(telemetry_cfg.get('post_arm_fast_s', 0.0))
+        self.fast_alpha = 1.0 - math.exp(-float(dt) / max(float(telemetry_cfg.get('post_arm_tau_s', 0.5)), 1e-3))
+        self.value = {}
+        self.arm_t = {}
+        self.v_arm = {}
+
+    def update(self, d, v, armed, now):
+        old = self.value.get(d)
+        if not armed:
+            self.arm_t.pop(d, None)
+            self.v_arm.pop(d, None)
+            target, alpha = v + self.jump, self.SLOW_ALPHA
+        else:
+            if d not in self.arm_t:
+                self.arm_t[d], self.v_arm[d] = now, v
+            if now - self.arm_t[d] < self.fast_s:
+                target, alpha = max(v, self.v_arm[d] + self.jump), self.fast_alpha
+            else:
+                target, alpha = v, self.SLOW_ALPHA
+        new = target if old is None else old + alpha * (target - old)
+        self.value[d] = new
+        return new
+
+
+class LiftoffBoost:
+    """Per-drone lift-off throttle boost (2026-12-01). Starts at the first throttle above lift_threshold while armed,
+    held for liftoff_boost_s, then faded linearly to 0 over liftoff_boost_fade_s; reset when disarmed."""
+
+    LIFT_THRESHOLD = 1300
+
+    def __init__(self, drones_cfg: dict):
+        self.cfg = {d: (float(c.get('liftoff_boost_counts', 0) or 0), float(c.get('liftoff_boost_s', 0.0)),
+                        float(c.get('liftoff_boost_fade_s', 0.0))) for d, c in drones_cfg.items()}
+        self.t_lift = {}
+
+    def counts(self, d, throttle, armed, now):
+        boost, hold, fade = self.cfg.get(d, (0.0, 0.0, 0.0))
+        if not armed:
+            self.t_lift.pop(d, None)
+            return 0
+        if boost <= 0:
+            return 0
+        if d not in self.t_lift:
+            if throttle <= self.LIFT_THRESHOLD:
+                return 0
+            self.t_lift[d] = now
+        el = now - self.t_lift[d]
+        if el < hold:
+            return int(round(boost))
+        if fade > 0 and el < hold + fade:
+            return int(round(boost * (1.0 - (el - hold) / fade)))
+        return 0
+

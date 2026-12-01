@@ -20,7 +20,9 @@ arena:                           # world frame: origin = centre of the floor, x 
   height_m: 3.048                # 10 ft room height
 
 drones:                          # one entry per drone, ids D1..Dn (n = number of entries)
-  D1:   # *** marker-1 drone (D2 of hardware.yaml): same settings as hardware_d2_alone.yaml ***
+  D1:   # *** marker-1 drone (D2 of hardware.yaml): same settings as hardware_d2_alone.yaml ***   # 2026-12-01 trims: m1 roll 0->5 pitch 0->12, m2 pitch 0->10 (~75% of median steady hover correction, 6-7 runs 031252..035801)
+    # 2026-12-01 07:4x on request: 1637 -> 1645 (+246 unchanged): PID still added +9..+15 on average in hover (live_20261201_072229/072348/072518)
+    # 2026-12-01 07:0x on request: 1626 + 239 -> 1637 + 246 x (4.13 - V) (fit of live_20261201_064139/064401/065233, 3.84-4.24 V, sd 9; PID added +11..+16 on average)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1626 + 239 x (4.13 - V), 3 flights, sd 12 counts (was 1626 + 254)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1626 + 254 x (4.13 - V), 2 flights, sd 10 counts (was 1628 + 239)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1628 + 239 x (4.13 - V), 1 flights, sd 8 counts (was 1612 + 302)
@@ -29,28 +31,29 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1602 + 343 x (4.13 - V), 7 flights, sd 10 counts (was 1613 + 218)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1613 + 218 x (4.13 - V), 10 flights, sd 9 counts (was 1611 + 213)
     # hover fitted 2026-11-29 by fit_hover_throttle.py: 1611 + 213 x (4.13 - V), 10 flights, sd 9 counts (was 1619 + 238)
-    ip: 192.168.0.132            # MAC 2c:f4:32:51:af:29
+    ip: 192.168.0.104            # MAC 2c:f4:32:51:af:29
     port: 23
     marker_id: 1
     marker_yaw_offset_deg: 180.0 # 0 -> 180 (2026-11-29): at 0 the drone flew away, both axes reversed (live_..._040118/040142/040233)
-    hover_throttle: 1626   # 1601 -> 1619: +18 short on fresh packs, 3-drone hover live_20261129_184057   # 2026-11-29 in-flight fit 1601 + 238 x (4.13 - V) (hovers 162716 + 163133, sd 7 counts)
+    hover_throttle: 1645   # 1601 -> 1619: +18 short on fresh packs, 3-drone hover live_20261129_184057   # 2026-11-29 in-flight fit 1601 + 238 x (4.13 - V) (hovers 162716 + 163133, sd 7 counts)
     hover_ref_v_per_cell: 4.13
-    hover_counts_per_volt: 239
+    hover_counts_per_volt: 246
     hover_comp_max_counts: 230   # 175 -> 230 (2026-11-30): fit 343 counts/V x (4.13 - 3.50 V land limit) = 216. Was: 70 -> 175 (2026-11-29): land limit 3.40 V
-    roll_trim: 0
-    pitch_trim: 0
+    roll_trim: 5
+    pitch_trim: 12
   D2:   # *** marker-3 drone (MAC 2c:f4:32:51:af:b7): same as D1 of hardware_d3_alone.yaml / D3 of hardware.yaml ***
+    # 2026-12-01 on request: 1618 + 240 x (4.13 - V), between 1625+250 (overshot) and 1610+230 (sagged to 0.75 m at 4.0 V, live_20261201_024943)
     # 2026-11-30 on request: hover 1610 + 230 x (4.13 - V) (6-flight fit; was 1625 + 250), roll_trim 25, pitch_trim -8 (mean hover correction 203919/204132/211336)
        # 2026-11-30 tuned: 1600 + 355 -> 1625 + 250 x (4.13 - V). Fit of every level second above 0.6 m today (17 flights,
        # sd 13): need = 1623 + 247 x (4.13 - V). Old line was 23-36 counts short at 4.13-4.25 V: stalled at 0.4-0.55 m (052607, 053113).
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1600 + 355 x (4.13 - V), 3 flights, sd 9 counts (was 1640 + 220)
-    ip: 192.168.0.150
+    ip: 192.168.0.100
     port: 23
     marker_id: 3
     marker_yaw_offset_deg: 0.0    # verified by its solo flights 2026-11-30 (no slide / circling)
-    hover_throttle: 1610          # fit 2026-11-30: 1640 + 220 x (4.13 - V)
+    hover_throttle: 1618          # fit 2026-11-30: 1640 + 220 x (4.13 - V)
     hover_ref_v_per_cell: 4.13
-    hover_counts_per_volt: 230
+    hover_counts_per_volt: 240
     hover_comp_max_counts: 175
     roll_trim: 25
     pitch_trim: -8

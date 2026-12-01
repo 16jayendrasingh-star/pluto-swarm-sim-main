@@ -242,10 +242,30 @@ def test_takeoff_height_integrator_winds_down_only_slowly():
             core.step(now, *scene({'D1': (0, 0, z)}, now=now, ref={'D1': (0, 0, ref_z)}), phase)
         return core.int_v['D1'][2]
 
-    up_take, up_settle = z_int('TAKEOFF', 0.8, 0.85), z_int('SETTLE', 0.8, 0.85)
+    # 2026-12-01: the first settle_slow_windup_s of SETTLE winds down slowly too (live_20261201_071306); ACQUIRE = full rate
+    up_take, up_settle, up_full = z_int('TAKEOFF', 0.8, 0.85), z_int('SETTLE', 0.8, 0.85), z_int('ACQUIRE', 0.8, 0.85)
     down_take, down_settle = z_int('TAKEOFF', 0.85, 0.8), z_int('SETTLE', 0.85, 0.8)
-    assert up_take > 0 and abs(up_take - up_settle) < 1e-9  # winds up at full rate
-    assert down_settle < 0 and abs(down_take - Config().takeoff_down_windup_gain * down_settle) < 1e-6
+    down_full = z_int('ACQUIRE', 0.85, 0.8)
+    assert up_take > 0 and abs(up_take - up_full) < 1e-9 and abs(up_settle - up_full) < 1e-9  # winds up at full rate
+    g = Config().takeoff_down_windup_gain
+    assert down_full < 0 and abs(down_take - g * down_full) < 1e-6 and abs(down_settle - g * down_full) < 1e-6
+
+
+def test_settle_winds_down_at_full_rate_after_the_slow_window():
+    """The hover task holds in SETTLE for the whole hover: after settle_slow_windup_s the trim learns down normally."""
+    def rate(t_from, t_to):
+        core = SwarmController()
+        now, vals = T, []
+        while now < T + t_to:
+            now += 0.02
+            core.step(now, *scene({'D1': (0, 0, 0.85)}, now=now, ref={'D1': (0, 0, 0.8)}), 'SETTLE')
+            if now >= T + t_from:
+                vals.append(core.int_v['D1'][2])
+        return (vals[-1] - vals[0]) / (t_to - t_from)
+
+    w = Config().settle_slow_windup_s
+    early, late = rate(1.0, 2.0), rate(w + 1.0, w + 2.0)
+    assert early < 0 and late < 0 and late < 2.5 * early   # after the window it learns down >= ~4x faster
 
 
 def test_height_trim_is_not_bled_away_while_far_below_the_target():

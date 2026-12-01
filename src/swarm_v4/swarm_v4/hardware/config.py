@@ -81,6 +81,12 @@ DRONE_DEFAULTS = {
     'hover_ref_v_per_cell': None,
     'hover_counts_per_volt': 0.0,
     'hover_comp_max_counts': 150,
+    # 2026-12-01 per-drone lift-off boost (direct mode): RC counts added to the throttle from the first flying command
+    # after arming, held liftoff_boost_s then faded out over liftoff_boost_fade_s. For a drone that sits on the floor
+    # (marker 2: hopped 0.05-0.20 m for 8 s, live_20261201_082239). 0 = off (default for every drone).
+    'liftoff_boost_counts': 0,
+    'liftoff_boost_s': 3.0,
+    'liftoff_boost_fade_s': 3.0,
 }
 
 DEFAULTS = {
@@ -147,6 +153,13 @@ DEFAULTS = {
         'roll_sign': 1.0,
         'pitch_sign': 1.0,
         'cells': 1,                    # battery cells (Pluto: 1S)
+        # 2026-12-01 (F1): the Pluto battery reading jumps UP 0.02-0.12 V (median 0.05) within ~3 s of arming; the 3 s
+        # smoothing kept the pre-arm (low) value during lift-off -> hover line 5-30 counts too high -> leap. While
+        # disarmed the line uses reading + liftoff_v_jump_per_cell; for post_arm_fast_s after arming it uses
+        # max(reading, reading at arming + jump) smoothed with post_arm_tau_s. Supervisor battery checks use the raw value.
+        'liftoff_v_jump_per_cell': 0.05,
+        'post_arm_fast_s': 6.0,
+        'post_arm_tau_s': 0.5,
     },
     'heading': {
         'source': 'fused',             # fused: IMU heading + slow marker-yaw offset | marker: marker yaw only
@@ -315,6 +328,9 @@ def validate(cfg: dict, require_complete: bool = False) -> list[str]:
         _num(entry, 'hover_ref_v_per_cell', e_d, 3.0, 4.4, allow_none=True)
         _num(entry, 'hover_counts_per_volt', e_d, 0.0, 2000.0)
         _num(entry, 'hover_comp_max_counts', e_d, 0, 400, integer=True)
+        _num(entry, 'liftoff_boost_counts', e_d, 0, 80, integer=True)
+        _num(entry, 'liftoff_boost_s', e_d, 0.0, 10.0)
+        _num(entry, 'liftoff_boost_fade_s', e_d, 0.0, 10.0)
         e.extend(f'drones.{d}.{msg}' for msg in e_d)
     if numbers and sorted(numbers) != list(range(1, len(numbers) + 1)):
         e.append(f'drones: ids must be consecutive D1..D{len(numbers)} (got {sorted(drones)})')
@@ -370,6 +386,9 @@ def validate(cfg: dict, require_complete: bool = False) -> list[str]:
         _num(cfg, p, e, lo, hi)
     _num(cfg, 'deadman.hold_throttle', e, 1000, 2000, integer=True)
     _num(cfg, 'telemetry.cells', e, 1, 6, integer=True)
+    for p, lo, hi in (('telemetry.liftoff_v_jump_per_cell', 0.0, 0.2), ('telemetry.post_arm_fast_s', 0.0, 30.0),
+                      ('telemetry.post_arm_tau_s', 0.05, 5.0)):
+        _num(cfg, p, e, lo, hi)
     _num(cfg, 'heading.min_fixes', e, 1, 200, integer=True)
     if cfg['deadman']['land_after_s'] <= cfg['deadman']['hold_after_s']:
         e.append('deadman.land_after_s must be larger than deadman.hold_after_s')

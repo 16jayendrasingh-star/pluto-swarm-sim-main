@@ -178,7 +178,15 @@ def main(args=None):
             self.latency_warned = False
             self.transition_wait = None              # mission time the finished formation started settling
             self.transition_settled_since = None
-            self.ident = P.IdentityMonitor(self.ids)
+            # 2026-12-01: tolerance 0.25 -> 0.4 x stagger (0.40 s at stagger 1.0, capped at 0.40). The real drones'
+            # arm-to-rise delays differ by up to ~0.4 s (slow lift-off, RC glitch), which tripped false IDENTITY_MISMATCH
+            # (live_20261201_025940, 030226). Keeps stagger > 2 x tol, so a real swap (off by one stagger) is still caught.
+            # 2026-12-01 (later): judge only after a real lift: rise / spurious-rise threshold 5 / 7 cm -> 15 cm, held 0.3 s,
+            # ground height = median of 10 samples. A marker sitting still flickered to +0.11 m and tripped the 7 cm
+            # spurious-rise test before its drone was even armed (live_20261201_034232). Measured at 15 cm the real
+            # arm-to-rise delays still agree within 0.32 s (8 three-drone runs). No-rise limit 3 -> 4 s (15 cm is later).
+            self.ident = P.IdentityMonitor(self.ids, tol_s=min(0.40, 0.4 * self.stagger), rise_m=0.15, spurious_m=0.15,
+                                           hold_s=0.3, baseline_n=10, no_rise_after_s=4.0)
             self.pool = ThreadPoolExecutor(max_workers=1)
             self.future = None
             self.future_kind = None
@@ -668,10 +676,13 @@ def main(args=None):
                        for d in self.ids if d in out.setpoints} if out.setpoints else {}
                 self.event('PLANNER_RECOVERY', f'est-vs-ref={trk} info=' +
                            json.dumps({k: v for k, v in out.info.items() if k in ('risks', 'warnings', 'reason', 'brake',
-                                       'safety_mode', 'pairs')}, default=str)[:300])
+                                       'safety_mode', 'pairs', 'trigger')}, default=str)[:500])
             if out.status == 'RECOVERY' and out.info.get('replan_ready'):
                 pos = {d: (self.last_setpoints[d].position if self.last_setpoints and d in self.last_setpoints
                            else fused[d].position) for d in self.ids}
+                if getattr(self.pcfg, 'recovery_hold_z', False):
+                    # 2026-12-01: hold during the re-plan at the hover height, not at the (possibly sagged) height
+                    pos = {d: np.array([p[0], p[1], self.pcfg.hover_z], float) for d, p in pos.items()}
                 self.hold_refs = (self.hold_at(pos), 'RECOVERY')
                 self.submit('recovery_replan', self.planner.replan_after_recovery, now)
                 self.publish_refs(self.hold_refs[0], t_exec, 'RECOVERY')

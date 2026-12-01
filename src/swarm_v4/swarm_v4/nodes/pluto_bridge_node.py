@@ -31,7 +31,7 @@ import json
 import math
 import time
 
-from swarm_v4.hardware.bridge_core import HeadingFusion, RcArbiter
+from swarm_v4.hardware.bridge_core import HeadingFusion, LiftoffBoost, LineVoltage, RcArbiter
 from swarm_v4.hardware.config import HardwareConfigError, load_hardware_config
 from swarm_v4.hardware.pluto_link import PlutoLink
 from swarm_v4.hardware.rc_map import RcMapError, hover_throttle, map_candidate
@@ -67,6 +67,9 @@ def main(args=None):
             self.baro_lag, self.baro_sigma = float(tel['baro_lag_s']), float(tel['baro_sigma_m'])
             self.att_lag, self.cells = float(tel['attitude_lag_s']), int(tel['cells'])
             self.v_cell = {}                  # drone -> smoothed battery volts per cell (direct-mode hover compensation)
+            self.line_v = LineVoltage(self.cfg['telemetry'], 1.0 / float(g('telemetry_hz')))   # F1 2026-12-01
+            self.boost = LiftoffBoost(self.cfg['drones'])   # per-drone lift-off boost (hardware drones.Dn.liftoff_boost_*)
+            self.armed_now = {}                             # drone -> armed, as last seen by telemetry_cb
             self.shutdown_action = self.cfg['shutdown']['action']
             self.arbiter = RcArbiter(self.ids)
             self.fusion = {d: HeadingFusion(self.cfg, self.cfg['drones'][d]['marker_yaw_offset_deg']) for d in self.ids}
@@ -156,6 +159,10 @@ def main(args=None):
                     self.counts['rc_map_errors'] += 1
                     continue
                 self.counts['rc_mapped'] += 1
+                if self.cfg['rc']['throttle']['mode'] == 'direct':
+                    extra = self.boost.counts(d, throttle, self.armed_now.get(d, False), time.monotonic())
+                    if extra:
+                        throttle = int(min(throttle + extra, float(self.cfg['rc']['throttle']['max'])))
                 if self.dry_run:
                     self.rc_would_send[d] = [roll, pitch, throttle, yaw]
                 elif not self.links[d].set_rc(roll, pitch, throttle, yaw):
@@ -257,11 +264,10 @@ def main(args=None):
             for d, link in self.links.items():
                 s = link.snapshot()
                 armed = self.pretend_armed[d] if self.dry_run else s.armed
+                self.armed_now[d] = bool(armed)
                 sent = list(s.sent)
                 if s.voltage_v is not None and s.voltage_v > 0:            # smoothed per-cell voltage (tau ~3 s)
-                    v = s.voltage_v / self.cells
-                    old = self.v_cell.get(d)
-                    self.v_cell[d] = v if old is None else old + 0.017 * (v - old)   # 20 Hz ticks: tau ~3 s
+                    self.v_cell[d] = self.line_v.update(d, s.voltage_v / self.cells, bool(armed), now)   # F1
                 hover_eff = None
                 if self.cfg['rc']['throttle']['mode'] == 'direct':
                     try:

@@ -56,6 +56,30 @@ def test_no_smoothing_outside_takeoff_and_settle():
     assert a1 - a0 == pytest.approx(b1 - b0, abs=1e-6)
 
 
+def _bounce_after(smoothing, phase, settle_s):
+    """Same bounce, but after `settle_s` seconds in the phase."""
+    core = SwarmController(Config(takeoff_az_smoothing_s=smoothing, **GAINS))
+    now = T
+    while now < T + settle_s:
+        a0 = _step(core, now, 0.5, 0.15, phase)
+        now += 0.02
+    return a0, _step(core, now, 0.5, 0.60, phase)
+
+
+def test_settle_smoothing_only_in_the_first_seconds():
+    """2026-12-01: the hover task holds in SETTLE for the whole hover; the 0.2 s smoothing stays only for the first
+    settle_az_smoothing_window_s (live_20261201_072348 / 072518: +-0.1-0.2 m height swings with the extra lag)."""
+    w = Config().settle_az_smoothing_window_s
+    a0, a1 = _bounce_after(0.0, 'SETTLE', 1.0)
+    b0, b1 = _bounce_after(0.2, 'SETTLE', 1.0)
+    assert abs(b1 - b0) < 0.15 * abs(a1 - a0)                # early SETTLE: still smoothed
+    c0, c1 = _bounce_after(0.0, 'SETTLE', w + 1.0)
+    d0, d1 = _bounce_after(0.2, 'SETTLE', w + 1.0)
+    assert d1 - d0 == pytest.approx(c1 - c0, abs=1e-6)        # later SETTLE (hover): not smoothed
+    e0, e1 = _bounce_after(0.2, 'TAKEOFF', w + 1.0)
+    assert abs(e1 - e0) < 0.15 * abs(c1 - c0)                # TAKEOFF: always smoothed
+
+
 def test_site_file_turns_it_on_and_params_validate():
     from pathlib import Path
     cfg = Path(__file__).resolve().parents[2] / 'src' / 'swarm_v4' / 'config' / 'drone_params_d1_1m.yaml'

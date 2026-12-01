@@ -37,9 +37,10 @@ def test_arena_section_reaches_planner_controller_and_supervisor():
     assert (pc.x_min, pc.x_max) == pytest.approx((-1.3716, 1.3716))
     assert (pc.y_min, pc.y_max) == pytest.approx((-1.0668, 1.0668)) and pc.z_max == pytest.approx(1.6)
     c = Config(**PR.controller_overrides(p))
-    assert c.max_xyz == pytest.approx((1.1516, 0.8468, 1.38)) and c.min_xyz == pytest.approx((-1.1516, -0.8468, 0.42))
+    # 2026-12-01: x/y fence = the arena edge (was inset 0.22 m); z unchanged
+    assert c.max_xyz == pytest.approx((1.3716, 1.0668, 1.38)) and c.min_xyz == pytest.approx((-1.3716, -1.0668, 0.42))
     s = SupervisorConfig(**PR.supervisor_overrides(p))
-    assert s.area == pytest.approx((-1.1516, 1.1516, -0.8468, 0.8468)) and s.z_range == pytest.approx((-0.10, 1.40))
+    assert s.area == pytest.approx((-1.3716, 1.3716, -1.0668, 1.0668)) and s.z_range == pytest.approx((-0.10, 1.40))
 
 
 def test_default_params_keep_the_builtin_arena():

@@ -243,11 +243,24 @@ class Config:
     # TAKEOFF: the velocity setpoint never climbs faster than the profile velocity + this (no catch-up sprint).
     takeoff_vz_margin_mps: float = 0.15
     takeoff_down_windup_gain: float = 0.25  # TAKEOFF: height integrator winds DOWN at this fraction (see step())
+    # 2026-12-01: the same slow down-windup also covers the first N s of SETTLE (a drone reaches +-0.10 m mid-leap; the
+    # hover task stays in SETTLE for the whole hover, so it is limited in time). 0 = TAKEOFF only (old behaviour).
+    settle_slow_windup_s: float = 6.0
+    # 2026-12-01 (F2): take-off base offset in RC counts (<= 0). Applied in TAKEOFF and the first takeoff_base_hold_s of
+    # SETTLE, then faded out over takeoff_base_fade_s; changes are moved into the height integrator (bumpless). The lift-off
+    # base was 10-50 counts too high (post-arm battery jump, pack spread, ground effect) -> leaps to 1.05-1.50 m
+    # (live_20261201_0722..0732). Too low is harmless: the height integrator winds UP at full rate in TAKEOFF. 0 = off.
+    takeoff_base_offset_rc: float = 0.0
+    takeoff_base_hold_s: float = 3.0
+    takeoff_base_fade_s: float = 3.0
     # 2026-11-30: low-pass (time constant, s) on the requested z acceleration in TAKEOFF / SETTLE only. At 0.2-0.8 m the
     # camera height bounces (0.32 -> 0.25 -> 0.22 -> 0.36 m while climbing, live_20261130_183126) and the height loop
     # answered with 100-170 count throttle jumps within 0.2 s (jerky lift-off). Safety projection acts after it. 0 = off.
     takeoff_az_smoothing_s: float = 0.0
     takeoff_az_smoothing_phases: tuple = ('TAKEOFF', 'SETTLE')
+    # 2026-12-01: in SETTLE only for the first N s (the hover task holds in SETTLE for the whole hover; the 0.2 s lag
+    # there made the height swing +-0.1-0.2 m, live_20261201_072348/072518). None = whole SETTLE (old behaviour).
+    settle_az_smoothing_window_s: Optional[float] = 6.0
     # ---- damped hold RC (2026-11-29, fault F2) ------------------------------------------------------------------
     # RC for a drone the controller cannot fly this tick (blocked / excluded) until the supervisor takes it over:
     # learned trim + velocity damping instead of bare hover RC (which let a climbing drone keep climbing).
@@ -422,8 +435,11 @@ class CoupledSafety:
         zmin = c.min_xyz[2] if min_z is None else min_z
         for i in range(n):
             for ax in range(3):
-                lo_lim = float(zmin if ax == 2 else c.min_xyz[ax]) + ukk * sigma[i]
-                up_lim = float(c.max_xyz[ax]) - ukk * sigma[i]
+                # 2026-12-01: the geofence is FIXED. Position uncertainty no longer moves its walls (it used to subtract
+                # uncertainty_k * sigma, sigma = max of the x/y/z sigmas, so a noisy height shrank x/y). Sigma still
+                # widens drone-to-drone clearances above.
+                lo_lim = float(zmin if ax == 2 else c.min_xyz[ax])
+                up_lim = float(c.max_xyz[ax])
                 if not lo_lim - 0.15 <= pos[i, ax] <= up_lim + 0.15:
                     raise ValueError(f'GEOFENCE_CURRENT {ids[i]}')
                 for t in ts:
@@ -717,6 +733,8 @@ class SwarmController:
         self.smoothed_az: Dict[str, float] = {}  # take-off z command low-pass state (takeoff_az_smoothing_s)
         self.last_good_t: Optional[float] = None  # last time the integrators were valid
         self.land_t0: Optional[float] = None  # when the current LAND phase began (ground-effect fade); not reset()
+        self.settle_t0: Optional[float] = None  # when the current SETTLE phase began (settle_slow_windup_s); not reset()
+        self.last_base_off: Optional[float] = None  # F2 take-off base offset applied on the previous tick; not reset()
 
     # Resets controller integrators, loop timing, and held state (optionally retaining hover trim).
     def reset(self, keep_trim: bool = False):
@@ -744,7 +762,27 @@ class SwarmController:
         self.smoothed_az.pop(d, None)
 
     # Ground-effect throttle offset (RC counts, preview space) at height z (F3).
+    def takeoff_base_offset(self, phase, now=None):
+        """F2 (2026-12-01): RC counts added to the throttle base right after lift-off (see takeoff_base_offset_rc)."""
+        c = self.cfg
+        off = float(c.takeoff_base_offset_rc)
+        if off == 0.0:
+            return 0.0
+        if phase == 'TAKEOFF':
+            return off
+        if phase == 'SETTLE' and self.settle_t0 is not None and now is not None:
+            el = float(now) - self.settle_t0
+            if el < c.takeoff_base_hold_s:
+                return off
+            if c.takeoff_base_fade_s > 0 and el < c.takeoff_base_hold_s + c.takeoff_base_fade_s:
+                return off * (1.0 - (el - c.takeoff_base_hold_s) / c.takeoff_base_fade_s)
+        return 0.0
+
     def ground_effect_rc(self, z, phase, now=None):
+        """Throttle feed-forward in RC counts: ground-effect table + F2 take-off base offset."""
+        return self._ground_effect_table(z, phase, now) + self.takeoff_base_offset(phase, now)
+
+    def _ground_effect_table(self, z, phase, now=None):
         c = self.cfg
         if not c.ground_effect_rc or z is None or not math.isfinite(float(z)):
             return 0.0
@@ -914,11 +952,25 @@ class SwarmController:
             self.land_t0 = self.land_t0 if self.land_t0 is not None else now
         else:
             self.land_t0 = None
+        if phase == 'SETTLE':
+            self.settle_t0 = self.settle_t0 if self.settle_t0 is not None else now
+        else:
+            self.settle_t0 = None
+        slow_down_windup = phase == 'TAKEOFF' or (
+            phase == 'SETTLE' and self.settle_t0 is not None and now - self.settle_t0 < c.settle_slow_windup_s)
         if self.last_good_t is not None and now - self.last_good_t > c.integral_keep_s:
             self.int_p.clear()
             self.int_v.clear()
             self.held_yaw.clear()
             self.last_good_t = None
+        # F2: when the take-off base offset changes (fade, phase change) move the step into the height integrator so the
+        # throttle does not jump; the integrator then corrects it at its normal rate.
+        base_off = self.takeoff_base_offset(phase, now)
+        if self.last_base_off is not None and base_off != self.last_base_off and c.vel_ki[2] > 0:
+            dz = (base_off - self.last_base_off) / (c.rc_per_mps2_thrust * c.vel_ki[2])
+            for iv in self.int_v.values():
+                iv[2] -= dz
+        self.last_base_off = base_off
         t_exec = now + c.intended_command_delay_s
         degraded_phase = phase in ('HOLD', 'LAND')
         # ---- per-drone checks (F1): a failing drone is excluded, the others are still flown ----------------------
@@ -954,8 +1006,8 @@ class SwarmController:
             # current-position geofence (same test as CoupledSafety._constraints, tier 0): outside by > 0.15 m means
             # the QP cannot bring it back within its horizon -> this drone is the supervisor's (fallback), not ours
             for ax in range(3):
-                lo_lim = float(zmin if ax == 2 else c.min_xyz[ax]) + c.uncertainty_k * sig_d[d]
-                up_lim = float(c.max_xyz[ax]) - c.uncertainty_k * sig_d[d]
+                lo_lim = float(zmin if ax == 2 else c.min_xyz[ax])      # fixed fence: no sigma (2026-12-01)
+                up_lim = float(c.max_xyz[ax])
                 if not lo_lim - 0.15 <= pos_d[d][ax] <= up_lim + 0.15:
                     excluded[d] = f'GEOFENCE_CURRENT {d}'
                     break
@@ -1049,7 +1101,9 @@ class SwarmController:
             z_block[d] = bool(not z_lo <= aa[2] <= z_hi and aa[2] * velocity_error[2] > 0)
             aa[:2] = limit_norm(aa[:2], c.max_accel_xy)
             aa[2] = float(np.clip(aa[2], z_lo, z_hi))
-            if c.takeoff_az_smoothing_s > 0 and phase in c.takeoff_az_smoothing_phases:
+            smooth_window_ok = (phase != 'SETTLE' or c.settle_az_smoothing_window_s is None or (
+                self.settle_t0 is not None and now - self.settle_t0 < c.settle_az_smoothing_window_s))
+            if c.takeoff_az_smoothing_s > 0 and phase in c.takeoff_az_smoothing_phases and smooth_window_ok:
                 prev_az = self.smoothed_az.get(d)
                 if prev_az is not None and dt > 0:     # smooth the throttle swings; stays inside [z_lo, z_hi]
                     aa[2] = prev_az + (1.0 - math.exp(-dt / c.takeoff_az_smoothing_s)) * (aa[2] - prev_az)
@@ -1117,7 +1171,7 @@ class SwarmController:
                 new_v = decay * iv
                 if not z_block[d]:
                     ez = float(ev[d][2])
-                    if phase == 'TAKEOFF' and ez < 0.0:
+                    if slow_down_windup and ez < 0.0:   # 2026-12-01: TAKEOFF + first settle_slow_windup_s of SETTLE
                         ez *= c.takeoff_down_windup_gain
                     new_v[2] = float(np.clip(iv[2] + ez * dt, -ilim_v[2], ilim_v[2]))
                 else:
@@ -1140,7 +1194,10 @@ class SwarmController:
                     # approximates the floor's lift; trim wound up there is wrong one metre up (= overshoot). A drone
                     # that is stuck (not climbing) still integrates, so a low hover fit cannot keep it on the floor.
                     ev_i[2] = 0.0
-                if phase == 'TAKEOFF' and ev_i[2] < 0.0:
+                # 2026-12-01: also in SETTLE. A drone reaches +-0.10 m mid-leap, the phase flips to SETTLE and the integrator
+                # learned -70 counts during the overshoot -> dip to 0.29 m (live_20261201_071306). Limited to the first
+                # settle_slow_windup_s of SETTLE because the hover task holds in SETTLE for the whole hover.
+                if slow_down_windup and ev_i[2] < 0.0:
                     # 2026-11-30 (live_20261130_000717): a drone that leaps ahead of the climb ramp wound the height
                     # integrator negative and then sagged 15 cm below 1 m for ~5 s in SETTLE. In TAKEOFF it winds down
                     # only at this fraction of the rate (a persistent excess thrust is still learned, a leap is not);

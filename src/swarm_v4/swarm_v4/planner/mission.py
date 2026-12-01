@@ -758,6 +758,13 @@ class SwarmPlanner:
                 self.status = 'RECOVERY'
                 self.recovery_since = now
                 self.recovery_safe_since = None
+                # 2026-12-01: record WHY (logged by the executive as PLANNER_RECOVERY ... "trigger")
+                self.recovery_trigger = {
+                    'tracking_m': round(float(tracking), 3),
+                    'tracking_pause_m': self.cfg.tracking_pause_m,
+                    'pairs': [f'{r.a}/{r.b} d={r.distance_m:.2f} closing={r.closing_m_s:+.2f}'
+                              + (' critical' if r.critical else '') for r in warning if should_yield(r)],
+                }
             if self.status == 'RECOVERY':
                 elapsed = max(0.0, now - self.recovery_since)
                 # Local resolution first: only the conflicting drones yield.
@@ -799,6 +806,7 @@ class SwarmPlanner:
                 detail.update(
                     {
                         'safety_mode': 'RECOVERY',
+                        'trigger': getattr(self, 'recovery_trigger', None),
                         'replan_ready': ready,
                         'recovery_elapsed_s': round(elapsed, 3),
                         'max_nominal_tracking_error_m': round(tracking, 4),
