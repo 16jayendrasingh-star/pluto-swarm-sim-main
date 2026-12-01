@@ -123,9 +123,12 @@ def test_boost_only_after_first_flying_command_then_hold_fade_and_reset_on_disar
     assert b.counts('D2', 1540, True, 1.0) == 0          # other drones untouched
 
 
-def test_only_marker_2_has_a_boost_in_the_configs():
+def test_no_drone_has_a_boost_in_the_configs():
+    # 2026-12-01 14h: boost OFF for markers 2 and 0 (its fade caused sinks); lines refit instead
     import glob
     for f in glob.glob(os.path.join(CFG, 'hardware*.yaml')):
+        if '.bak' in f:
+            continue
         for d, e in load_hardware_config(f)['drones'].items():
             if e.get('ip'):
-                assert e['liftoff_boost_counts'] == (40 if e['marker_id'] == 2 else 0), (f, d)
+                assert e['liftoff_boost_counts'] == 0, (f, d)

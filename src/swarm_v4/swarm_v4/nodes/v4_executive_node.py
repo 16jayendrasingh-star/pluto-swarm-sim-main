@@ -186,7 +186,10 @@ def main(args=None):
             # spurious-rise test before its drone was even armed (live_20261201_034232). Measured at 15 cm the real
             # arm-to-rise delays still agree within 0.32 s (8 three-drone runs). No-rise limit 3 -> 4 s (15 cm is later).
             self.ident = P.IdentityMonitor(self.ids, tol_s=min(0.40, 0.4 * self.stagger), rise_m=0.15, spurious_m=0.15,
-                                           hold_s=0.3, baseline_n=10, no_rise_after_s=4.0)
+                                           hold_s=0.3, baseline_n=10, no_rise_after_s=15.0)
+            # 2026-12-01 (later, on request): no-rise limit 10 -> 15 s (loosen the take-off time limits).
+            # 2026-12-01 on request: no-rise limit 4 -> 10 s. Marker 0 / marker 2 at full packs hopped 5-15 cm for 5-8 s
+            # before the height integrator lifted them; at 4 s the whole swarm was landed (live_20261201_081930, 090036).
             self.pool = ThreadPoolExecutor(max_workers=1)
             self.future = None
             self.future_kind = None
@@ -214,6 +217,7 @@ def main(args=None):
             self.armed_sent = set()
             self.takeoff_t0 = None
             self.settle_since = None
+            self.settle_t0 = None
             self.task_i = 0
             self.wave_t0 = None
             self.hover_t0 = None
@@ -553,8 +557,12 @@ def main(args=None):
             # 2026-11-29: the ramp reaches hz only ~7.4 s after the take-off command (0.15 m/s), so the old 10 s + stagger
             # limit left ~3 s at 1 m. Count 8 s after the slowest ramp has finished instead.
             ramp_s = profile_time_at(hz - 1e-4, hz, self.climb, self.climb_accel)   # full ramp length (~7.4 s)
+            # 2026-12-01 on request: slack after the slowest ramp 8 -> 12 s (no-rise limit is now 10 s; a late riser
+            # still needs ~4 s to climb). 2 drones: 15.2 -> 19.2 s; 4 drones: 17.2 -> 21.2 s.
+            # 2026-12-01 (later, on request): + 6 s per drone (3 drones never were inside +-0.10 m together within 20 s,
+            # live_20261201_124158). 1 drone 18.2 -> 24.2 s, 2: 19.2 -> 31.2 s, 3: 20.2 -> 38.2 s, 4: 21.2 -> 45.2 s.
             if self.phase == 'TAKEOFF' and now - self.takeoff_t0 > max(10 + self.stagger * self.n,
-                                                                       ramp_s + self.stagger * self.n + 8):
+                                                                       ramp_s + self.stagger * self.n + 12 + 6 * self.n):
                 self.land('TAKEOFF_TIMEOUT')
                 return
             # 2026-11-29: a Pluto leaves the floor much faster than the 0.15 m/s ramp (0.8 m after 3 s while the ramp was
@@ -578,6 +586,7 @@ def main(args=None):
             if self.phase == 'TAKEOFF' and all(abs(fused[d].position[2] - hz) < 0.10 for d in self.ids):
                 self.set_phase('SETTLE')
                 self.settle_since = None
+                self.settle_t0 = now
                 self.event('ALTITUDE_REACHED')
             if self.phase == 'SETTLE':
                 stable = all(np.linalg.norm(fused[d].velocity) < 0.14 and
@@ -588,7 +597,9 @@ def main(args=None):
                         self.set_phase('PLAN')
                 else:
                     self.settle_since = None
-                if now - self.takeoff_t0 > 25:
+                # 2026-12-01 on request: was 25 s after the take-off command, so a long take-off left SETTLE almost no time.
+                # Now also at least 15 s + 3 s per drone after ALTITUDE_REACHED.
+                if now - self.takeoff_t0 > 25 and (self.settle_t0 is None or now - self.settle_t0 > 15 + 3 * self.n):
                     self.land('SETTLE_TIMEOUT')
                     return
             if self.phase in ('TAKEOFF', 'SETTLE'):

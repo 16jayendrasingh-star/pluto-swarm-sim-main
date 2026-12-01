@@ -93,6 +93,10 @@ class PlannerConfig:
     # Hardware: angle 90 deg (line along world y) centred at (0, camera.mount_y_m); no search, fails if it does not fit.
     line_angle_deg: float | None = None
     line_center_xy: tuple | None = None
+    # 2026-12-01 (on request): lower bound for the AUTO circle radius (m); 0 = off. The auto radius is
+    # spacing/(2 sin(pi/n)) + 0.03 = 0.405 m for 2 drones at 0.75 m spacing -> slots 0.81 m apart, too close to the
+    # runtime hard separation (~0.55-0.61 m): ACTUAL_SEPARATION_EMERGENCY, landed (live_20261201_132555).
+    min_circle_radius_m: float = 0.0
     # v4: extra inset applied ONLY to formation slots / orbit (not to start positions). The controller geofence is
     # +-2.78 m, equal to this arena minus boundary_margin, so a slot on the arena edge sits ON the geofence and the
     # tier-1 gate cannot be satisfied (found by the 9-drone LINE failure). Default 0 keeps legacy behaviour.
@@ -188,6 +192,7 @@ class PlannerConfig:
         assert self.nominal_spacing > self.planning_clearance_m
         assert self.boundary_margin_xy is None or self.boundary_margin_xy >= 0
         assert self.line_angle_deg is None or math.isfinite(self.line_angle_deg)
+        assert math.isfinite(self.min_circle_radius_m) and self.min_circle_radius_m >= 0
         assert self.line_center_xy is None or (len(self.line_center_xy) == 2
                                                and all(math.isfinite(float(v)) for v in self.line_center_xy))
         assert self.velocity_max > 0 and self.accel_max > 0

@@ -37,15 +37,15 @@ SCHEMA = {
                'max_position_sigma_m'},
     'formation': {'spacing_m', 'slot_margin_m', 'acquisition_speed_mps', 'acquisition_accel_mps2',
                   'acquisition_schedule', 'safety_early_margin_m', 'recovery_hold_height',
-                  'line_angle_deg', 'line_center_xy'},
+                  'line_angle_deg', 'line_center_xy', 'min_circle_radius_m'},
     'wave': {'amplitude_m', 'period_s', 'wavelengths_across_formation', 'ramp_s'},
     'rotation': {'period_s', 'angular_velocity_radps', 'ramp_s'},
     'takeoff': {'climb_speed_mps', 'climb_accel_mps2', 'stagger_s', 'ground_effect_rc', 'command_smoothing_s',
-                'base_offset_rc'},
+                'base_offset_rc', 'relift_push_rc'},
     'landing': {'sink_mps', 'touchdown_sink_mps', 'slowdown_height_m', 'start_ramp_s', 'max_lead_m',
                 'touchdown_height_m', 'touchdown_speed_mps', 'touchdown_dwell_s'},
     'pid': {'pos_kp', 'pos_ki', 'vel_kp', 'vel_ki', 'vel_kd', 'derivative_filter_tau_s', 'outer_hz',
-            'int_accel_limit_xy', 'int_accel_limit_z', 'yaw_kp', 'yaw_rate_max_radps'},
+            'int_accel_limit_xy', 'int_accel_limit_z', 'yaw_kp', 'yaw_rate_max_radps', 'sink_catch_kv'},
     'perception_loss': {'coast_s', 'hold_gap_s', 'lost_gap_s', 'hold_timeout_s'},
     # 2026-11-30: ONE number for the closest two drones may ever get (centre to centre, metres). Sets the controller's
     # hard (tier-1) clearance, its comfort (tier-0) clearance = this + SEP_COMFORT_PAD_M, the supervisor's HOLD limit
@@ -120,9 +120,18 @@ def validate(data: dict, where: str = 'params'):
             elif sec == 'takeoff' and k == 'base_offset_rc':
                 if not (_num(v) and -60.0 <= float(v) <= 0.0):
                     raise ValueError(f'{where}: takeoff.base_offset_rc must be a number in -60..0 RC counts, got {v!r}')
+            elif sec == 'pid' and k == 'sink_catch_kv':
+                if not (_num(v) and 0.0 <= float(v) <= 3.0):
+                    raise ValueError(f'{where}: pid.sink_catch_kv must be a number in 0..3, got {v!r}')
+            elif sec == 'takeoff' and k == 'relift_push_rc':
+                if not (_num(v) and 0.0 <= float(v) <= 80.0):
+                    raise ValueError(f'{where}: takeoff.relift_push_rc must be a number in 0..80 RC counts, got {v!r}')
             elif k == 'acquisition_schedule':
                 if v not in ('parallel', 'sequential'):
                     raise ValueError(f'{where}: {sec}.{k} must be parallel or sequential')
+            elif k == 'min_circle_radius_m':
+                if not (_num(v) and 0.0 <= float(v) <= 1.5):
+                    raise ValueError(f'{where}: {sec}.{k} must be a number in 0..1.5 m, got {v!r}')
             elif k == 'line_center_xy':
                 if not (isinstance(v, (list, tuple)) and len(v) == 2 and all(_num(x) for x in v)):
                     raise ValueError(f'{where}: {sec}.{k} must be [x, y] in metres, got {v!r}')
@@ -247,6 +256,8 @@ def planner_overrides(p: dict) -> dict:
     _put(out, fo, 'acquisition_schedule', 'acquisition_schedule', str)
     if fo.get('line_angle_deg') is not None:   # 2026-12-01: fixed line pose (hardware): no angle / centre search
         out['line_angle_deg'] = float(fo['line_angle_deg'])
+    if fo.get('min_circle_radius_m') is not None:   # 2026-12-01: lower bound for the auto circle radius
+        out['min_circle_radius_m'] = float(fo['min_circle_radius_m'])
     if fo.get('line_center_xy') is not None:
         out['line_center_xy'] = tuple(float(v) for v in fo['line_center_xy'])
     if 'recovery_hold_height' in fo:          # 2026-12-01: RECOVERY brake keeps the planned height (hardware)
@@ -310,6 +321,12 @@ def controller_overrides(p: dict) -> dict:
     bo = (p.get('takeoff') or {}).get('base_offset_rc')
     if bo is not None:
         out['takeoff_base_offset_rc'] = float(bo)
+    sc = (p.get('pid') or {}).get('sink_catch_kv')
+    if sc is not None:
+        out['sink_catch_kv'] = float(sc)
+    rp = (p.get('takeoff') or {}).get('relift_push_rc')
+    if rp is not None:
+        out['relift_push_rc'] = float(rp)
     ge =p.get('takeoff', {}).get('ground_effect_rc')
     if ge:
         out['ground_effect_rc'] = tuple((float(z), float(r)) for z, r in ge)

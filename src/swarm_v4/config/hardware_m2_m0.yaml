@@ -21,6 +21,9 @@ arena:                           # world frame: origin = centre of the floor, x 
 
 drones:                          # one entry per drone, ids D1..Dn (n = number of entries)
   D1:   # 2026-12-01 trims: m1 roll 0->5 pitch 0->12, m2 pitch 0->10 (~75% of median steady hover correction, 6-7 runs 031252..035801)
+    # 2026-12-01 on request (tag m2margin_144724): line 1588 -> 1610 (+256 kept) = ~+22 counts above the steady-hover need at every V, the same lift-off margin as marker 3 (holds -19..-33 vs its line); 1588 was fitted exactly to the need and lifted slower
+    # 2026-12-01 14:4x on request (tag m2tune_144232): tuned on 8 flights 141320..143649 weighted to 4.0 V: hover 1608 + 224 -> 1588 + 256 x (4.13 - V) (needs 1621 at 4.00 V, was 1637), pitch_trim +10 -> -7 (controller added -22), roll_trim 0 kept (+4)
+    # hover fitted 2026-12-01 by fit_hover_throttle.py: 1608 + 224 x (4.13 - V), 8 flights, sd 10 counts (was 1595 + 229)
     # 2026-12-01 05:2x on request: 1615 -> 1595 (+229 unchanged) for the 0.70 m hover: at 0.6-0.8 m it needs ~18-24 counts less than at 1.0 m (live_20261201_050924: -24; 5 older flights: -18); took off to 1.30 m with 1615
     # 2026-12-01 tuned on request: 1606 + 221 -> 1615 + 229 x (4.13 - V) (18 flights 3.74-4.26 V, sd 9; old line ~11 counts short)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1606 + 221 x (4.13 - V), 10 flights, sd 10 counts (was 1601 + 259)
@@ -37,12 +40,12 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     roll_trim: 0                 # reset 2026-11-29 for the new drone (old D1 used -50)
                                  # 012340/012355/012414 all slid RIGHT 0.12-0.30 m in the first second after lift-off
                                  # with roll ~0; the controller then needed -66..-104 counts to stop it. Step +-10.
-    pitch_trim: 10                 # reset 2026-11-29 for the new drone (old D1 used -30)
+    pitch_trim: -7                 # reset 2026-11-29 for the new drone (old D1 used -30)
                                  # -30 live_..._012931 / 013006 still slid FORWARD-right 0.6-0.9 m in the drone's own
                                  # frame at any heading = level error, not air. Better fix: tools/pluto_acc_calibrate.py,
                                  # then set BOTH trims back to 0.
-    hover_throttle: 1595         # 2026-11-29 03:30 MEASURED on this drone: steady-hover throttle of 6 flights (3.83-4.25 V)
-    liftoff_boost_counts: 40       # 2026-12-01 on request (marker 2 only): sat on the floor 8 s, live_20261201_082239
+    hover_throttle: 1610         # 2026-11-29 03:30 MEASURED on this drone: steady-hover throttle of 6 flights (3.83-4.25 V)
+    liftoff_boost_counts: 0       # 2026-12-01 14h OFF on request (was 40: its fade caused sinks 6-8 s after lift-off; line refit instead). Before: on request (marker 2 only): sat on the floor 8 s, live_20261201_082239
     liftoff_boost_s: 3.0           # +40 counts from the first flying command after arming, held 3 s,
     liftoff_boost_fade_s: 3.0      # then faded to 0 over 3 s (bridge LiftoffBoost)
                                  # fits 1595 + 221*(4.13-V) within +-13. 1615/200 sat ~20 above it (overshoot 1.15-1.25 m,
@@ -53,7 +56,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
                                  # (1585 fitted in flight; -15 because before/at take-off the smoothed reading is the
                                  # lower RESTING voltage (~0.08 V below in-flight) -> hover was ~+24 counts at lift-off)
     hover_ref_v_per_cell: 4.13   # hover_counts_per_volt per volt the battery is below that (in-flight reading).
-    hover_counts_per_volt: 229   # (was 280, old D1) Fit to 2026-11-19/20 flights (in-flight V -> hover held): 4.13 -> ~1585,
+    hover_counts_per_volt: 256   # (was 280, old D1) Fit to 2026-11-19/20 flights (in-flight V -> hover held): 4.13 -> ~1585,
     hover_comp_max_counts: 175   # 70 -> 175 (2026-11-29): land limit lowered to 3.40 V; 220 x (4.13 - 3.40) = 161. With 70 the
                                  # compensation stopped at ~3.82 V (D2 THRUST_MARGIN_LOW, live_20261129_164311). The 150 climb
                                  # to 1.7 m (live_20261129_031348) was with the old 280/V slope. Below 3.81 V the fit is extrapolated.
@@ -64,6 +67,8 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
                                  # Middle value; the controller now has +-90 counts of vertical authority around it.
                                  # Lower in steps of 20 if take-off is too violent.
   D2: {ip: 192.168.0.103, port: 23, marker_id: 0, marker_yaw_offset_deg: -90.0,  # <-- SITE  MAC 2c:f4:32:51:a9:69 (old D1; was D3)
+       # 2026-12-01 on request (tag m0margin_150105): 1605 + 267 -> 1630 + 220 x (4.13 - V): ~+22 above the steady-hover need at 4.0 V like marker 3 (need ~1637 at 4.00 V; old line +3, -9 at 4.10); boost is 0 since 14h; slope from only 3 flights
+       # hover fitted 2026-12-01 by fit_hover_throttle.py: 1605 + 267 x (4.13 - V), 8 flights, sd 13 counts (was 1597 + 294)
        # 2026-12-01 tuned on request: 1614 + 254 -> 1629 + 238 x (4.13 - V) (12 newest flights 3.81-4.29 V, sd 15; old line 5-21 counts short)
        # 2026-12-01 08:05 on request: 1629 + 238 -> 1597 + 294 (hover 075711/075941 PID -32/-28 at 4.0-4.25 V, take-off peaks 0.91/0.93; 2/4/6-flight fits all 1597 at 4.13)
        # hover set by hand 2026-11-30 (user request): 1614 + 254 x (4.13 - V) (was 1605 + 228)
@@ -84,8 +89,9 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
        # 2026-11-29: offset 0 -> -90 (tilt->motion angle -82..-88 deg at 0, -101 at 180: marker 0 sits a quarter turn).
        # -90 CONFIRMED in flight: tilt->motion -15 / -6 deg, xy held within 2 cm sd (live_20261129_172345 / 172432).
        # hover 1595 -> 1607: both hovers +12/+13 counts short at 3.84-3.91 V (sagged to 0.69 / 0.54 m). Trims 0.
-       hover_ref_v_per_cell: 4.13, hover_throttle: 1597,
-       hover_counts_per_volt: 294, hover_comp_max_counts: 175, roll_trim: 10, pitch_trim: 0}
+       hover_ref_v_per_cell: 4.13, hover_throttle: 1630,
+       liftoff_boost_counts: 0, liftoff_boost_s: 3.0, liftoff_boost_fade_s: 3.0,   # 2026-12-01 14h OFF on request (was 40: its fade caused sinks 6-8 s after lift-off; line refit instead). Before: on request: sat on the floor at 4.2 V (090036)
+       hover_counts_per_volt: 220, hover_comp_max_counts: 175, roll_trim: 10, pitch_trim: 0}
   D3: {ip: 192.168.0.104, port: 23, marker_id: 1, marker_yaw_offset_deg: 180.0,  # <-- SITE  MAC 2c:f4:32:51:af:29   # m2_m3 file: marker-1 drone moved to D3 (not flown with drones:=D1,D2)   # 2026-12-01 trims: m1 roll 0->5 pitch 0->12, m2 pitch 0->10 (~75% of median steady hover correction, 6-7 runs 031252..035801)
        # 2026-12-01 07:4x on request: 1637 -> 1645 (+246 unchanged): PID still added +9..+15 on average in hover (live_20261201_072229/072348/072518)
        # 2026-12-01 07:0x on request: 1626 + 239 -> 1637 + 246 x (4.13 - V) (fit of live_20261201_064139/064401/065233, 3.84-4.24 V, sd 9; PID added +11..+16 on average)
@@ -103,7 +109,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
        # hover 2026-11-29: IN-FLIGHT fit 1601 + 238 x (4.13 - V) (hovers 162716 + 163133, sd 7 counts). 115/V made it sag ~+19 counts late in the hover.
        hover_ref_v_per_cell: 4.13, hover_throttle: 1645,
        hover_counts_per_volt: 246, hover_comp_max_counts: 230, roll_trim: 5, pitch_trim: 12}
-  D4: {ip: 192.168.0.100, port: 23, marker_id: 3, marker_yaw_offset_deg: 0.0,  # <-- SITE  MAC 2c:f4:32:51:af:b7 (NEW drone 2026-11-29)   # m2_m3 file: marker-3 drone moved to D2
+  D4: {ip: 192.168.0.101, port: 23, marker_id: 3, marker_yaw_offset_deg: 0.0,  # <-- SITE  MAC 2c:f4:32:51:af:b7 (NEW drone 2026-11-29)   # m2_m3 file: marker-3 drone moved to D2
        # 2026-12-01 on request: 1618 + 240 x (4.13 - V), between 1625+250 (overshot) and 1610+230 (sagged to 0.75 m at 4.0 V, live_20261201_024943)
        # 2026-11-30 on request: hover 1610 + 230 x (4.13 - V) (6-flight fit; was 1625 + 250), roll_trim 25, pitch_trim -8 (mean hover correction 203919/204132/211336)
        # 2026-11-30 tuned: 1600 + 355 -> 1625 + 250 x (4.13 - V). Fit of every level second above 0.6 m today (17 flights,

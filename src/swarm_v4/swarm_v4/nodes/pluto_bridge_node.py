@@ -33,6 +33,7 @@ import time
 
 from swarm_v4.hardware.bridge_core import HeadingFusion, LiftoffBoost, LineVoltage, RcArbiter
 from swarm_v4.hardware.config import HardwareConfigError, load_hardware_config
+from swarm_v4.hardware.link_schedule import SlotClock
 from swarm_v4.hardware.pluto_link import PlutoLink
 from swarm_v4.hardware.rc_map import RcMapError, hover_throttle, map_candidate
 from .clock_sync_node import PROBE_TOPIC, PROBE_EXPIRY_S, reply_topic
@@ -52,7 +53,8 @@ def main(args=None):
         def __init__(self):
             super().__init__('swarm_pluto_bridge')
             for k, v in [('hardware_config', ''), ('dry_run', True), ('require_complete', True),
-                         ('drone_ids', ['']), ('telemetry_hz', 20.0), ('status_hz', 2.0), ('pump_hz', 100.0)]:
+                         ('drone_ids', ['']), ('telemetry_hz', 20.0), ('status_hz', 2.0), ('pump_hz', 100.0),
+                         ('link_schedule', '')]:
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
             if self.get_parameter('use_sim_time').value:
@@ -82,9 +84,20 @@ def main(args=None):
             self.last_summary = 0.0
 
             self.links = {}
+            over = str(g('link_schedule') or '').strip()      # launch link_schedule:= overrides the hardware config
+            if over:
+                if over not in ('free', 'williams'):
+                    raise HardwareConfigError(f"link_schedule must be free or williams, got {over!r}")
+                self.cfg['link']['schedule'] = over
+            self.schedule = self.cfg['link']['schedule']
+            slots = (SlotClock(self.ids, 1.0 / float(self.cfg['link']['rc_hz']), time.monotonic())
+                     if self.schedule == 'williams' else None)
+            self.get_logger().info(f'link schedule: {self.schedule}' + (
+                f' ({len(slots.rows)}-round Williams cycle, {slots.slot * 1e3:.1f} ms slots)' if slots else ''))
             for d in self.ids:
                 entry = self.cfg['drones'][d]
-                self.links[d] = PlutoLink(d, entry['ip'] or '127.0.0.1', entry['port'], self.cfg, log=self._link_log)
+                self.links[d] = PlutoLink(d, entry['ip'] or '127.0.0.1', entry['port'], self.cfg, log=self._link_log,
+                                          slot_clock=slots)
             self.baro_pub, self.head_pub, self.tel_pub, self.time_pub = {}, {}, {}, {}
             for d in self.ids:
                 self.baro_pub[d] = self.create_publisher(Vector3Stamped, f'/swarm/{d}/baro_sample', 10)
@@ -300,6 +313,7 @@ def main(args=None):
                 'all_links_ok': all(s.link_ok for s in snaps.values()),
                 'rc_packets_sent': sum(s.packets_sent for s in snaps.values()),
                 'rc_packets_lost': sum(s.send_errors for s in snaps.values()),
+                'link_schedule': self.schedule,
                 'hard_landings': [], 'touchdown_impact_speeds_m_s': {}, 'faults_injected': [],
                 'counts': self.counts, 'rc_dropped': self.arbiter.dropped,
                 'rc_would_send': self.rc_would_send if self.dry_run else None,
@@ -313,6 +327,8 @@ def main(args=None):
                               'rc_age_s': None if s.rc_age_s is None else round(s.rc_age_s, 3),
                               'packets_sent': s.packets_sent, 'replies': s.replies, 'reconnects': s.reconnects,
                               'parse_errors': s.parse_errors, 'rc_rejected': s.rc_rejected,
+                              'slot_late': s.slot_late, 'send_gap_p50_ms': s.send_gap_p50_ms,
+                              'send_gap_max_ms': s.send_gap_max_ms,
                               'last_error': s.last_error, 'events': s.events[-5:]} for d, s in snaps.items()}}))
             mono = time.monotonic()
             if mono - self.last_summary > 5.0:

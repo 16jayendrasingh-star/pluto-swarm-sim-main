@@ -128,7 +128,8 @@ def _start(context):
         LogInfo(msg='DRY RUN: drones will NOT be armed (dry_run:=false to fly)' if dry_run else
                     '*** LIVE: drones WILL be armed and flown ***'),
         Node(package='swarm_v4', executable='pluto_bridge_node', name='swarm_pluto_bridge', output='screen',
-             parameters=[{**common, **hw, 'dry_run': dry_run}]),
+             parameters=[{**common, **hw, 'dry_run': dry_run,
+                          **({'link_schedule': L('link_schedule').strip()} if L('link_schedule').strip() else {})}]),
         (Node(package='swarm_v4', executable='d455_bridge_node', name='swarm_d455_bridge', output='screen',
               parameters=[{**common, **hw, 'tcp_port': int(L('d455_port'))}]) if use_d455 else
          Node(package='swarm_v4', executable='hw_vision_node', name='swarm_hw_vision', output='screen',
@@ -210,6 +211,9 @@ def generate_launch_description():
         A('hardware_config', default_value='',
           description='hardware.yaml (drone IPs, camera, arena, RC maps). Empty = env SWARM_HARDWARE_CONFIG, then '
                       'the packaged config/hardware.yaml'),
+        A('link_schedule', default_value='', choices=['', 'free', 'williams'],
+          description='RC send schedule for the drone links: empty = link.schedule from the hardware config (free by '
+                      'default); williams = balanced Latin square send slots (swarm_v4/hardware/link_schedule.py)'),
         A('estimator', default_value='rgb', choices=['rgb', 'legacy'],
           description='rgb = RGB-only estimator (pixel ray + marker-size range + barometer); legacy = original estimator'),
         A('vision', default_value='browser', choices=['browser', 'd455'],

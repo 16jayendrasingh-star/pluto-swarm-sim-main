@@ -87,6 +87,10 @@ class LinkSnapshot:
     parse_errors: int = 0
     send_errors: int = 0
     rc_rejected: int = 0
+    schedule: str = 'free'             # link.schedule of this link ('free' or 'williams')
+    slot_late: int = 0                 # williams: sends more than SLOT_LATE_S after their slot
+    send_gap_p50_ms: float | None = None   # gaps between this link's last ~250 sends
+    send_gap_max_ms: float | None = None
     last_error: str | None = None
     events: list = field(default_factory=list)
     box_flags: int | None = None       # MSP_STATUS active boxes (bit 0 = ARM; others = flight modes)
@@ -95,7 +99,9 @@ class LinkSnapshot:
 
 
 class PlutoLink:
-    def __init__(self, drone_id: str, host: str, port: int, cfg: dict, clock=time.time, log=None):
+    SLOT_LATE_S = 0.002
+
+    def __init__(self, drone_id: str, host: str, port: int, cfg: dict, clock=time.time, log=None, slot_clock=None):
         self.drone_id = drone_id
         self.host, self.port = str(host), int(port)
         self.cfg = cfg
@@ -103,6 +109,10 @@ class PlutoLink:
         self.log = log or (lambda level, text: None)
         link, rc, arming, dead = cfg['link'], cfg['rc'], cfg['arming'], cfg['deadman']
         self.period = 1.0 / float(link['rc_hz'])
+        # 2026-12-01: optional shared send-slot timetable (link_schedule.SlotClock, link.schedule: williams).
+        # None = free running (the default). It only moves the send times; a late send is never held back.
+        self.slot_clock = slot_clock
+        self._send_ts = deque(maxlen=251)     # monotonic times of the latest sends (send-gap statistics)
         self.poll = [[msp.MSP_ATTITUDE, 1.0 / float(link['attitude_hz']), 0.0],
                      [msp.MSP_ALTITUDE, 1.0 / float(link['altitude_hz']), 0.0],
                      [msp.MSP_STATUS, 1.0 / float(link['status_hz']), 0.0],
@@ -155,7 +165,7 @@ class PlutoLink:
         self._alt = None
         self._analog = None
         self._sent = ()
-        self._n = dict(packets_sent=0, replies=0, reconnects=0, send_errors=0, rc_rejected=0)
+        self._n = dict(packets_sent=0, replies=0, reconnects=0, send_errors=0, rc_rejected=0, slot_late=0)
         self._last_error = None
         self._acc = None                      # accelerometer calibration progress (see request_acc_calibration)
         self._acc_win = deque(maxlen=200)     # (monotonic, roll_deg, pitch_deg) firmware attitude while calibrating
@@ -292,7 +302,13 @@ class PlutoLink:
                 sent=self._sent, packets_sent=self._n['packets_sent'], replies=self._n['replies'],
                 reconnects=self._n['reconnects'], parse_errors=self._parser.errors,
                 send_errors=self._n['send_errors'], rc_rejected=self._n['rc_rejected'],
+                schedule='free' if self.slot_clock is None else 'williams', slot_late=self._n['slot_late'],
                 last_error=self._last_error, events=list(self._events))
+            if len(self._send_ts) > 2:
+                ts = list(self._send_ts)
+                gaps = sorted(b - a for a, b in zip(ts, ts[1:]))
+                s.send_gap_p50_ms = round(gaps[len(gaps) // 2] * 1e3, 2)
+                s.send_gap_max_ms = round(gaps[-1] * 1e3, 2)
             if self._att is not None:
                 s.roll_rad, s.pitch_rad, s.heading_deg = self._att[1], self._att[2], self._att[3]
                 s.attitude_age_s = now - self._att[0]
@@ -469,9 +485,17 @@ class PlutoLink:
             if now >= next_tick:
                 if not self._send_tick(now):
                     continue
-                next_tick += self.period
-                if next_tick < now - 2 * self.period:      # fell behind (host stall): do not burst
-                    next_tick = now + self.period
+                if self.slot_clock is None:
+                    next_tick += self.period
+                    if next_tick < now - 2 * self.period:      # fell behind (host stall): do not burst
+                        next_tick = now + self.period
+                else:
+                    # williams: the next own slot strictly after this send (never two sends for one slot, no burst
+                    # after a stall; a late send went out anyway)
+                    if now - next_tick > self.SLOT_LATE_S:
+                        with self._lock:
+                            self._n['slot_late'] += 1
+                    next_tick = self.slot_clock.next_slot(self.drone_id, now)
             self._read(max(0.0, min(next_tick - time.monotonic(), 0.02)))
         self._final_packets()
         self._close('stopped')
@@ -549,6 +573,7 @@ class PlutoLink:
         with self._lock:
             self._sent = channels
             self._n['packets_sent'] += 1
+            self._send_ts.append(now)
         return True
 
     def _read(self, timeout):

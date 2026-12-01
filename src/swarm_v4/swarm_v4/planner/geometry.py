@@ -206,7 +206,7 @@ def choose_formation(starts: np.ndarray, task: str, cfg: PlannerConfig,
         radii = [float(radius)]
     else:
         # Deterministic: the radius depends only on N (and spacing), and grows with N.
-        radii = [min_circle_radius(n, spacing) + AUTO_RADIUS_PAD_M]
+        radii = [max(min_circle_radius(n, spacing) + AUTO_RADIUS_PAD_M, float(cfg.min_circle_radius_m))]
 
     # The travel cost (a sum of squared metres) used to dwarf the old 0.08-weighted centring term, so
     # the formation drifted to wherever the drones happened to be instead of the arena centre.

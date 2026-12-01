@@ -106,6 +106,9 @@ DEFAULTS = {
         'reconnect_s': 0.5,
         'send_timeout_s': 0.2,
         'link_ok_timeout_s': 0.25,     # no valid reply for this long -> link_ok false
+        # 2026-12-01: send-slot schedule (swarm_v4/hardware/link_schedule.py). 'free' = every link on its own timer
+        # (default, as before); 'williams' = rounds split into n slots, order rotated by a balanced Latin square.
+        'schedule': 'free',
     },
     'rc': {
         'aux1': 1500,                  # plutocontrol default
@@ -346,6 +349,8 @@ def validate(cfg: dict, require_complete: bool = False) -> list[str]:
                       ('link.reconnect_s', 0.05, 10), ('link.send_timeout_s', 0.02, 2),
                       ('link.link_ok_timeout_s', 0.05, 2)):
         _num(cfg, p, e, lo, hi)
+    if cfg['link'].get('schedule') not in ('free', 'williams'):
+        e.append(f"link.schedule: must be 'free' or 'williams', got {cfg['link'].get('schedule')!r}")
     for p in ('rc.aux1', 'rc.aux2', 'rc.aux3', 'rc.arm_value', 'rc.disarm_value', 'rc.idle_throttle'):
         _num(cfg, p, e, 1000, 2000, integer=True)
     if cfg['rc']['arm_value'] == cfg['rc']['disarm_value']:
