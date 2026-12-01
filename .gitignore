@@ -1,22 +1,40 @@
+
+# ROS 2 generated directories
 build/
 install/
 log/
+
+# Flight and simulation logs
+logs/
 sim_logs/
+*.jsonl
+
+# Python cache
 __pycache__/
 *.pyc
+*.pyo
 .pytest_cache/
 
-*.jsonl
-.vscode/
-
-# 2026-12-01: keep large / machine-local files out of git
-logs/
-log/
+# Python virtual environments
 .venv/
+.venv_*/
+venv/
+venv_*/
+
+# IDE and local AI configurations
+.vscode/
+.claude/settings.local.json
+
+# Backup files
 *.bak_*
 *.bak
-.claude/settings.local.json
-Drone_Battery_Modelling.zip
 
-# 2026-12-01: dataset stays local (regenerate with tools/export_battery_dataset.py)
+# Local environment and credentials
+.env
+.env.local
+
+# Drone battery dataset
+# Regenerate using tools/export_battery_dataset.py
+Drone_Battery_Modelling.zip
 Drone_Battery_Modelling/
+
