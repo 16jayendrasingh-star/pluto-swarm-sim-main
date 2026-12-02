@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the D455f ArUco tracker (~/d455f_aruco/d455f_aruco_ros2, unchanged) so the Pluto stack can use it.
+# Start the D455f ArUco tracker (<repo>/d455f_aruco/d455f_aruco_ros2, unchanged) so the Pluto stack can use it.
 # Run this in its own terminal BEFORE:  ros2 launch swarm_v4 hardware_mission.launch.py vision:=d455 ...
 #
 #   ./run_d455_tracker.sh                 # window with detections, 5.5 cm markers, camera ~2.74 m up
@@ -13,7 +13,12 @@
 #                         marker.height_above_com_m), so the tracker also publishes the body yaw
 # Keep the floor clear (or just the drone sitting still) during the ~8 s floor calibration at start-up.
 set -eo pipefail
-TRACKER_DIR="${D455_TRACKER_DIR:-$HOME/d455f_aruco/d455f_aruco_ros2}"   # 2026-11-19 long-range tracker version
+REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# Tracker folder (2026-12-03, portable): <this repo>/d455f_aruco/d455f_aruco_ros2, else the old ~/d455f_aruco/d455f_aruco_ros2;
+# D455_TRACKER_DIR overrides both. Found relative to THIS script, so it works from any working directory / user.
+if [[ -n "${D455_TRACKER_DIR:-}" ]]; then TRACKER_DIR="$D455_TRACKER_DIR"
+elif [[ -d "$REPO/d455f_aruco/d455f_aruco_ros2" ]]; then TRACKER_DIR="$REPO/d455f_aruco/d455f_aruco_ros2"
+else TRACKER_DIR="$HOME/d455f_aruco/d455f_aruco_ros2"; fi
 MARKER_SIZE="${MARKER_SIZE:-0.058}"      # black square side [m], same as hardware.yaml marker.size_m
 MARKER_LIFT="${MARKER_LIFT:-0.02}"       # marker height above the drone's centre [m]
 CAMERA_HEIGHT="${CAMERA_HEIGHT:-2.94}"   # lens height above the floor [m] (only a search hint; 2026-12-02 camera moved to 2.94 m, was 2.80)
@@ -29,7 +34,7 @@ if [[ ! -r "$TRACKER_DIR/run_tracker.sh" ]]; then
     echo "D455f tracker not found in $TRACKER_DIR (set D455_TRACKER_DIR)" >&2; exit 2
 fi
 # Jazzy build (2026-11-29, this PC is Ubuntu 24.04 / Python 3.12; the Humble build is Python 3.10 and cannot load):
-#   cd ~/d455f_aruco/d455f_aruco_ros2 && python3 -m venv --system-site-packages .venv_jazzy && .venv_jazzy/bin/pip install -r requirements.txt
+#   cd "$TRACKER_DIR" && python3 -m venv --system-site-packages .venv_jazzy && .venv_jazzy/bin/pip install -r requirements.txt
 #   colcon --log-base ros2/log_jazzy build --base-paths ros2/d455f_aruco_tracker --build-base ros2/build_jazzy --install-base ros2/install_jazzy
 if [[ -r "$TRACKER_DIR/ros2/install_jazzy/setup.bash" && -r "$TRACKER_DIR/.venv_jazzy/bin/activate" ]]; then
     source /opt/ros/jazzy/setup.bash
@@ -44,7 +49,7 @@ EXTRA=()
 # --small-marker (2026-11-29): the 5.5 cm tag is only 12 px at take-off and 19 px at 1 m. Its 3-D pose is ambiguous and
 # its size-based range read ~4 % long on the bench, so 42 % of resting frames were rejected "pose below floor".
 # This mode takes the position from the tag's centre ray at a stereo-depth height (size range as backup, with its
-# scale learnt from depth) and yaw from the tag edges. See ~/d455f_aruco/d455f_aruco_ros2/d455f_aruco_localization.py
+# scale learnt from depth) and yaw from the tag edges. See $TRACKER_DIR/d455f_aruco_localization.py
 [[ "$SMALL_MARKER" == 1 ]] && EXTRA+=(--small-marker)
 [[ "$QUAD_TRACK" == 1 ]] && EXTRA+=(--quad-track)
 [[ "$TINY_CELLS" == 1 ]] && EXTRA+=(--tiny-cells)
@@ -56,7 +61,7 @@ EXTRA=()
 # 2026-12-02: the tracker's 4 marker ids come from the full hardware.yaml (all four drones), override with TRACKER_IDS="4 1 2 3".
 # Before, the tracker used its built-in default ids 0 1 2 3 (marker 0 has been replaced by marker 4).
 if [[ -n "${TRACKER_IDS:-}" ]]; then read -r -a TRACKER_IDS <<< "$TRACKER_IDS"; else
-    mapfile -t TRACKER_IDS < <(python3 - "$(dirname -- "${BASH_SOURCE[0]}")/src/swarm_v4/config/hardware.yaml" <<'PY'
+    mapfile -t TRACKER_IDS < <(python3 - "$REPO/src/swarm_v4/config/hardware.yaml" <<'PY'
 import sys, yaml
 for d in (yaml.safe_load(open(sys.argv[1])).get('drones') or {}).values():
     if d and d.get('marker_id') is not None:
@@ -65,7 +70,7 @@ PY
 )
 fi
 if [[ ${#TRACKER_IDS[@]} -ne 4 ]]; then echo "need exactly 4 tracker marker ids, got: ${TRACKER_IDS[*]}" >&2; exit 2; fi
-HW_CONFIG="${SWARM_HARDWARE_CONFIG:-$(dirname -- "${BASH_SOURCE[0]}")/src/swarm_v4/config/hardware.yaml}"
+HW_CONFIG="${SWARM_HARDWARE_CONFIG:-$REPO/src/swarm_v4/config/hardware.yaml}"
 if [[ -r "$HW_CONFIG" ]]; then
     while read -r mid deg; do EXTRA+=(--front-offset "$mid" "$deg"); done < <(python3 - "$HW_CONFIG" <<'PY'
 import sys, yaml

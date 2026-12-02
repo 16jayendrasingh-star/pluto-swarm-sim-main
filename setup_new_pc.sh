@@ -7,22 +7,25 @@
 #   bash ~/DRONA/pluto-swarm-sim/setup_new_pc.sh            # full setup (asks for sudo)
 #   bash ~/DRONA/pluto-swarm-sim/setup_new_pc.sh --no-apt   # only rebuild venv / workspaces / paths
 #   bash ~/DRONA/pluto-swarm-sim/setup_new_pc.sh --tests    # also run the quick tests (~35 s)
-# Tracker repo location: TRACKER_DIR=/path/to/d455f_aruco_ros2 bash setup_new_pc.sh
-#   (default ~/d455f_aruco/d455f_aruco_ros2, which is where run_d455_tracker.sh looks)
+# Tracker location (same lookup as run_d455_tracker.sh): <this repo>/d455f_aruco/d455f_aruco_ros2, else
+#   ~/d455f_aruco/d455f_aruco_ros2; override with TRACKER_DIR=/path/to/d455f_aruco_ros2 bash setup_new_pc.sh
 #
 # What it does (safe to run again):
 #   1. checks Ubuntu 24.04
 #   2. apt: ROS 2 Jazzy (ros-base, rviz2, rqt-image-view), colcon, Python libs, Intel RealSense 2.59 tools + udev rules
 #   3. camera USB permission rule + adds you to the 'video' group
 #   4. tracker: Python venv (.venv_jazzy) + colcon build into ros2/install_jazzy
-#   5. this project: colcon build --symlink-install
-#   6. rewrites the absolute camera calibration path in config/hardware*.yaml to this PC's folder
+#   5. this project: colcon build --symlink-install --base-paths src
+#   6. checks the configs hold no machine-specific absolute paths (calibration_file is relative since 2026-12-03)
 #   7. checks: imports, camera present, optional tests
 # It never arms or talks to the drones.
 set -euo pipefail
 
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-TRACKER_DIR="${TRACKER_DIR:-$HOME/d455f_aruco/d455f_aruco_ros2}"
+if [[ -z "${TRACKER_DIR:-}" ]]; then
+    if [[ -d "$REPO/d455f_aruco/d455f_aruco_ros2" ]]; then TRACKER_DIR="$REPO/d455f_aruco/d455f_aruco_ros2"
+    else TRACKER_DIR="$HOME/d455f_aruco/d455f_aruco_ros2"; fi
+fi
 DO_APT=1; DO_TESTS=0
 for a in "$@"; do
     case "$a" in
@@ -121,23 +124,19 @@ ok "tracker built"
 step "Building the swarm workspace ($REPO)"
 cd "$REPO"
 rm -rf build install log                                     # copied builds hold the old PC's paths
-colcon build --symlink-install
+# --base-paths src: never crawl into d455f_aruco/ (the tracker + its build/install copies -> duplicate package names)
+colcon build --symlink-install --base-paths src
 ok "swarm_v4 built"
 
 # ---------------------------------------------------------------- 6. machine-specific paths
-step "Fixing absolute paths in the hardware configs"
-n=0
-for f in src/swarm_v4/config/hardware*.yaml; do
-    [[ "$f" == *.bak_* ]] && continue
-    if grep -qE 'calibration_file: /.*/src/swarm_v4/config/' "$f" \
-       && ! grep -q "calibration_file: $REPO/src/swarm_v4/config/" "$f"; then
-        cp -p "$f" "$f.bak_newpc_$(date +%H%M%S)"
-        sed -i -E "s#(calibration_file: )/.*/src/swarm_v4/config/#\1$REPO/src/swarm_v4/config/#" "$f"
-        n=$((n + 1))
-    fi
-done
-ok "calibration_file path set in $n file(s) (backups *.bak_newpc_*)"
-if [[ "$TRACKER_DIR" != "$HOME/d455f_aruco/d455f_aruco_ros2" ]]; then
+# Since 2026-12-03 calibration_file is relative (resolved next to each hardware yaml): nothing to rewrite, only check.
+step "Checking the hardware configs for machine-specific paths"
+if grep -nE 'calibration_file: */(home|Users)/' src/swarm_v4/config/hardware*.yaml | grep -v '\.bak_'; then
+    warn "absolute calibration_file path(s) above: use the file name only, e.g. 'calibration_file: d455_rgb_1280x720.yaml'"
+else
+    ok "calibration_file paths are relative"
+fi
+if [[ "$TRACKER_DIR" != "$REPO/d455f_aruco/d455f_aruco_ros2" && "$TRACKER_DIR" != "$HOME/d455f_aruco/d455f_aruco_ros2" ]]; then
     warn "tracker is not in the default folder: start it with  D455_TRACKER_DIR=$TRACKER_DIR ./run_d455_tracker.sh"
 fi
 chmod +x ./*.sh tools/*.sh 2>/dev/null || true

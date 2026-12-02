@@ -124,7 +124,7 @@ degradation, wind, tilt kicks, multi-fault cascades) for systematic resilience t
 
 * Pluto 1.2 drones with an ArUco marker on top (5.5 cm, DICT as configured in `hardware.yaml`), on the same Wi-Fi as the GCS.
 * Intel RealSense D455 mounted looking down (~2.8 m), plus the separate **D455 ArUco tracker** repository
-  (`~/d455f_aruco/d455f_aruco_ros2`, started by `./run_d455_tracker.sh`) — *or* any webcam via the browser page.
+  (`d455f_aruco/d455f_aruco_ros2` inside this repo, git-ignored, copied by USB; started by `./run_d455_tracker.sh`) — *or* any webcam via the browser page.
 
 ---
 

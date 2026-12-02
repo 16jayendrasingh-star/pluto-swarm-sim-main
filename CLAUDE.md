@@ -29,14 +29,18 @@ analysis finds something new — update this file in the same turn:
 ## Environment
 - ROS 2 Jazzy. Live flights: `ROS_DOMAIN_ID=42`. Tests: `ROS_DOMAIN_ID=77`.
 - `build/swarm_v4/swarm_v4` is a symlink to `src/` → code/config edits apply on the next launch, no rebuild.
-  (New machine: `colcon build --symlink-install` once.)
+  (New machine: `colcon build --symlink-install --base-paths src` once.)
+- **Portable paths (2026-12-03):** no user-specific absolute paths in code/configs. `calibration_file: d455_rgb_1280x720.yaml`
+  is relative (config.py resolves it next to the hardware yaml). Keep it that way: never commit `/home/<user>/...` paths.
 - **New PC:** copy this repo + the tracker by USB (never online), then `bash setup_new_pc.sh` (Ubuntu 24.04: apt ROS Jazzy +
-  RealSense 2.59 from librealsense.realsenseai.com (intel.com host is gone), udev, tracker venv + build, colcon build, fixes the absolute `calibration_file` path; `--no-apt`, `--tests`).
-- Camera tracker is a SEPARATE repo: `~/d455f_aruco/d455f_aruco_ros2` (not in git here), started by
-  `./run_d455_tracker.sh`. It stops publishing to ROS after ~23–30 min (file log keeps running) → restart it before each mission if > 20 min old.
+  RealSense 2.59 from librealsense.realsenseai.com (intel.com host is gone), udev, tracker venv + build, colcon build, checks paths; `--no-apt`, `--tests`).
+- Camera tracker is a SEPARATE repo, kept INSIDE this one at `<repo>/d455f_aruco/d455f_aruco_ros2` (git-ignored; only
+  `d455f_aruco/COLCON_IGNORE` is committed so the main colcon build skips it). `run_d455_tracker.sh`/`setup_new_pc.sh` look there
+  first, then the old `~/d455f_aruco/d455f_aruco_ros2`; `D455_TRACKER_DIR` / `TRACKER_DIR` override. After moving it: rebuild its
+  venv + install (`bash setup_new_pc.sh --no-apt`), they hold absolute paths. `./run_d455_tracker.sh` starts it. It stops publishing to ROS after ~23–30 min (file log keeps running) → restart it before each mission if > 20 min old.
 - Git: origin = PRIVATE GitHub repo `pluto-swarm-sim-main`, branch `main`, `core.filemode false`. Git-ignored:
-  `logs/` (tracker logs ~1 GB), `log/`, `.venv/`, `*.bak_*`, `Drone_Battery_Modelling/` (regenerate with
-  `tools/export_battery_dataset.py`). NOT in the repo: flight logs `~/swarm_hw_logs/` and the tracker repo — a new
+  `logs/` (tracker logs ~1 GB), `log/`, `.venv/`, `*.bak_*`, `d455f_aruco/*` (tracker), `Drone_Battery_Modelling/` (regenerate with
+  `tools/export_battery_dataset.py`). NOT in the repo: flight logs `~/swarm_hw_logs/` and the tracker — a new
   machine has neither unless copied. Commit/push only when the user asks.
 - Tests: `ROS_DOMAIN_ID=77 python3 -m pytest -q -p no:cacheprovider tests/hardware tests/mission tests/controller tests/supervisor tests/planner`
   All pass (the old `test_page_config_time_and_status` failure was a stale test, fixed 2026-12-02: `/config` has `device_label`).

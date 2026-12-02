@@ -3,7 +3,7 @@
 
 Run it with the tracker STOPPED (the D455 can only be opened by one program), using the tracker venv's Python:
 
-    ~/d455f_aruco/d455f_aruco_ros2/.venv_jazzy/bin/python tools/show_centres.py
+    d455f_aruco/d455f_aruco_ros2/.venv_jazzy/bin/python tools/show_centres.py      (from the repo root)
 
 Marks on the picture:
     RED cross        centre of the white tape square (its diagonals)

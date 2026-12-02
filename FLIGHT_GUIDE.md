@@ -1,7 +1,7 @@
 # Pluto 1.2 — single-drone flight and PID tuning guide (offline)
 
 Open this file any time with:  `less ~/pluto-swarm-sim/FLIGHT_GUIDE.md`   (q = quit, / = search)
-Or from Windows: `\\wsl.localhost\Ubuntu-24.04\home\joker\pluto-swarm-sim\FLIGHT_GUIDE.md` in Notepad.
+Or from Windows: `\\wsl.localhost\Ubuntu-24.04\home\<user>\<repo>\FLIGHT_GUIDE.md` in Notepad.
 
 This code has never flown a real Pluto. Treat every flight as a test.
 

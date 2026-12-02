@@ -5,7 +5,7 @@
 set -euo pipefail
 TAG="${1:?usage: $0 <backup tag, e.g. allfix_040538> [--apply]}"
 cd "$(dirname "$0")/.."
-mapfile -t BAKS < <(find . -path ./logs -prune -o -path ./log -prune -o -path ./build -prune -o -path ./install -prune \
+mapfile -t BAKS < <(find . -path ./logs -prune -o -path ./log -prune -o -path ./build -prune -o -path ./install -prune -o -path ./d455f_aruco -prune \
                       -o -type f -name "*.bak_${TAG}" -print | sort)
 [ "${#BAKS[@]}" -gt 0 ] || { echo "no *.bak_${TAG} files found"; exit 1; }
 for b in "${BAKS[@]}"; do

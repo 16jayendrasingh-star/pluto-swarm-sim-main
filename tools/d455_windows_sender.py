@@ -26,7 +26,9 @@ import sys
 import threading
 import time
 
-DEFAULT_TRACKER = r'\\wsl.localhost\Ubuntu-24.04\home\joker\d455f_aruco\d455f_aruco_ros2'
+# <repo>/d455f_aruco/d455f_aruco_ros2, found from this file's location (2026-12-03, portable; was a fixed WSL user path).
+# Override with --tracker-dir or D455_TRACKER_DIR (e.g. \\wsl.localhost\Ubuntu-24.04\home\<user>\...\d455f_aruco_ros2).
+DEFAULT_TRACKER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'd455f_aruco', 'd455f_aruco_ros2')
 
 
 def clean(v):

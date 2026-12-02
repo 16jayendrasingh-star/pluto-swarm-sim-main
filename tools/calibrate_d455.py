@@ -20,6 +20,7 @@ Prints the hardware.yaml values; it never edits hardware.yaml itself.
 import argparse
 import json
 import math
+import os
 import sys
 import time
 
@@ -215,7 +216,8 @@ def main():
         print('      WARNING: less than half the points lie on one plane; clear the floor and run again')
 
     print('\n=== put these in hardware.yaml (camera:) ===')
-    print(f"  calibration_file: {a.out}      # path as seen from Ubuntu")
+    print(f"  calibration_file: {os.path.basename(a.out)}      # file name only: resolved next to the hardware yaml "
+          f"(put the file in src/swarm_v4/config/; an absolute path also works but is not portable)")
     print(f'  mount_height_m: {d:.3f}')
     print(f'  mount_tilt_deg: [{tx:.2f}, {ty:.2f}]')
     print('  (mount_x_m / mount_y_m / mount_yaw_deg are NOT measured here: they place the camera relative to the '
