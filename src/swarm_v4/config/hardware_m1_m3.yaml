@@ -21,6 +21,7 @@ arena:                           # world frame: origin = centre of the floor, x 
 
 drones:                          # one entry per drone, ids D1..Dn (n = number of entries)
   D1:   # *** marker-1 drone (D2 of hardware.yaml): same settings as hardware_d2_alone.yaml ***   # 2026-12-01 trims: m1 roll 0->5 pitch 0->12, m2 pitch 0->10 (~75% of median steady hover correction, 6-7 runs 031252..035801)
+    # 2026-12-02 05:3x (tag m1pause) on request: 1645 + 246 -> 1631 + 221 = fit of the 10 newest LINE flights only (3.79-4.29 V, 323 s; circle/hover runs left out); old line was +13..+22 over the need -> overshoots to 1.2-1.35 m
     # 2026-12-01 07:4x on request: 1637 -> 1645 (+246 unchanged): PID still added +9..+15 on average in hover (live_20261201_072229/072348/072518)
     # 2026-12-01 07:0x on request: 1626 + 239 -> 1637 + 246 x (4.13 - V) (fit of live_20261201_064139/064401/065233, 3.84-4.24 V, sd 9; PID added +11..+16 on average)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1626 + 239 x (4.13 - V), 3 flights, sd 12 counts (was 1626 + 254)
@@ -31,34 +32,38 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1602 + 343 x (4.13 - V), 7 flights, sd 10 counts (was 1613 + 218)
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1613 + 218 x (4.13 - V), 10 flights, sd 9 counts (was 1611 + 213)
     # hover fitted 2026-11-29 by fit_hover_throttle.py: 1611 + 213 x (4.13 - V), 10 flights, sd 9 counts (was 1619 + 238)
-    ip: 192.168.0.104            # MAC 2c:f4:32:51:af:29
+    ip: 10.10.60.6            # MAC 2c:f4:32:51:af:29
     port: 23
     marker_id: 1
     marker_yaw_offset_deg: 180.0 # 0 -> 180 (2026-11-29): at 0 the drone flew away, both axes reversed (live_..._040118/040142/040233)
-    hover_throttle: 1645   # 1601 -> 1619: +18 short on fresh packs, 3-drone hover live_20261129_184057   # 2026-11-29 in-flight fit 1601 + 238 x (4.13 - V) (hovers 162716 + 163133, sd 7 counts)
+    hover_throttle: 1631   # 1601 -> 1619: +18 short on fresh packs, 3-drone hover live_20261129_184057   # 2026-11-29 in-flight fit 1601 + 238 x (4.13 - V) (hovers 162716 + 163133, sd 7 counts)
     hover_ref_v_per_cell: 4.13
-    hover_counts_per_volt: 246
+    hover_counts_per_volt: 221
     hover_comp_max_counts: 230   # 175 -> 230 (2026-11-30): fit 343 counts/V x (4.13 - 3.50 V land limit) = 216. Was: 70 -> 175 (2026-11-29): land limit 3.40 V
     roll_trim: 5
     pitch_trim: 12
   D2:   # *** marker-3 drone (MAC 2c:f4:32:51:af:b7): same as D1 of hardware_d3_alone.yaml / D3 of hardware.yaml ***
+    # 2026-12-02 05:1x (tag fullpack) on request: 1640 -> 1649 (fit of 12 flights 1630 + 287 -> +22 over the need at 4.20 V; slope kept so the low-pack offset below 3.85 V stays as tuned)
     # 2026-12-01 on request: 1618 + 240 x (4.13 - V), between 1625+250 (overshot) and 1610+230 (sagged to 0.75 m at 4.0 V, live_20261201_024943)
     # 2026-11-30 on request: hover 1610 + 230 x (4.13 - V) (6-flight fit; was 1625 + 250), roll_trim 25, pitch_trim -8 (mean hover correction 203919/204132/211336)
        # 2026-11-30 tuned: 1600 + 355 -> 1625 + 250 x (4.13 - V). Fit of every level second above 0.6 m today (17 flights,
        # sd 13): need = 1623 + 247 x (4.13 - V). Old line was 23-36 counts short at 4.13-4.25 V: stalled at 0.4-0.55 m (052607, 053113).
     # hover fitted 2026-11-30 by fit_hover_throttle.py: 1600 + 355 x (4.13 - V), 3 flights, sd 9 counts (was 1640 + 220)
-    ip: 192.168.0.101
+    ip: 10.10.60.7
     port: 23
     marker_id: 3
     marker_yaw_offset_deg: 0.0    # verified by its solo flights 2026-11-30 (no slide / circling)
-    hover_throttle: 1618          # fit 2026-11-30: 1640 + 220 x (4.13 - V)
+    hover_throttle: 1649          # fit 2026-11-30: 1640 + 220 x (4.13 - V)
     hover_ref_v_per_cell: 4.13
     hover_counts_per_volt: 240
     hover_comp_max_counts: 175
-    roll_trim: 25
-    pitch_trim: -8
+    roll_trim: -10
+    pitch_trim: -15   # 2026-12-02 03:1x was 25 / -8 (tag m3trim); 03:2x -12 -> -15 (tag m3pitch)
+    low_pack_below_v: 3.85    # 2026-12-02 04:3x (tag lowpack): resting V < 3.85 before arming -> extra throttle all flight
+    low_pack_counts: 45
+    low_pack_counts_per_volt: 170
   D3: {ip: null, port: 23, marker_id: 2}   # marker-2 drone, not flown with this file
-  D4: {ip: null, port: 23, marker_id: 0}   # marker-0 drone, not flown with this file
+  D4: {ip: null, port: 23, marker_id: 4}   # marker-0 drone, not flown with this file
 
 link:
   rc_hz: 50.0                    # MSP_SET_RAW_RC stream rate per drone
@@ -152,11 +157,11 @@ camera:
   allow_nominal_intrinsics: false  # true = fly without a calibration on a nominal lens model (positions biased)
                                  # (or leave false and start with skip_calibration:=true / SKIP_CAMERA_CALIBRATION=true)
   nominal_hfov_deg: 90.0         # RealSense D455 RGB (Logitech C920: 70.4)
-  mount_x_m: 0.24                # 2026-11-30: tape square centre is 0.24 m image-left / 0.05 m image-up of the point under the
-  mount_y_m: -0.05               # camera (tape x -1.77..+1.29, y -1.47..+1.57 in the tracker frame) -> origin = square centre
-  mount_height_m: 2.80           # MEASURED again 2026-11-30 (depth floor fit 2.804 m, axis 0.4 deg from vertical); was 2.768
-  mount_yaw_deg: 0.0             # 0: image right = world +x and image up = world +y
-  mount_tilt_deg: [9.72, 7.03]   # MEASURED: optical axis 12.0 deg from straight down; was [0, 0]
+  mount_x_m: -0.076   # 2026-12-03 01:28 show_centres.py (tracker floor aruco_swarm_raw_20261203_012827_163745.log): flight (0,0) = white tape centre, +x along the tape
+  mount_y_m: -0.077   # 2026-12-03 01:28 show_centres.py (tracker floor aruco_swarm_raw_20261203_012827_163745.log): flight (0,0) = white tape centre, +x along the tape
+  mount_height_m: 2.922           # 2026-12-02 22:33 calibrate_d455.py: floor fit 2.922 m (was 2.94). MEASURED again 2026-11-30 (depth floor fit 2.804 m, axis 0.4 deg from vertical); was 2.768
+  mount_yaw_deg: 1.664   # 2026-12-03 01:28 show_centres.py (tracker floor aruco_swarm_raw_20261203_012827_163745.log): flight (0,0) = white tape centre, +x along the tape
+  mount_tilt_deg: [-1.76, -5.25]   # 2026-12-02 22:33 calibrate_d455.py: axis 5.53 deg from straight down (was [9.72, 7.03] = 12.0 deg, before the camera move). MEASURED: optical axis 12.0 deg from straight down; was [0, 0]
   assumed_latency_s: 0.10        # capture -> arrival when the page cannot give a trustworthy capture time
   max_frame_age_s: 0.5           # older frames are dropped
   max_clock_error_s: 0.05
@@ -164,8 +169,8 @@ camera:
   floor_tag_size_m: 0.15
   floor_tags: []                 # e.g. [{id: 40, x: -1.0, y: -0.7}, {id: 41, x: 1.0, y: 0.7}]  (top edge faces +y)
 
-marker:
-  size_m: 0.055                  # black square side of the drone markers
+marker:                          # 2026-12-02 on request: marker 0 replaced by marker 4 (same drone, MAC a9:69); all tags 58 mm (was 55); camera 2.94 m (was 2.80)
+  size_m: 0.058                  # black square side of the drone markers
   dictionary: DICT_4X4_50
   height_above_com_m: 0.02
 

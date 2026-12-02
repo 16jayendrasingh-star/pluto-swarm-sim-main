@@ -15,9 +15,9 @@ description: >-
 2. Never open the camera while `tracker_node` holds it.
 
 ## Key Environment Facts
-- **Separate repo**: `~/d455f_aruco/d455f_aruco_ros2` (not in git here), started via `./run_d455_tracker.sh`.
+- **Separate repo**: `<repo>/d455f_aruco/d455f_aruco_ros2` (fallback `~/d455f_aruco/d455f_aruco_ros2`, not tracked in git here), started via `./run_d455_tracker.sh`.
 - **Dual-copy rule**: The tracker that actually runs is `ros2/install_jazzy/d455f_aruco_tracker/lib/d455f_aruco_tracker/...` (not the source next to it). Patch **both** copies and back up with `.bak_<tag>_<HHMMSS>`.
 - **WSL USB attach** (on `LAPTOP-NJC9LBKJ`): From Windows, run `usbipd attach --wsl --busid <id of 8086:0b5c>` after every replug or reboot.
 - **25-30 min timeout**: `tracker_node` stops publishing to ROS after ~25-30 min; restart `./run_d455_tracker.sh`.
-- **Floor calibration**: `--floor-height-hint` (launcher passes `2.77`) is tried first; if no plane is found there, it searches 0.3-6 m (camera must face down, floor/desk >= 45% of depth samples).
+- **Floor calibration**: `--floor-height-hint` (launcher passes `2.94`) is tried first; if no plane is found there, it searches 0.3-6 m (camera must face down, floor/desk >= 45% of depth samples).
 - **Calibration path**: `camera.calibration_file` in `hardware*.yaml` must be a bare filename relative to the config folder, never an absolute path.

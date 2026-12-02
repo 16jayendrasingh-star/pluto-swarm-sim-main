@@ -1,6 +1,6 @@
 # Start the D455f ArUco tracker on WINDOWS and stream it to the Ubuntu swarm stack (vision:=d455).
 #
-#   powershell -ExecutionPolicy Bypass -File \\wsl.localhost\Ubuntu-24.04\home\joker\pluto-swarm-sim\tools\run_d455_windows.ps1
+#   powershell -ExecutionPolicy Bypass -File <repo>\tools\run_d455_windows.ps1   (e.g. \\wsl.localhost\Ubuntu-24.04\home\<user>\<repo>\...)
 #   ... -MarkerSize 0.0525 -CameraHeight 2.77 -Headless
 #
 # Before: close every program using the camera (Chrome camera page, Windows Camera, RealSense Viewer).

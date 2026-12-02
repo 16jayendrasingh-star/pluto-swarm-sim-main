@@ -26,4 +26,4 @@ description: >-
   ```
 
 ## Known Pre-Existing Failure
-- `tests/hardware/test_bridge_core_and_web_camera.py::test_page_config_time_and_status` is a known pre-existing failure noted in `CLAUDE.md`.
+- None (`tests/hardware/test_bridge_core_and_web_camera.py::test_page_config_time_and_status` was fixed on `main` on 2026-12-02).

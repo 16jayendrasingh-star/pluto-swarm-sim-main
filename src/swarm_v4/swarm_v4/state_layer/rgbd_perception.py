@@ -423,7 +423,7 @@ class IdentityMonitor:
     """
 
     def __init__(self, ids, rise_m=0.05, tol_s=0.25, no_rise_after_s=3.0, spurious_m=0.07, hold_s=0.0, baseline_n=1,
-                 baseline_window_s=0.5):
+                 baseline_window_s=0.5, late_alone_ok=False):
         # hold_s > 0: a rise (commanded or spurious) must stay above its threshold this long; the rise time is still
         # the first crossing. baseline_n > 1: the ground height is the median of the first baseline_n samples (and, once
         # commanded, of the samples up to baseline_window_s after the command, while the drone is still on the floor)
@@ -436,6 +436,13 @@ class IdentityMonitor:
         self.hold = float(hold_s)
         self.baseline_n = int(baseline_n)
         self.baseline_window = float(baseline_window_s)
+        # late_alone_ok (2026-12-02, tag liftfix, hardware executive only): a marker that rises LATE is a mismatch only
+        # when some other marker rose EARLY (or before its own command). A swap of two airframes always shows both: the
+        # later-commanded drone's marker rises at the earlier command (early, < -tol) and the other one a stagger late.
+        # A lone late riser is a slow lift-off (weak pack / ground effect), not a swap: it is reported in self.slow and
+        # left to the no-rise limit. False = old behaviour (any |deviation| > tol is a mismatch; simulator default).
+        self.late_alone_ok = bool(late_alone_ok)
+        self.slow = set()
         self.base = {}
         self.rise_since = {}
         self.spur_since = {}
@@ -488,10 +495,17 @@ class IdentityMonitor:
         lat = {d: self.rise_t[d] - self.cmd_t[d] for d in self.ids if d in self.rise_t and d in self.cmd_t}
         if len(lat) >= 3:
             med = float(np.median(list(lat.values())))
+            early = any(l - med < -self.tol or l < 0 for l in lat.values())
             for d, l in lat.items():
+                late = l - med > self.tol
+                if self.late_alone_ok and late and not early and l >= 0:
+                    self.slow.add(d)          # slow lift-off, not a swap (see late_alone_ok)
+                    bad = False
+                else:
+                    bad = abs(l - med) > self.tol or l < 0
                 self.verdict[d] = (
                     False
-                    if (abs(l - med) > self.tol or l < 0)
+                    if bad
                     else (self.verdict[d] if self.verdict[d] is False else True)
                 )
         for d in self.ids:

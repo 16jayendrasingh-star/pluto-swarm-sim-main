@@ -300,9 +300,9 @@ def test_hardware_configs_listed():
     assert cfgs[0]['name'] == 'hardware.yaml' and cfgs[0]['n'] == 4
     assert [d['id'] for d in cfgs[0]['drones']] == ['D1', 'D2', 'D3', 'D4']
     assert all(not c['name'].count('.bak') for c in cfgs)
-    assert [d['marker'] for d in cfgs[0]['drones']] == [2, 1, 3, 0]
+    assert [d['marker'] for d in cfgs[0]['drones']] == [2, 1, 3, 4]
     solo = next(c for c in cfgs if c['name'] == 'hardware_m0_alone.yaml')   # every file lists all 4, order differs
-    assert solo['drones'][0]['marker'] == 0
+    assert solo['drones'][0]['marker'] == 4
 
 
 FAKE_CFGS = [{'name': 'hardware.yaml', 'path': '/cfg/hardware.yaml', 'n': 4,

@@ -83,7 +83,7 @@ def _start(context):
         port = int(L('d455_port'))
         pre.append(LogInfo(msg='VISION: external D455f ArUco tracker -> ' + (
             f'TCP :{port}. On WINDOWS run:  powershell -File '
-            r'\\wsl.localhost\Ubuntu-24.04\home\joker\pluto-swarm-sim\tools\run_d455_windows.ps1' if port > 0 else
+            r'<repo>\tools\run_d455_windows.ps1' if port > 0 else
             'ROS topics (run ./run_d455_tracker.sh in another Ubuntu terminal)') +
             '; estimator forced to legacy (3-D camera points); drone barometer IGNORED by estimator and supervisor'))
     elif cfg.get('_calibration_bypassed'):

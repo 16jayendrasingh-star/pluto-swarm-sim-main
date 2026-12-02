@@ -43,7 +43,7 @@ flight:
   hover_height_m: 0.70           # 2026-12-01: 1.00 -> 0.70 on request (wave 0.55..0.85 m with amplitude 0.15; floor 0.42). Was: nominal height for the single-drone mission.
 
 separation:
-  min_separation_m: 0.50         # 2026-11-30: drones NEVER closer than 0.5 m centre to centre (was 0.36 m supervisor /
+  min_separation_m: 0.40         # 2026-12-02 04:4x on request 0.50 -> 0.40 (tag sep040): planner physical sep 0.40, clearance max(0.50, 0.40+0.12)=0.52 (was 0.62). OLD NOTE: 2026-11-30: drones NEVER closer than 0.5 m centre to centre (was 0.36 m supervisor /
                                  # 0.42 m controller). Hard (tier-1) controller clearance = 0.50 + 1 sigma, comfort (tier-0)
                                  # = 0.50 + 3 sigma (~0.69 m at hardware sigma); supervisor HOLDs below 0.50 m; planner
                                  # physical sep 0.50 / clearance 0.62. Spacing below must sit above the comfort zone.
@@ -68,6 +68,8 @@ formation:
   line_angle_deg: 90.0           # 2026-12-01: LINE fixed along world y (90 deg), no angle/centre search (circle unchanged).
   min_circle_radius_m: 0.75      # 2026-12-01 19:2x on request: circle radius at least 0.75 m (2 drones 1.50 m apart, 3: 1.30, 4: 1.06).
                                  # Was 0.55 (1.0 tried 17:13, undone). 2-drone circle hit ACTUAL_SEPARATION_EMERGENCY at 0.81 m (132555).
+  tracking_pause_m: 0.30         # 2026-12-02 (tag m1pause) on request: planner pauses (RECOVERY) when any drone is > 0.30 m from
+                                 # its reference (default 0.24; 051431 paused 7x at 0.241-0.248 from 20-34 cm height bobs). Abort stays 0.52.
   line_center_xy: [0.0, -0.05]   # line centre = (0, camera y). KEEP y = hardware.yaml camera.mount_y_m if the camera is re-measured.
   recovery_hold_height: true      # 2026-12-01: planner RECOVERY brake/hold keeps the hover height (was: a sag became the
                                  # new height, live_20261201_035030 D2 0.79 -> 0.34 m). false = old behaviour.
@@ -87,7 +89,7 @@ rotation:
 takeoff:
   climb_speed_mps: 0.20          # 2026-12-01 07:2x 0.25 -> 0.20 on request (0.25 pushed +28..+32 counts at lift-off, peak 1.19 m, live_20261201_071306). Before: 0.15 -> 0.25 on request: real lift-off ~0.4 m/s, planned 0.15 made the controller hold it back, then a dip to ~0.4 m (live_20261201_064139/064401). Older: was 0.25: the real climb reached ~1 m/s (estimate lags the camera at lift-off) and
   climb_accel_mps2: 0.12         # 2026-12-01 0.20 -> 0.12 on request (gentler start: ~9 instead of 15 counts feed-forward at lift-off; climb ~1 s longer). Before: overshot to 1.24 m (live_20261120_001321). Gentler reference = less to brake.
-  stagger_s: 1.00                # 0.80 -> 1.00 (2026-12-01): identity-check tolerance is 0.4 x stagger = 0.40 s (was 0.25 s)
+  stagger_s: 2.00                # 2026-12-01 22:5x on request: 1.0 -> 2.0 -> identity tolerance 0.80 s (slow m3 lift-off = false IDENTITY_MISMATCH 223703). Was: 0.80 -> 1.00 (2026-12-01): identity-check tolerance is 0.4 x stagger = 0.40 s (was 0.25 s)
   command_smoothing_s: 0.20      # 2026-11-30: low-pass on the height (throttle) command in TAKEOFF / SETTLE only. The camera
                                  # height bounces at 0.2-0.8 m and the throttle jumped 100-170 counts within 0.2 s (jerky
                                  # lift-off, live_20261130_183126 / 183910). Hover / wave unchanged. 0 = off.
@@ -102,6 +104,9 @@ takeoff:
   # ~-20 near the floor. Keep it off until it is measured with a slow, step-wise lift-off test.
   # ground_effect_rc: [[0.10, -70], [0.20, -38], [0.30, -12], [0.40, 0]]
   base_offset_rc: -20.0          # 2026-12-01 (F2) on request: throttle base 20 counts lower in TAKEOFF + first 3 s of SETTLE, faded
+  floor_assist_rc: 20.0           # 2026-12-02 (tag liftfix) on request: +20 per drone while still on the floor (< 0.20 m),
+                                   # ramped out over 0.5 s after lift-off = the full-pack lift-off for every pack 3.8-4.15 V;
+                                   # the climb keeps base_offset_rc -20 (no extra overshoot). Replaces hardware full_pack_counts (now 0).
                                  # out over 3 s (bumpless into the integrator). Lift-off base was 10-50 too high -> 1.05-1.50 m.
   relift_push_rc: 40.0           # 2026-12-01 on request: a drone that flew above 0.40 m and drops below 0.30 m (not in LAND) gets
                                  # +40 throttle counts until it is back above 0.45 m, faded over 1.5 s, max 8 s per sink (core.py

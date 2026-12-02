@@ -157,7 +157,7 @@ def test_page_config_time_and_status(server):
     status, body, ctype = call(s, 'GET', '/')
     assert status == 200 and b'getUserMedia' in body and ctype.startswith('text/html')
     status, body, _ = call(s, 'GET', '/config')
-    assert json.loads(body) == {'width': 1920, 'height': 1080, 'fps': 30, 'jpeg_quality': 0.8}
+    assert json.loads(body) == {'width': 1920, 'height': 1080, 'fps': 30, 'jpeg_quality': 0.8, 'device_label': ''}
     status, body, _ = call(s, 'GET', '/time')
     assert abs(json.loads(body)['t'] - time.time()) < 1.0
     s.set_status({'perception': {'ready': True}})

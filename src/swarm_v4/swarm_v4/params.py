@@ -37,11 +37,12 @@ SCHEMA = {
                'max_position_sigma_m'},
     'formation': {'spacing_m', 'slot_margin_m', 'acquisition_speed_mps', 'acquisition_accel_mps2',
                   'acquisition_schedule', 'safety_early_margin_m', 'recovery_hold_height',
-                  'line_angle_deg', 'line_center_xy', 'min_circle_radius_m'},
+                  'line_angle_deg', 'line_center_xy', 'min_circle_radius_m', 'tracking_pause_m',
+                  'settle_tol_m', 'settle_speed_m_s'},
     'wave': {'amplitude_m', 'period_s', 'wavelengths_across_formation', 'ramp_s'},
     'rotation': {'period_s', 'angular_velocity_radps', 'ramp_s'},
     'takeoff': {'climb_speed_mps', 'climb_accel_mps2', 'stagger_s', 'ground_effect_rc', 'command_smoothing_s',
-                'base_offset_rc', 'relift_push_rc', 'floor_row_free_below_m'},
+                'base_offset_rc', 'relift_push_rc', 'floor_row_free_below_m', 'floor_assist_rc'},
     'landing': {'sink_mps', 'touchdown_sink_mps', 'slowdown_height_m', 'start_ramp_s', 'max_lead_m',
                 'touchdown_height_m', 'touchdown_speed_mps', 'touchdown_dwell_s'},
     'pid': {'pos_kp', 'pos_ki', 'vel_kp', 'vel_ki', 'vel_kd', 'derivative_filter_tau_s', 'outer_hz',
@@ -126,12 +127,24 @@ def validate(data: dict, where: str = 'params'):
             elif sec == 'takeoff' and k == 'relift_push_rc':
                 if not (_num(v) and 0.0 <= float(v) <= 80.0):
                     raise ValueError(f'{where}: takeoff.relift_push_rc must be a number in 0..80 RC counts, got {v!r}')
+            elif sec == 'takeoff' and k == 'floor_assist_rc':
+                if not (_num(v) and 0.0 <= float(v) <= 40.0):
+                    raise ValueError(f'{where}: takeoff.floor_assist_rc must be a number in 0..40 RC counts, got {v!r}')
             elif sec == 'takeoff' and k == 'floor_row_free_below_m':
                 if not (_num(v) and 0.0 <= float(v) <= 0.60):
                     raise ValueError(f'{where}: takeoff.floor_row_free_below_m must be a number in 0..0.60 m, got {v!r}')
             elif k == 'acquisition_schedule':
                 if v not in ('parallel', 'sequential'):
                     raise ValueError(f'{where}: {sec}.{k} must be parallel or sequential')
+            elif k == 'settle_tol_m':
+                if not (_num(v) and 0.05 <= float(v) <= 0.30):
+                    raise ValueError(f'{where}: {sec}.{k} must be a number in 0.05..0.30 m, got {v!r}')
+            elif k == 'settle_speed_m_s':
+                if not (_num(v) and 0.05 <= float(v) <= 0.40):
+                    raise ValueError(f'{where}: {sec}.{k} must be a number in 0.05..0.40 m/s, got {v!r}')
+            elif k == 'tracking_pause_m':
+                if not (_num(v) and 0.10 <= float(v) <= 0.50):
+                    raise ValueError(f'{where}: {sec}.{k} must be a number in 0.10..0.50 m, got {v!r}')
             elif k == 'min_circle_radius_m':
                 if not (_num(v) and 0.0 <= float(v) <= 1.5):
                     raise ValueError(f'{where}: {sec}.{k} must be a number in 0..1.5 m, got {v!r}')
@@ -261,6 +274,11 @@ def planner_overrides(p: dict) -> dict:
         out['line_angle_deg'] = float(fo['line_angle_deg'])
     if fo.get('min_circle_radius_m') is not None:   # 2026-12-01: lower bound for the auto circle radius
         out['min_circle_radius_m'] = float(fo['min_circle_radius_m'])
+    for k in ('settle_tol_m', 'settle_speed_m_s'):   # 2026-12-02 (tag gate): ACQUIRE -> WAVE start condition (hardware)
+        if fo.get(k) is not None:
+            out[k] = float(fo[k])
+    if fo.get('tracking_pause_m') is not None:   # 2026-12-02 (tag m1pause): ACQUIRE -> RECOVERY when a drone is this far off
+        out['tracking_pause_m'] = float(fo['tracking_pause_m'])
     if fo.get('line_center_xy') is not None:
         out['line_center_xy'] = tuple(float(v) for v in fo['line_center_xy'])
     if 'recovery_hold_height' in fo:          # 2026-12-01: RECOVERY brake keeps the planned height (hardware)
@@ -330,6 +348,9 @@ def controller_overrides(p: dict) -> dict:
     rp = (p.get('takeoff') or {}).get('relift_push_rc')
     if rp is not None:
         out['relift_push_rc'] = float(rp)
+    fa = (p.get('takeoff') or {}).get('floor_assist_rc')
+    if fa is not None:
+        out['floor_assist_rc'] = float(fa)
     fr = (p.get('takeoff') or {}).get('floor_row_free_below_m')
     if fr is not None:
         out['floor_row_free_below_m'] = float(fr)

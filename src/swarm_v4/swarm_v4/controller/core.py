@@ -253,6 +253,15 @@ class Config:
     takeoff_base_offset_rc: float = 0.0
     takeoff_base_hold_s: float = 3.0
     takeoff_base_fade_s: float = 3.0
+    # 2026-12-02 (tag liftfix, on request): floor assist. +floor_assist_rc counts per drone while it is still on the floor
+    # (TAKEOFF / SETTLE / HOLD, never yet above floor_assist_until_m), ramped out over floor_assist_fade_s once it passes
+    # that height (latched per drone; LAND / full reset re-arms it). Replaces the bridge full-pack +20 (which only helped
+    # packs >= 4.10 V, for the whole flight): every pack now gets the full-pack lift-off, and the climb above 0.20 m
+    # keeps the -20 base offset -> no extra climb surplus (overshoot guard: 23:09 full packs leapt to 1.18-1.25 m with +20
+    # all the way up). NOT moved into the integrator (no bumpless transfer): the surplus really goes away. 0 = off.
+    floor_assist_rc: float = 0.0
+    floor_assist_until_m: float = 0.20
+    floor_assist_fade_s: float = 0.5
     # 2026-12-01 (on request): re-lift push. A drone that has flown above relift_arm_z_m and then drops below
     # relift_trigger_z_m (any phase except LAND) gets +relift_push_rc throttle counts as feed-forward (on top of the
     # controller's +75 cap) until it is back above relift_release_z_m, then faded out over relift_fade_s. One episode
@@ -769,6 +778,7 @@ class SwarmController:
         self.settle_t0: Optional[float] = None  # when the current SETTLE phase began (settle_slow_windup_s); not reset()
         self.last_base_off: Optional[float] = None  # F2 take-off base offset applied on the previous tick; not reset()
         self.relift: Dict[str, dict] = {}  # re-lift push state per drone (relift_rc); cleared by a full reset()
+        self.floor_assist: Dict[str, dict] = {}  # floor assist state per drone (floor_assist_rc); cleared by a full reset()
 
     # Resets controller integrators, loop timing, and held state (optionally retaining hover trim).
     def reset(self, keep_trim: bool = False):
@@ -787,6 +797,7 @@ class SwarmController:
             self.held_yaw.clear()
             self.last_good_t = None
             self.relift.clear()
+            self.floor_assist.clear()
         self.last_phase = None
 
     def _forget_drone(self, d):
@@ -816,6 +827,29 @@ class SwarmController:
     def ground_effect_rc(self, z, phase, now=None):
         """Throttle feed-forward in RC counts: ground-effect table + F2 take-off base offset."""
         return self._ground_effect_table(z, phase, now) + self.takeoff_base_offset(phase, now)
+
+    def floor_assist_rc(self, d, z, phase, now):
+        """Floor assist in RC counts for drone d at height z (see floor_assist_rc). Safe to call more than once per tick."""
+        c = self.cfg
+        add = float(c.floor_assist_rc)
+        if add <= 0.0 or z is None or now is None or not math.isfinite(float(z)):
+            return 0.0
+        z, now = float(z), float(now)
+        st = self.floor_assist.setdefault(d, {'lifted': None, 'last': 0.0})
+        if phase == 'LAND':
+            st.update(lifted=None, last=0.0)
+            return 0.0
+        if st['lifted'] is None:
+            if phase not in ('TAKEOFF', 'SETTLE', 'HOLD'):
+                st['last'] = 0.0
+                return 0.0
+            if z <= c.floor_assist_until_m:
+                st['last'] = add
+                return add
+            st['lifted'] = now
+        k = 1.0 - (now - st['lifted']) / c.floor_assist_fade_s if c.floor_assist_fade_s > 0 else 0.0
+        st['last'] = add * k if k > 0.0 else 0.0
+        return st['last']
 
     def relift_rc(self, d, z, phase, now, ref_z=None):
         """Re-lift push in RC counts for drone d at height z (see relift_push_rc). Call once per drone per tick.
@@ -1217,7 +1251,8 @@ class SwarmController:
                     try:
                         commands[d] = self._command(
                             d, safe[i], hd.yaw, self.held_yaw[d],
-                            self.ground_effect_rc(pos_d[d][2], phase, now) + relift[d],
+                            self.ground_effect_rc(pos_d[d][2], phase, now) + relift[d]
+                            + self.floor_assist_rc(d, pos_d[d][2], phase, now),
                         )
                     except ValueError as ex:
                         raise _DroneFault(d, str(ex)) from None
@@ -1320,6 +1355,7 @@ class SwarmController:
                 if c.ground_effect_rc
                 else {},
                 'relift_rc': {d: round(v['last'], 1) for d, v in self.relift.items() if 'last' in v},
+                'floor_assist_rc': {d: round(v['last'], 1) for d, v in self.floor_assist.items()},
             }
         )
         return Result('SAFE_CANDIDATE', commands, diagnostics=diag, excluded=dict(excluded))

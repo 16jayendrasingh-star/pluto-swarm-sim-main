@@ -1,6 +1,6 @@
 """D455f tracker -> v4 perception topics (replaces hw_vision_node when vision:=d455).
 
-The external D455f ArUco tracker (~/d455f_aruco/d455f_aruco_ros2, unchanged; --output-mode raw and a
+The external D455f ArUco tracker (<repo>/d455f_aruco/d455f_aruco_ros2, unchanged; --output-mode raw and a
 --mount-default so it reports the drone centre and body attitude) reaches this node in one of two ways:
 
   tcp_port > 0 (default 8091)  tools/d455_windows_sender.py runs the tracker on WINDOWS, where the camera is plugged

@@ -19,8 +19,9 @@ def find_pluto_mesh():
     src_cand = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'models', 'pluto_drone.obj'))
     if os.path.exists(src_cand):
         return src_cand
-    if os.path.exists('/home/joker/pluto_drone.obj'):
-        return '/home/joker/pluto_drone.obj'
+    home_cand = os.path.expanduser('~/pluto_drone.obj')    # was a fixed /home/<user>/ path (2026-12-03, portable)
+    if os.path.exists(home_cand):
+        return home_cand
     return None
 
 
