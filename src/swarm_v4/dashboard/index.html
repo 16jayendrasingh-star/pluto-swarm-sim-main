@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLUTO SWARM · Ground Control</title>
+<style>
+:root{
+  --bg:#060A11; --glass:rgba(13,19,32,.78); --line:rgba(56,189,248,.18); --line2:rgba(56,189,248,.32);
+  --cyan:#38BDF8; --em:#10B981; --amb:#F59E0B; --red:#EF4444; --txt:#E2E8F0; --mut:#7C8BA1; --dim:#46546A;
+  --sans:"Inter","Segoe UI Variable","Segoe UI","SF Pro Display","Helvetica Neue",Ubuntu,"Noto Sans",Arial,sans-serif;
+  --mono:"JetBrains Mono","SF Mono","Cascadia Mono","Consolas","DejaVu Sans Mono","Ubuntu Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100vw;height:100vh;overflow:hidden;background:var(--bg);color:var(--txt);font-family:var(--sans);
+  -webkit-font-smoothing:antialiased;user-select:none}
+#gl{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.glass{background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.03)}
+.cap{font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--mut)}
+button{font-family:var(--sans);cursor:pointer}
+
+/* ---------------------------------------------------------------- top bar */
+#top{position:fixed;top:14px;left:14px;right:14px;height:78px;display:flex;align-items:center;gap:22px;padding:0 20px;z-index:5}
+.brand{display:flex;flex-direction:column;gap:6px;min-width:190px}
+.brand b{font-size:15px;letter-spacing:.22em;font-weight:700}
+.brand b span{color:var(--cyan)}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:4px 10px 4px 9px;border-radius:999px;font-size:10.5px;
+  font-weight:700;letter-spacing:.14em;width:max-content}
+.badge.hw{color:var(--em);background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.35)}
+.badge.sim{color:var(--cyan);background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.35)}
+.badge.off{color:var(--red);background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4)}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 currentColor;animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 70%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.sep{width:1px;align-self:stretch;margin:16px 0;background:var(--line)}
+#steps{flex:1;display:flex;align-items:center;min-width:420px}
+.step{display:flex;flex-direction:column;align-items:center;gap:7px;flex:0 0 auto;width:66px}
+.step i{width:14px;height:14px;border-radius:50%;border:2px solid var(--dim);background:transparent;position:relative;transition:all .3s}
+.step span{font-size:9.5px;font-weight:600;letter-spacing:.12em;color:var(--dim);transition:color .3s}
+.step.done i{border-color:var(--em);background:var(--em)}
+.step.done span{color:#9fb3c8}
+.step.cur i{border-color:var(--cyan);background:var(--cyan);box-shadow:0 0 14px var(--cyan)}
+.step.cur span{color:var(--cyan)}
+.step.cur.hold i{border-color:var(--amb);background:var(--amb);box-shadow:0 0 14px var(--amb)}
+.step.cur.hold span{color:var(--amb)}
+.bar{flex:1;height:2px;background:var(--dim);margin-bottom:17px;min-width:8px;transition:background .3s}
+.bar.done{background:linear-gradient(90deg,var(--em),var(--em))}
+.stat{display:flex;flex-direction:column;gap:3px;min-width:70px}
+.stat .v{font-size:22px;font-weight:600}
+.big{min-width:150px}
+.big .v{font-size:38px;font-weight:600;line-height:1;transition:color .3s}
+.big .v small{font-size:14px;color:var(--mut);margin-left:3px;font-weight:500}
+.chip{font-size:10.5px;font-weight:700;letter-spacing:.12em;padding:3px 8px;border-radius:6px;width:max-content;border:1px solid}
+.c-ok{color:var(--em);border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.1)}
+.c-warn{color:var(--amb);border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.1)}
+.c-crit{color:var(--red);border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.12)}
+.c-info{color:var(--cyan);border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.1)}
+.c-mut{color:var(--mut);border-color:rgba(124,139,161,.35);background:rgba(124,139,161,.08)}
+.t-cyan{color:var(--cyan)}.t-amb{color:var(--amb)}.t-red{color:var(--red)}.t-em{color:var(--em)}.t-mut{color:var(--mut)}
+
+/* ---------------------------------------------------------------- right rail */
+#rail{position:fixed;top:106px;right:14px;bottom:96px;width:330px;display:flex;flex-direction:column;z-index:4;
+  transition:transform .35s cubic-bezier(.4,0,.2,1)}
+#rail.collapsed{transform:translateX(calc(100% + 14px))}
+#railTab{position:fixed;top:118px;right:14px;z-index:6;width:28px;height:44px;border-radius:9px;color:var(--cyan);
+  font-size:14px;display:flex;align-items:center;justify-content:center;transition:right .35s cubic-bezier(.4,0,.2,1)}
+#railTab.open{right:358px}
+.rhead{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 10px}
+#cards{flex:1;overflow-y:auto;padding:0 10px 8px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.card{position:relative;padding:10px 12px 10px 16px;margin:0 0 8px;border-radius:10px;background:rgba(8,13,23,.62);
+  border:1px solid rgba(56,189,248,.10);overflow:hidden}
+.card .stripe{position:absolute;left:0;top:0;bottom:0;width:4px}
+.card .h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.card .id{font-size:15px;font-weight:700;letter-spacing:.06em;width:34px}
+.card .arm{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.card .arm.on{background:var(--em);box-shadow:0 0 8px var(--em)}
+.card .pill{font-size:9.5px;font-weight:700;letter-spacing:.1em;padding:2px 7px;border-radius:999px;border:1px solid}
+.card .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px 6px}
+.card .k{font-size:9px;letter-spacing:.12em;color:var(--mut);font-weight:600}
+.card .val{font-size:13px}
+.batt{height:5px;border-radius:3px;background:rgba(124,139,161,.18);overflow:hidden;margin-top:8px}
+.batt i{display:block;height:100%;width:0;border-radius:3px;transition:width .5s,background .5s}
+.empty{padding:22px 16px;color:var(--mut);font-size:12px;line-height:1.6;text-align:center}
+.sect{border-top:1px solid var(--line);padding:10px 14px 12px}
+.legend{display:flex;gap:12px;font-size:10.5px;color:var(--mut)}
+.legend i{display:inline-block;width:10px;height:2px;margin-right:5px;vertical-align:middle}
+#spark{width:100%;height:86px;display:block;margin-top:8px}
+#ovl img{width:100%;border-radius:8px;margin-top:8px;display:block;background:#000;min-height:40px}
+#events{font-size:11px;line-height:1.55;max-height:92px;overflow:hidden;margin-top:6px;color:#a8b7ca}
+#events div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toggle{background:none;border:none;color:var(--mut);font-size:11px;letter-spacing:.1em;font-weight:600}
+.toggle:hover{color:var(--cyan)}
+
+/* ---------------------------------------------------------------- bottom dock */
+#dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;
+  padding:7px;border-radius:999px;z-index:5}
+.db{background:transparent;border:1px solid transparent;color:#a9b8cc;font-size:11px;font-weight:700;letter-spacing:.13em;
+  padding:9px 14px;border-radius:999px;transition:all .18s}
+.db:hover{color:var(--txt);background:rgba(56,189,248,.08)}
+.db.on{color:var(--cyan);border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.12);box-shadow:0 0 18px rgba(56,189,248,.15)}
+.dsep{width:1px;height:22px;background:var(--line2);margin:0 6px}
+
+/* ---------------------------------------------------------------- left drawer (sim only) */
+#drawer{position:fixed;top:106px;left:14px;bottom:96px;width:320px;display:flex;flex-direction:column;z-index:4;
+  transition:transform .35s cubic-bezier(.4,0,.2,1)}
+#drawer.collapsed{transform:translateX(calc(-100% - 14px))}
+#drawerTab{position:fixed;top:118px;left:348px;z-index:6;width:28px;height:44px;border-radius:9px;color:var(--cyan);
+  font-size:14px;display:flex;align-items:center;justify-content:center;transition:left .35s cubic-bezier(.4,0,.2,1)}
+#drawerTab.closed{left:14px}
+#form{flex:1;overflow-y:auto;padding:0 16px 10px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.row{margin:12px 0}
+.row .lbl{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}
+.row .lbl b{font-size:11px;font-weight:600;letter-spacing:.08em;color:#b8c6d8}
+.vbadge{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:11.5px;color:var(--cyan);
+  background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.28);padding:1px 7px;border-radius:6px;min-width:58px;text-align:right}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px;outline:none;
+  background:linear-gradient(90deg,var(--cyan) var(--p,50%),rgba(124,139,161,.22) var(--p,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:#0b1220;
+  border:2px solid var(--cyan);box-shadow:0 0 10px rgba(56,189,248,.5);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#0b1220;border:2px solid var(--cyan);cursor:pointer}
+.seg{display:flex;gap:4px;background:rgba(8,13,23,.6);border:1px solid var(--line);border-radius:9px;padding:3px}
+.seg button{flex:1;background:none;border:none;color:var(--mut);font-size:11px;font-weight:700;letter-spacing:.1em;padding:7px 0;border-radius:6px}
+.seg button.on{background:rgba(56,189,248,.16);color:var(--cyan)}
+select{width:100%;background:rgba(8,13,23,.75);color:var(--txt);border:1px solid var(--line2);border-radius:9px;padding:8px 10px;
+  font-family:var(--sans);font-size:12px;outline:none}
+select option,select optgroup{background:#0b1220}
+#presetDesc{font-size:11px;color:var(--mut);line-height:1.5;margin-top:6px;min-height:16px}
+.gauge{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:rgba(8,13,23,.6);border:1px solid var(--line)}
+.gauge svg{flex:0 0 auto}
+.gauge .gt{font-size:11px;color:var(--mut);line-height:1.6}
+.actions{display:flex;gap:8px;padding:12px 16px 16px;border-top:1px solid var(--line)}
+.go{flex:1.6;padding:13px 0;border-radius:10px;border:1px solid rgba(56,189,248,.6);background:linear-gradient(180deg,rgba(56,189,248,.28),rgba(56,189,248,.12));
+  color:#e6f6ff;font-weight:800;letter-spacing:.16em;font-size:12px;box-shadow:0 0 24px rgba(56,189,248,.18)}
+.go:hover{background:linear-gradient(180deg,rgba(56,189,248,.4),rgba(56,189,248,.18))}
+.go:disabled{opacity:.35;cursor:not-allowed}
+.ab{flex:1;padding:13px 0;border-radius:10px;border:1px solid rgba(239,68,68,.55);background:rgba(239,68,68,.1);color:#ffb4b4;
+  font-weight:800;letter-spacing:.16em;font-size:12px}
+.ab:hover{background:rgba(239,68,68,.22)}
+#simState{font-size:11px;padding:0 16px 10px;color:var(--mut)}
+#console{display:none;margin:0 16px 10px;max-height:150px;overflow:auto;font-family:var(--mono);font-size:10px;line-height:1.45;
+  color:#93a4ba;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:8px;padding:6px 8px;white-space:pre-wrap;user-select:text}
+
+/* ---------------------------------------------------------------- labels / toast / misc */
+#labels{position:fixed;inset:0;pointer-events:none;z-index:3}
+.lab{position:absolute;transform:translate(-50%,-100%);font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12px;
+  font-weight:600;padding:3px 8px;border-radius:6px;background:rgba(6,10,17,.78);border:1px solid;white-space:nowrap;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);letter-spacing:.02em}
+#toast{position:fixed;left:50%;top:104px;transform:translate(-50%,-10px);opacity:0;z-index:9;padding:10px 16px;border-radius:10px;
+  font-size:12.5px;max-width:640px;transition:all .3s;pointer-events:none}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:20;
+  background:var(--bg);transition:opacity .6s}
+#loading .ring{width:44px;height:44px;border-radius:50%;border:2px solid rgba(56,189,248,.15);border-top-color:var(--cyan);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#axes{position:fixed;left:18px;bottom:22px;font-size:10px;color:var(--mut);letter-spacing:.12em;z-index:2}
+@media (max-width:1440px){#top{gap:14px}.brand{min-width:150px}.stat{min-width:58px}}
+@media (max-width:1300px){.big{min-width:120px}.big .v{font-size:30px}#steps{min-width:340px}.step{width:52px}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="labels"></div>
+
+<div id="loading"><div class="ring"></div><div class="cap" id="loadTxt">Loading Pluto 1.2 CAD</div></div>
+
+<!-- ============================================================ TOP TACTICAL BAR -->
+<header id="top" class="glass">
+  <div class="brand">
+    <b>PLUTO <span>SWARM</span></b>
+    <div id="modeBadge" class="badge sim"><i class="dot"></i><span>CONNECTING</span></div>
+  </div>
+  <div class="sep"></div>
+  <div id="steps"></div>
+  <div class="sep"></div>
+  <div class="stat"><span class="cap">Task</span><span id="taskChip" class="chip c-mut">—</span></div>
+  <div class="stat"><span class="cap">Swarm</span><span id="swarmMode" class="chip c-mut">—</span></div>
+  <div class="stat" title="drones within the error warning limit of their target / drones live"><span class="cap" id="nDronesCap">Drones</span><span class="v num" id="nDrones">0</span></div>
+  <div class="stat"><span class="cap">Mission T+</span><span class="v num" id="tPlus">--:--</span></div>
+  <div class="sep"></div>
+  <div class="stat big"><span class="cap">Min Separation</span><span class="v num t-cyan" id="minSep">—<small>m</small></span></div>
+  <div class="stat big"><span class="cap">Tracking RMSE</span><span class="v num t-cyan" id="rmse">—<small>cm</small></span></div>
+</header>
+
+<!-- ============================================================ RIGHT TELEMETRY RAIL -->
+<button id="railTab" class="glass open" title="Telemetry (R)">›</button>
+<aside id="rail" class="glass">
+  <div class="rhead"><span class="cap">Telemetry</span><span class="cap num" id="rate">— Hz</span></div>
+  <div id="cards"><div class="empty">Waiting for <span class="num">/swarm/Dn/estimated_state</span> …<br>drones appear once their estimate is live.</div></div>
+  <div class="sect">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <span class="cap">Last 30 s</span>
+      <div class="legend"><span><i style="background:var(--cyan)"></i>min sep</span><span><i style="background:#C4B5FD"></i>RMSE</span></div>
+    </div>
+    <canvas id="spark"></canvas>
+  </div>
+  <div class="sect">
+    <div style="display:flex;justify-content:space-between;align-items:center"><span class="cap">Events</span>
+      <span class="cap num" id="nFaults"></span></div>
+    <div id="events"></div>
+  </div>
+  <div class="sect" id="ovl" style="display:none">
+    <div style="display:flex;justify-content:space-between;align-items:center"><span class="cap">ArUco overlay</span>
+      <button class="toggle" id="ovlBtn">SHOW</button></div>
+    <img id="ovlImg" alt="" style="display:none">
+  </div>
+</aside>
+
+<!-- ============================================================ LEFT MISSION CONTROL (sim only) -->
+<button id="drawerTab" class="glass" title="Mission control (M)" style="display:none">‹</button>
+<aside id="drawer" class="glass" style="display:none">
+  <div class="rhead"><span class="cap">Mission Control · Sandbox</span><span class="cap num" id="domain"></span></div>
+  <div id="form">
+    <div class="row"><div class="lbl"><b>FAULT PRESET</b></div>
+      <select id="preset"><option value="Nominal">Nominal</option></select>
+      <div id="presetDesc"></div></div>
+    <div class="row"><div class="lbl"><b>TASK</b></div>
+      <div class="seg" id="task"><button data-v="circle" class="on">CIRCLE</button><button data-v="line">LINE</button></div></div>
+    <div class="row"><div class="lbl"><b>CAMERA</b></div>
+      <div class="seg" id="camera_mode"><button data-v="rgbd" class="on">RGB-D</button><button data-v="rgb">RGB</button></div></div>
+    <div id="sliders"></div>
+    <div class="row"><div class="lbl"><b>WAVE PEAK SPEED</b><span class="vbadge" id="gaugeV">—</span></div>
+      <div class="gauge"><svg id="gauge" width="112" height="66" viewBox="0 0 112 66"></svg>
+        <div class="gt"><div>2π·A / T <span class="num" id="gSpeed"></span></div><div>limit <span class="num">0.50 m/s</span></div>
+          <div id="gAcc" class="num"></div><div id="gZ" class="num"></div></div></div></div>
+  </div>
+  <div id="simState">IDLE</div>
+  <pre id="console"></pre>
+  <div class="actions">
+    <button class="go" id="launch">LAUNCH MISSION</button><button class="ab" id="abort">ABORT</button>
+  </div>
+  <div style="padding:0 16px 12px;text-align:right"><button class="toggle" id="logBtn">LAUNCH LOG ▾</button></div>
+</aside>
+
+<!-- ============================================================ BOTTOM DOCK -->
+<nav id="dock" class="glass">
+  <button class="db on" data-cam="iso">ISOMETRIC</button>
+  <button class="db" data-cam="top">TOP-DOWN</button>
+  <button class="db" data-cam="side">SIDE WAVE</button>
+  <button class="db" id="orbit">AUTO-ORBIT</button>
+  <span class="dsep"></span>
+  <button class="db on" data-layer="trails">TRAILS</button>
+  <button class="db on" data-layer="targets">TARGETS</button>
+  <button class="db on" data-layer="drops">DROP LINES</button>
+  <button class="db" data-layer="fov">FOV CONE</button>
+  <span class="dsep"></span>
+  <button class="db" id="scaleBtn" title="drone model size">SIZE ×2</button>
+</nav>
+<div id="axes" class="num">ENU · +X →  +Y ↑  · 1 m grid</div>
+<div id="toast" class="glass"></div>
+
+<script src="/vendor/three.min.js"></script>
+<script src="/vendor/OrbitControls.js"></script>
+<script src="/vendor/ColladaLoader.js"></script>
+<script>
+'use strict';
+/* ================================================================================================ constants */
+const STEPS = ['WAIT_SENSORS', 'DISCOVER', 'TAKEOFF', 'PLAN', 'ACQUIRE', 'WAVE', 'LAND'];
+const STEP_LABEL = ['SENSORS', 'DISCOVER', 'TAKEOFF', 'PLAN', 'ACQUIRE', 'WAVE', 'LAND'];
+const PHASE_STEP = {WAIT_SENSORS: 0, DISCOVER: 1, TAKEOFF: 2, SETTLE: 2, PLAN: 3, ACQUIRE: 4, RECOVERY: 4,
+  WAVE: 5, HOVER: 5, COMPLETE: 5, TRANSITION: 5, LAND: 6, DONE: 7};
+const ID_COLORS = ['#38BDF8', '#F472B6', '#A3E635', '#FBBF24', '#C084FC', '#2DD4BF', '#FB923C', '#818CF8', '#F87171', '#E2E8F0'];
+// rotor mounts from model.sdf (metres, base_link frame, Z up)
+const ROTORS = [[0.0454771, -0.0463099, 0.0110283], [0.0454771, 0.0456233, 0.0110273],
+                [-0.0463944, 0.0456233, 0.0112438], [-0.0463944, -0.0463099, 0.0102428]];
+const ROTOR_DIR = [1, -1, 1, -1];
+const TRAIL_N = 150;
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const fmt = (x, d = 2) => (x === null || x === undefined || !isFinite(x)) ? '—' : Number(x).toFixed(d);
+
+let CFG = null;
+const ui = {trails: true, targets: true, drops: true, fov: false, scale: 2.0, orbit: false};
+
+/* ================================================================================================ three.js scene */
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({canvas, antialias: true, powerPreference: 'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060A11);
+scene.fog = new THREE.Fog(0x060A11, 9, 26);
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.01, 120);
+camera.position.set(4, 3.2, 4);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.maxPolarAngle = Math.PI * 0.495;
+controls.minDistance = 0.4; controls.maxDistance = 30; controls.autoRotateSpeed = 0.55;
+
+// ROS ENU (x east, y north, z up) applies directly inside this group
+const root = new THREE.Group();
+root.rotation.x = -Math.PI / 2;
+scene.add(root);
+
+// 3-point studio lighting
+scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x0a0f18, 0.75));
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(4, 7, 3); scene.add(key);
+const fill = new THREE.DirectionalLight(0x9fb4d0, 0.55); fill.position.set(-5, 3, 4); scene.add(fill);
+const rim = new THREE.DirectionalLight(0x38BDF8, 1.4); rim.position.set(-3, 2.5, -6); scene.add(rim);
+scene.add(new THREE.AmbientLight(0x1a2333, 0.6));
+
+function radialTexture(inner, outer, size = 512) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gr.addColorStop(0, inner); gr.addColorStop(1, outer); g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+const glowTex = radialTexture('rgba(56,189,248,1)', 'rgba(56,189,248,0)', 128);
+const lineMat = (color, opacity) => new THREE.LineBasicMaterial({color, transparent: true, opacity, depthWrite: false});
+const zUp = (geo) => geo.rotateX(Math.PI / 2);        // three's cylinders are Y-up; the root group is Z-up
+
+const arenaGroup = new THREE.Group(); root.add(arenaGroup);
+const fovGroup = new THREE.Group(); fovGroup.visible = false; root.add(fovGroup);
+
+function buildArena(a, cam) {
+  arenaGroup.clear(); fovGroup.clear();
+  const hx = a.half_x, hy = a.half_y, pad = 1.2;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * (hx + pad), 2 * (hy + pad)),
+    new THREE.MeshBasicMaterial({map: radialTexture('#101b2e', '#060A11'), depthWrite: false}));
+  floor.position.z = -0.002; arenaGroup.add(floor);
+  // metric grid: 0.25 m minor, 1.0 m major (aligned on the origin)
+  const minor = [], major = [];
+  const step = 0.25, nx = Math.floor(hx / step), ny = Math.floor(hy / step);
+  for (let i = -nx; i <= nx; i++) { const x = i * step; (i % 4 === 0 ? major : minor).push(x, -hy, 0, x, hy, 0); }
+  for (let j = -ny; j <= ny; j++) { const y = j * step; (j % 4 === 0 ? major : minor).push(-hx, y, 0, hx, y, 0); }
+  const seg = (arr, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); return new THREE.LineSegments(g, mat); };
+  arenaGroup.add(seg(minor, lineMat(0x38BDF8, 0.07)));
+  arenaGroup.add(seg(major, lineMat(0x38BDF8, 0.22)));
+  arenaGroup.add(seg([-hx, -hy, 0, hx, -hy, 0, hx, -hy, 0, hx, hy, 0, hx, hy, 0, -hx, hy, 0, -hx, hy, 0, -hx, -hy, 0], lineMat(0x38BDF8, 0.45)));
+  // origin axes
+  arenaGroup.add(seg([0, 0, 0.003, 0.5, 0, 0.003], lineMat(0xEF4444, 0.9)));
+  arenaGroup.add(seg([0, 0, 0.003, 0, 0.5, 0.003], lineMat(0x10B981, 0.9)));
+  // geofence: dashed box + glowing corner pylons
+  const [x0, y0, z0] = a.geofence_min, [x1, y1, z1] = a.geofence_max;
+  const C = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const box = [];
+  for (let i = 0; i < 4; i++) {
+    const [ax, ay] = C[i], [bx, by] = C[(i + 1) % 4];
+    box.push(ax, ay, z0, bx, by, z0, ax, ay, z1, bx, by, z1, ax, ay, z0, ax, ay, z1);
+  }
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(box, 3));
+  const dashed = new THREE.LineSegments(bg, new THREE.LineDashedMaterial({color: 0x38BDF8, dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.38}));
+  dashed.computeLineDistances(); arenaGroup.add(dashed);
+  const pyMat = new THREE.MeshBasicMaterial({color: 0x38BDF8, transparent: true, opacity: 0.85});
+  for (const [px, py] of C) {
+    const py_ = new THREE.Mesh(zUp(new THREE.CylinderGeometry(0.012, 0.018, z1, 10)), pyMat);
+    py_.position.set(px, py, z1 / 2); arenaGroup.add(py_);
+    for (const z of [z1, 0.02]) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, transparent: true, opacity: z > 0.1 ? 0.9 : 0.5,
+        depthWrite: false, blending: THREE.AdditiveBlending}));
+      s.position.set(px, py, z); s.scale.setScalar(z > 0.1 ? 0.34 : 0.5); arenaGroup.add(s);
+    }
+  }
+  // overhead camera frustum
+  const H = cam.height_m, hw = H * Math.tan(cam.hfov_deg * Math.PI / 360), hh = hw / (cam.aspect || 1.333);
+  const apex = [cam.x, cam.y, H];
+  const corners = [[cam.x - hw, cam.y - hh, 0], [cam.x + hw, cam.y - hh, 0], [cam.x + hw, cam.y + hh, 0], [cam.x - hw, cam.y + hh, 0]];
+  const fl = [];
+  for (let i = 0; i < 4; i++) { fl.push(...apex, ...corners[i], ...corners[i], ...corners[(i + 1) % 4]); }
+  fovGroup.add(seg(fl, lineMat(0x38BDF8, 0.55)));
+  const faces = [];
+  for (let i = 0; i < 4; i++) faces.push(...apex, ...corners[i], ...corners[(i + 1) % 4]);
+  const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3));
+  fovGroup.add(new THREE.Mesh(fg, new THREE.MeshBasicMaterial({color: 0x38BDF8, transparent: true, opacity: 0.035, side: THREE.DoubleSide, depthWrite: false})));
+  const camBox = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), new THREE.MeshBasicMaterial({color: 0x38BDF8}));
+  camBox.position.set(...apex); fovGroup.add(camBox);
+}
+
+/* ================================================================================================ Pluto 1.2 CAD */
+let TEMPLATE = null;            // {base: Object3D, rotors: [Object3D x4], propR}
+function loadDae(loader, url) {
+  return new Promise((res, rej) => loader.load(url, (c) => { c.scene.quaternion.identity(); c.scene.updateMatrixWorld(true); res(c.scene); }, undefined, rej));
+}
+function tuneMaterials(obj) {   // keep the Fusion appearances, just make them read under studio light
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) { if (m && 'shininess' in m) { m.shininess = Math.max(m.shininess || 0, 60); m.specular && m.specular.setScalar(0.35); } }
+  });
+}
+async function loadModel() {
+  const loader = new THREE.ColladaLoader();
+  const parts = await Promise.all(['base_link', 'rotor_0', 'rotor_1', 'rotor_2', 'rotor_3'].map((n) => loadDae(loader, `/models/${n}.dae`)));
+  parts.forEach(tuneMaterials);
+  const bb = new THREE.Box3().setFromObject(parts[1]); const sz = new THREE.Vector3(); bb.getSize(sz);
+  TEMPLATE = {base: parts[0], rotors: parts.slice(1), propR: clamp(Math.max(sz.x, sz.y) / 2, 0.015, 0.05) || 0.032};
+}
+function fallbackTemplate() {   // only if the meshes cannot be fetched
+  const mat = new THREE.MeshStandardMaterial({color: 0x1f2937, metalness: 0.4, roughness: 0.5});
+  const base = new THREE.Group();
+  base.add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.02), mat));
+  for (const [x, y] of ROTORS) { const arm = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(x, y) * 2, 0.008, 0.006), mat); arm.rotation.z = Math.atan2(y, x); base.add(arm); }
+  const r = new THREE.Mesh(zUp(new THREE.CylinderGeometry(0.03, 0.03, 0.002, 24)), new THREE.MeshStandardMaterial({color: 0x4b5563}));
+  TEMPLATE = {base, rotors: [r, r, r, r], propR: 0.03};
+}
+
+/* ================================================================================================ drones */
+const drones = {};              // id -> visual record
+const labels = $('labels');
+const washMat = new THREE.MeshBasicMaterial({color: 0xbfe9ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending});
+const keepouts = [];
+
+function makeDrone(id) {
+  const idx = parseInt(id.slice(1), 10) - 1, color = new THREE.Color(ID_COLORS[idx % ID_COLORS.length]);
+  const pose = new THREE.Group(); root.add(pose);
+  const att = new THREE.Group(); att.rotation.order = 'ZYX'; pose.add(att);
+  const body = new THREE.Group(); body.scale.setScalar(ui.scale); att.add(body);
+  body.add(TEMPLATE.base.clone());
+  const rotors = [], washes = [];
+  ROTORS.forEach((off, i) => {
+    const piv = new THREE.Group(); piv.position.set(...off); piv.add(TEMPLATE.rotors[i].clone()); body.add(piv); rotors.push(piv);
+    const w = new THREE.Mesh(new THREE.CircleGeometry(TEMPLATE.propR * 1.08, 40), washMat.clone());
+    w.position.set(off[0], off[1], off[2] + 0.004); body.add(w); washes.push(w);
+  });
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.105, 0.118, 64), new THREE.MeshBasicMaterial({color, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide}));
+  halo.position.z = -0.012; body.add(halo);
+  // altitude drop line (unit length, scaled to the height) + floor projection ring
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, -1], 3));
+  const drop = new THREE.Line(dg, lineMat(color, 0.55)); pose.add(drop);
+  const foot = new THREE.Group(); root.add(foot);
+  foot.add(new THREE.Mesh(new THREE.RingGeometry(0.07, 0.085, 48), new THREE.MeshBasicMaterial({color, transparent: true, opacity: 0.7, depthWrite: false})));
+  foot.add(new THREE.Mesh(new THREE.CircleGeometry(0.07, 48), new THREE.MeshBasicMaterial({color, transparent: true, opacity: 0.08, depthWrite: false})));
+  // desired_trajectory target ring
+  const target = new THREE.Group(); root.add(target);
+  const tr = new THREE.Mesh(new THREE.RingGeometry(0.10, 0.125, 64), new THREE.MeshBasicMaterial({color, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending}));
+  const tg = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, color, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending}));
+  tg.scale.setScalar(0.34); target.add(tr, tg); target.visible = false;
+  // fading trail
+  const tpos = new Float32Array(TRAIL_N * 3), tcol = new Float32Array(TRAIL_N * 4);
+  const tgeo = new THREE.BufferGeometry();
+  tgeo.setAttribute('position', new THREE.BufferAttribute(tpos, 3)); tgeo.setAttribute('color', new THREE.BufferAttribute(tcol, 4));
+  tgeo.setDrawRange(0, 0);
+  const trail = new THREE.Line(tgeo, new THREE.LineBasicMaterial({vertexColors: true, transparent: true, depthWrite: false}));
+  trail.frustumCulled = false; root.add(trail);
+  const lab = document.createElement('div'); lab.className = 'lab'; lab.style.borderColor = ID_COLORS[idx % 10] + '99'; lab.style.color = ID_COLORS[idx % 10];
+  labels.appendChild(lab);
+  const rec = {id, color, pose, att, body, rotors, washes, drop, foot, target, trail, tpos, tcol, tn: 0, lab,
+    cur: null, goal: null, tgt: null, curTgt: null, armed: false, wash: 0, lastTrail: 0, seen: 0, visible: false};
+  drones[id] = rec; return rec;
+}
+function setScale(s) { ui.scale = s; for (const d of Object.values(drones)) d.body.scale.setScalar(s); $('scaleBtn').textContent = s === 1 ? 'SIZE 1:1' : `SIZE ×${s}`; $('scaleBtn').classList.toggle('on', s !== 1); }
+function clearTrail(d) { d.tn = 0; d.trail.geometry.setDrawRange(0, 0); }
+function pushTrail(d, p) {
+  const n = d.tn < TRAIL_N ? d.tn : TRAIL_N - 1;
+  if (d.tn >= TRAIL_N) d.tpos.copyWithin(0, 3);
+  d.tpos.set(p, n * 3); d.tn = Math.min(TRAIL_N, d.tn + 1);
+  const c = d.color;
+  for (let i = 0; i < d.tn; i++) { const a = Math.pow(i / Math.max(1, d.tn - 1), 1.6); d.tcol.set([c.r, c.g, c.b, a * 0.9], i * 4); }
+  d.trail.geometry.attributes.position.needsUpdate = true; d.trail.geometry.attributes.color.needsUpdate = true;
+  d.trail.geometry.setDrawRange(0, d.tn);
+}
+function makeKeepout() {
+  const g = new THREE.Group();
+  const cyl = new THREE.Mesh(zUp(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true)), new THREE.MeshBasicMaterial({color: 0xEF4444, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide}));
+  cyl.position.z = 0.5;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.97, 1.0, 64), new THREE.MeshBasicMaterial({color: 0xEF4444, transparent: true, opacity: 0.8, depthWrite: false}));
+  ring.position.z = 0.004;
+  g.add(cyl, ring); g.visible = false; root.add(g); return {g, cyl};
+}
+
+/* ================================================================================================ snapshot -> scene */
+let lastMsg = 0, msgTimes = [];
+const hist = [];                // {t, sep, rmse}
+function angLerp(a, b, k) { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * k; }
+
+function applySnapshot(s) {
+  const now = performance.now();
+  lastMsg = now; msgTimes.push(now); while (msgTimes.length && now - msgTimes[0] > 2000) msgTimes.shift();
+  const seen = new Set();
+  for (const x of s.drones) {
+    if (x.p.includes(null)) continue;
+    const d = drones[x.id] || makeDrone(x.id);
+    seen.add(x.id);
+    d.goal = {p: x.p, v: x.v.map((q) => q || 0), t: now, yaw: x.yaw || 0, roll: x.roll || 0, pitch: x.pitch || 0};
+    if (!d.cur || !d.visible) { d.cur = {p: [...x.p], yaw: x.yaw || 0, roll: 0, pitch: 0}; clearTrail(d); }
+    d.tgt = x.target; d.armed = !!x.armed; d.data = x; d.seen = now;
+  }
+  for (const d of Object.values(drones)) if (!seen.has(d.id)) d.data = null;
+  // keep-out columns
+  const ko = (s.supervisor && s.supervisor.keepout) || [];
+  while (keepouts.length < ko.length) keepouts.push(makeKeepout());
+  const zTop = CFG ? CFG.arena.geofence_max[2] : 2.2;
+  keepouts.forEach((k, i) => {
+    const c = ko[i]; k.g.visible = !!c;
+    if (c) { k.g.position.set(c.x, c.y, 0); k.g.scale.set(c.r, c.r, zTop); }
+  });
+  updateHud(s);
+}
+
+/* ================================================================================================ HUD */
+const stepsEl = $('steps');
+STEPS.forEach((st, i) => {
+  if (i) { const b = document.createElement('div'); b.className = 'bar'; stepsEl.appendChild(b); }
+  const e = document.createElement('div'); e.className = 'step'; e.innerHTML = `<i></i><span>${STEP_LABEL[i]}</span>`; stepsEl.appendChild(e);
+});
+function setSteps(phase, hold) {
+  const k = phase in PHASE_STEP ? PHASE_STEP[phase] : -1;
+  const steps = stepsEl.querySelectorAll('.step'), bars = stepsEl.querySelectorAll('.bar');
+  steps.forEach((e, i) => { e.className = 'step' + (i < k ? ' done' : i === k ? ' cur' + (hold ? ' hold' : '') : ''); });
+  bars.forEach((b, i) => b.classList.toggle('done', i < k));
+}
+function levelClass(v, warn, crit, lowerIsBad) {
+  if (v === null || v === undefined) return 't-mut';
+  if (lowerIsBad) return v < crit ? 't-red' : v < warn ? 't-amb' : 't-cyan';
+  return v > crit ? 't-red' : v > warn ? 't-amb' : 't-cyan';
+}
+const AUTH = {CLOSED_LOOP: 'c-ok', FALLBACK: 'c-warn', FALLBACK_CTRL: 'c-warn', NO_LINK: 'c-crit', OFF: 'c-mut'};
+const MODE = {NOMINAL: null, HOLD: 'c-warn', LAND: 'c-warn', DISARMED: 'c-mut'};
+const cardEls = {};
+function card(id) {
+  if (cardEls[id]) return cardEls[id];
+  const idx = parseInt(id.slice(1), 10) - 1, col = ID_COLORS[idx % 10];
+  const el = document.createElement('div'); el.className = 'card';
+  el.innerHTML = `<i class="stripe" style="background:${col};box-shadow:0 0 12px ${col}"></i>
+    <div class="h"><span class="id" style="color:${col}">${id}</span><i class="arm"></i>
+      <span class="pill auth" style="display:none"></span><span class="pill vis" style="display:none"></span>
+      <span class="pill mode" style="display:none"></span><span style="flex:1"></span>
+      <span class="num t-mut est" style="font-size:10px;letter-spacing:.08em"></span></div>
+    <div class="grid">
+      <div><div class="k">ALT m</div><div class="val num z"></div></div>
+      <div><div class="k">ERR cm</div><div class="val num er"></div></div>
+      <div><div class="k">σ cm</div><div class="val num sg"></div></div>
+      <div title="age of the last camera fix"><div class="k">CAM ms</div><div class="val num va"></div></div>
+      <div><div class="k">RTT ms</div><div class="val num rt"></div></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-top:7px" class="num t-mut"><span class="xy" style="font-size:11px"></span><span class="bv" style="font-size:11px"></span></div>
+    <div class="batt"><i></i></div>`;
+  cardEls[id] = el; return el;
+}
+function renderCards(s) {
+  const box = $('cards');
+  if (!s.drones.length) {
+    if (!box.querySelector('.empty')) { box.innerHTML = '<div class="empty">No live drone estimates.<br><span class="num">/swarm/Dn/estimated_state</span> silent for &gt; 1.5 s.</div>'; }
+    return;
+  }
+  const empty = box.querySelector('.empty'); if (empty) empty.remove();
+  const want = s.drones.map((x) => x.id);
+  for (const [id, el] of Object.entries(cardEls)) if (!want.includes(id) && el.parentNode) el.remove();
+  const th = CFG.thresholds;
+  s.drones.forEach((x, i) => {
+    const el = card(x.id);
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+    const q = (c) => el.querySelector(c);
+    q('.arm').classList.toggle('on', x.armed);
+    const a = x.authority || (x.link_ok === false ? 'NO_LINK' : null);
+    // nominal closed-loop control needs no label: only a fallback / lost link / missing supervisor is shown
+    const showAuth = a !== 'CLOSED_LOOP';
+    q('.auth').style.display = showAuth ? '' : 'none';
+    if (showAuth) { q('.auth').textContent = a || 'NO SUPERVISOR'; q('.auth').className = 'pill auth ' + (AUTH[a] || 'c-mut'); }
+    const va = x.vis_age_ms, visBad = va === null || va === undefined ? null : va > 500 ? 'c-crit' : va > 200 ? 'c-warn' : null;
+    q('.vis').style.display = visBad ? '' : 'none';
+    if (visBad) { q('.vis').textContent = visBad === 'c-crit' ? 'VISION LOST' : 'VISION STALE'; q('.vis').className = 'pill vis ' + visBad; }
+    q('.va').textContent = fmt(va, 0); q('.va').className = 'val num va ' + levelClass(va, 200, 500);
+    const mc = x.mode && MODE[x.mode];
+    q('.mode').style.display = mc ? '' : 'none'; if (mc) { q('.mode').textContent = x.mode; q('.mode').className = 'pill mode ' + mc; }
+    q('.est').textContent = x.est_status || '';
+    q('.z').textContent = fmt(x.p[2], 2);
+    q('.sg').textContent = fmt(x.sigma_cm, 1); q('.sg').className = 'val num sg ' + levelClass(x.sigma_cm, 3, 6);
+    q('.er').textContent = fmt(x.err_cm, 1); q('.er').className = 'val num er ' + levelClass(x.err_cm, th.err_warn_cm, th.err_crit_cm);
+    q('.rt').textContent = x.rtt_ms === null ? '—' : fmt(x.rtt_ms, 0);
+    q('.xy').textContent = `x ${fmt(x.p[0], 2)}  y ${fmt(x.p[1], 2)}`;
+    const v = x.batt_v, pct = x.batt_pct !== null && x.batt_pct !== undefined ? x.batt_pct : (v ? clamp((v - 3.5) / 0.7 * 100, 0, 100) : null);
+    q('.bv').textContent = v ? `${fmt(v, 2)} V/cell` : 'battery —';
+    const bi = q('.batt i'); bi.style.width = (pct === null ? 0 : pct) + '%';
+    bi.style.background = pct === null ? 'transparent' : pct < 20 ? 'var(--red)' : pct < 40 ? 'var(--amb)' : 'var(--em)';
+  });
+}
+function renderEvents(s) {
+  const out = [];
+  const m = s.mission;
+  if (m && m.events) for (const e of m.events.slice(-4)) out.push(`<div><span class="num t-mut">${fmt(e[0], 1).padStart(6)}</span>  <span class="t-cyan">${e[1]}</span> <span class="t-mut">${String(e[2] || '').slice(0, 60)}</span></div>`);
+  const sup = s.supervisor;
+  if (sup && sup.faults) for (const f of sup.faults.slice(-3)) {
+    const cls = f[3] === 'INFO' ? 't-mut' : f[3] === 'WARN' || f[3] === 'HOLD' ? 't-amb' : 't-red';
+    const rel = m && m.mission_t0 !== null && m.mission_t0 !== undefined ? fmt(f[0] - m.mission_t0, 1) : '';
+    out.push(`<div><span class="num t-mut">${rel.padStart(6)}</span>  <span class="${cls}">${f[3]} ${f[2]}</span> <span class="t-mut">${f[1] || 'swarm'}</span></div>`);
+  }
+  $('events').innerHTML = out.length ? out.join('') : '<div class="t-mut">no events yet</div>';
+  $('nFaults').textContent = sup ? `${sup.n_faults} faults` : '';
+}
+function updateHud(s) {
+  const m = s.mission, sup = s.supervisor;
+  const sm = (sup && sup.swarm_mode) || (m && m.swarm_mode);
+  const phase = m ? m.phase : null;
+  setSteps(phase, sm && sm !== 'CONTINUE');
+  const smEl = $('swarmMode');
+  if (m && m.phase === 'DONE') { smEl.textContent = m.outcome || 'DONE'; smEl.className = 'chip ' + (/COMPLETED/.test(m.outcome || '') && !/FAULT/.test(m.outcome || '') ? 'c-ok' : 'c-warn'); }
+  else { smEl.textContent = sm || '—'; smEl.className = 'chip ' + ({CONTINUE: 'c-ok', HOLD: 'c-warn', LAND: 'c-crit'}[sm] || 'c-mut'); }
+  const tk = m && m.task ? String(m.task).toUpperCase() : null;
+  $('taskChip').textContent = tk || '—'; $('taskChip').className = 'chip ' + (tk ? 'c-info' : 'c-mut');
+  const scored = s.drones.filter((x) => x.err_cm !== null && x.err_cm !== undefined);
+  if (scored.length) {     // formation accuracy: drones within the warning error of their target, out of all live
+    const k = scored.filter((x) => x.err_cm <= CFG.thresholds.err_warn_cm).length;
+    $('nDronesCap').textContent = 'In formation'; $('nDrones').textContent = `${k}/${s.n_active}`;
+    $('nDrones').className = 'v num ' + (k === s.n_active ? 't-em' : k ? 't-amb' : 't-red');
+  } else { $('nDronesCap').textContent = 'Drones'; $('nDrones').textContent = s.n_active; $('nDrones').className = 'v num'; }
+  const t = m && m.t_rel !== null && m.phase !== 'WAIT_SENSORS' ? m.t_rel : null;
+  $('tPlus').textContent = t === null ? '--:--' : `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const th = CFG.thresholds;
+  $('minSep').innerHTML = `${fmt(s.min_separation_m, 2)}<small>m</small>`;
+  $('minSep').className = 'v num ' + levelClass(s.min_separation_m, th.sep_warn_m, th.sep_crit_m, true);
+  $('rmse').innerHTML = `${fmt(s.rmse_cm, 1)}<small>cm</small>`;
+  $('rmse').className = 'v num ' + levelClass(s.rmse_cm, th.err_warn_cm, th.err_crit_cm);
+  renderCards(s); renderEvents(s);
+  const now = performance.now() / 1000;
+  hist.push({t: now, sep: s.min_separation_m, rmse: s.rmse_cm});
+  while (hist.length && now - hist[0].t > 30) hist.shift();
+  drawSpark();
+  if (s.sim) renderSimState(s.sim);
+}
+
+/* ---------------------------------------------------------------------------- sparkline (plain canvas) */
+const spark = $('spark'), sctx = spark.getContext('2d');
+function drawSpark() {
+  const dpr = window.devicePixelRatio || 1, W = spark.clientWidth, H = spark.clientHeight;
+  if (spark.width !== W * dpr) { spark.width = W * dpr; spark.height = H * dpr; }
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0); sctx.clearRect(0, 0, W, H);
+  const now = performance.now() / 1000, x = (t) => W * (1 - (now - t) / 30);
+  const sepMax = Math.max(1.2, ...hist.map((h) => h.sep || 0)), rmMax = Math.max(20, ...hist.map((h) => h.rmse || 0));
+  sctx.strokeStyle = 'rgba(56,189,248,.08)'; sctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { sctx.beginPath(); sctx.moveTo(0, H * i / 4 + .5); sctx.lineTo(W, H * i / 4 + .5); sctx.stroke(); }
+  const yc = H - 4 - (H - 8) * CFG.thresholds.sep_crit_m / sepMax;
+  sctx.setLineDash([4, 4]); sctx.strokeStyle = 'rgba(239,68,68,.55)'; sctx.beginPath(); sctx.moveTo(0, yc); sctx.lineTo(W, yc); sctx.stroke(); sctx.setLineDash([]);
+  const line = (key, max, col, fill) => {
+    sctx.beginPath(); let on = false, first = null, lastX = 0;
+    for (const h of hist) { const v = h[key]; if (v === null || v === undefined) { on = false; continue; }
+      const px = x(h.t), py = H - 4 - (H - 8) * clamp(v / max, 0, 1); if (!on) { sctx.moveTo(px, py); on = true; if (first === null) first = px; } else sctx.lineTo(px, py); lastX = px; }
+    sctx.strokeStyle = col; sctx.lineWidth = 1.6; sctx.lineJoin = 'round'; sctx.stroke();
+    if (fill && first !== null) { sctx.lineTo(lastX, H); sctx.lineTo(first, H); sctx.closePath();
+      const g = sctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(56,189,248,.22)'); g.addColorStop(1, 'rgba(56,189,248,0)'); sctx.fillStyle = g; sctx.fill(); }
+  };
+  line('sep', sepMax, '#38BDF8', true); line('rmse', rmMax, '#C4B5FD', false);
+  sctx.fillStyle = 'rgba(124,139,161,.8)'; sctx.font = '9px ' + getComputedStyle(document.body).getPropertyValue('--mono');
+  sctx.fillText(`${sepMax.toFixed(1)} m`, 4, 10); sctx.fillText(`${rmMax.toFixed(0)} cm`, W - 34, 10);
+}
+
+/* ================================================================================================ camera presets */
+let tween = null;
+function preset(name) {
+  if (!CFG) return;
+  const a = CFG.arena, s = Math.max(a.half_x, a.half_y), hz = a.hover_z;
+  const P = {   // world (Y-up) = ENU (x, z, -y)
+    iso: [[s * 0.95, s * 1.05 + 1.0, s * 2.05], [0, hz * 0.55, 0]],   // off the corner-pylon diagonal
+    top: [[0, Math.max(3.6, s * 3.9), 0.001], [0, 0, 0]],
+    side: [[s * 0.35, hz * 0.62, s * 2.45], [0, hz, 0]],
+  }[name];
+  tween = {t0: performance.now(), dur: 950, p0: camera.position.clone(), q0: controls.target.clone(),
+    p1: new THREE.Vector3(...P[0]), q1: new THREE.Vector3(...P[1])};
+  document.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === name));
+}
+const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+/* ================================================================================================ render loop */
+const tmpV = new THREE.Vector3();
+let lastT = performance.now(), lastTrailT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  if (tween) {
+    const k = ease(clamp((now - tween.t0) / tween.dur, 0, 1));
+    camera.position.lerpVectors(tween.p0, tween.p1, k); controls.target.lerpVectors(tween.q0, tween.q1, k);
+    if (k >= 1) tween = null;
+  }
+  controls.autoRotate = ui.orbit && !tween;
+  controls.update();
+  const kPos = 1 - Math.exp(-dt * 14), kAng = 1 - Math.exp(-dt * 10), pulse = 0.5 + 0.5 * Math.sin(now / 260);
+  const takeTrail = now - lastTrailT > 66; if (takeTrail) lastTrailT = now;
+  const W = window.innerWidth, H = window.innerHeight;
+  for (const d of Object.values(drones)) {
+    const live = d.data && d.goal;
+    d.visible = !!live;
+    d.pose.visible = d.foot.visible = d.trail.visible = !!live;
+    d.lab.style.display = live ? '' : 'none';
+    if (!live) { d.target.visible = false; continue; }
+    const g = d.goal, age = Math.min(0.25, (now - g.t) / 1000);   // dead-reckon over the 100 ms stream gap
+    for (let i = 0; i < 3; i++) d.cur.p[i] += (g.p[i] + g.v[i] * age - d.cur.p[i]) * kPos;
+    d.cur.yaw = angLerp(d.cur.yaw, g.yaw, kAng); d.cur.roll += (g.roll - d.cur.roll) * kAng; d.cur.pitch += (g.pitch - d.cur.pitch) * kAng;
+    const [x, y, z] = d.cur.p;
+    d.pose.position.set(x, y, z);
+    d.att.rotation.set(d.cur.roll, d.cur.pitch, d.cur.yaw);
+    d.drop.visible = ui.drops && z > 0.03; d.drop.scale.z = Math.max(0.001, z);
+    d.foot.position.set(x, y, 0.004); d.foot.visible = ui.drops;
+    d.wash += ((d.armed ? 1 : 0) - d.wash) * (1 - Math.exp(-dt * 4));
+    d.rotors.forEach((r, i) => { r.rotation.z += ROTOR_DIR[i] * d.wash * 55 * dt; });
+    d.washes.forEach((w) => { w.material.opacity = 0.16 * d.wash; w.visible = d.wash > 0.02; });
+    if (d.tgt && ui.targets) {
+      if (!d.curTgt) d.curTgt = [...d.tgt];
+      for (let i = 0; i < 3; i++) d.curTgt[i] += (d.tgt[i] - d.curTgt[i]) * kPos;
+      d.target.visible = true; d.target.position.set(...d.curTgt);
+      d.target.children[0].material.opacity = 0.5 + 0.3 * pulse;
+    } else { d.target.visible = false; d.curTgt = d.tgt ? [...d.tgt] : null; }
+    if (takeTrail) pushTrail(d, d.cur.p);
+    d.trail.visible = ui.trails;
+    // HUD label
+    d.pose.getWorldPosition(tmpV); tmpV.y += 0.13 * Math.max(1, ui.scale * 0.8); tmpV.project(camera);
+    if (tmpV.z > 1) { d.lab.style.display = 'none'; continue; }
+    d.lab.style.left = ((tmpV.x + 1) / 2 * W).toFixed(1) + 'px'; d.lab.style.top = ((1 - tmpV.y) / 2 * H).toFixed(1) + 'px';
+    const txt = `${d.id} · ${z.toFixed(2)}m`; if (d.lab.textContent !== txt) d.lab.textContent = txt;
+  }
+  for (const k of keepouts) if (k.g.visible) k.cyl.material.opacity = 0.09 + 0.13 * pulse;
+  fovGroup.visible = ui.fov;
+  renderer.render(scene, camera);
+  // link watchdog + measured stream rate
+  const stale = now - lastMsg > 2000;
+  const mb = $('modeBadge');
+  if (CFG) {
+    if (stale) { mb.className = 'badge off'; mb.lastElementChild.textContent = 'NO LINK'; }
+    else { mb.className = 'badge ' + (CFG.mode === 'hardware' ? 'hw' : 'sim'); mb.lastElementChild.textContent = CFG.mode === 'hardware' ? 'LIVE HARDWARE' : 'SIM SANDBOX'; }
+  }
+}
+
+/* ================================================================================================ dock + rail wiring */
+document.querySelectorAll('[data-cam]').forEach((b) => b.onclick = () => preset(b.dataset.cam));
+$('orbit').onclick = () => { ui.orbit = !ui.orbit; $('orbit').classList.toggle('on', ui.orbit); };
+document.querySelectorAll('[data-layer]').forEach((b) => b.onclick = () => { const k = b.dataset.layer; ui[k] = !ui[k]; b.classList.toggle('on', ui[k]); });
+$('scaleBtn').onclick = () => setScale(ui.scale === 1 ? 2 : ui.scale === 2 ? 3 : 1);
+$('railTab').onclick = () => { const c = $('rail').classList.toggle('collapsed'); $('railTab').classList.toggle('open', !c); $('railTab').textContent = c ? '‹' : '›'; };
+$('drawerTab').onclick = () => { const c = $('drawer').classList.toggle('collapsed'); $('drawerTab').classList.toggle('closed', c); $('drawerTab').textContent = c ? '›' : '‹'; };
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  ({'1': () => preset('iso'), '2': () => preset('top'), '3': () => preset('side'), o: () => $('orbit').click(),
+    t: () => document.querySelector('[data-layer=trails]').click(), r: () => $('railTab').click(),
+    m: () => CFG && CFG.sim_controls && $('drawerTab').click(), f: () => document.querySelector('[data-layer=fov]').click()}[k] || (() => {}))();
+});
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+setInterval(() => { $('rate').textContent = `${(msgTimes.length / 2).toFixed(0)} Hz`; }, 500);
+
+let toastT = null;
+function toast(msg, cls = 'c-info') {
+  const t = $('toast'); t.textContent = msg; t.className = 'glass show'; t.style.color = cls === 'c-crit' ? '#fecaca' : cls === 'c-ok' ? '#a7f3d0' : '#e0f2fe';
+  t.style.borderColor = cls === 'c-crit' ? 'rgba(239,68,68,.5)' : cls === 'c-ok' ? 'rgba(16,185,129,.45)' : 'rgba(56,189,248,.4)';
+  clearTimeout(toastT); toastT = setTimeout(() => t.className = 'glass', 5200);
+}
+
+/* ---------------------------------------------------------------------------- ArUco overlay (hardware) */
+let ovlTimer = null;
+$('ovlBtn').onclick = () => {
+  const img = $('ovlImg'), on = img.style.display === 'none';
+  img.style.display = on ? 'block' : 'none'; $('ovlBtn').textContent = on ? 'HIDE' : 'SHOW';
+  clearInterval(ovlTimer);
+  if (on) { const f = () => { img.src = '/overlay.jpg?t=' + Date.now(); }; f(); ovlTimer = setInterval(f, 400); }
+};
+
+/* ================================================================================================ sim drawer */
+const SLIDERS = [
+  ['drones', 'DRONES', 1, 10, 1, (v) => v.toFixed(0)],
+  ['amplitude_m', 'WAVE AMPLITUDE A', 0.05, 0.50, 0.01, (v) => v.toFixed(2) + ' m'],
+  ['period_s', 'WAVE PERIOD T', 2, 16, 0.5, (v) => v.toFixed(1) + ' s'],
+  ['wavelengths_across_formation', 'WAVELENGTHS k', 1, 4, 1, (v) => v.toFixed(0)],
+  ['rotation_period_s', 'ROTATION PERIOD', 8, 60, 1, (v) => v.toFixed(0) + ' s'],
+  ['wave_seconds', 'WAVE DURATION', 5, 90, 1, (v) => v.toFixed(0) + ' s'],
+  ['wind_x', 'WIND X', -1.5, 1.5, 0.05, (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + ' m/s'],
+  ['wind_y', 'WIND Y', -1.5, 1.5, 0.05, (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + ' m/s'],
+  ['gust_sd_mps', 'GUST σ', 0, 1, 0.05, (v) => v.toFixed(2) + ' m/s'],
+];
+const form = {task: 'circle', camera_mode: 'rgbd', preset: 'Nominal'};
+let SCEN = [];
+function sliderRow([key, label, min, max, step, f]) {
+  const row = document.createElement('div'); row.className = 'row';
+  row.innerHTML = `<div class="lbl"><b>${label}</b><span class="vbadge"></span></div><input type="range" min="${min}" max="${max}" step="${step}">`;
+  const inp = row.querySelector('input'), badge = row.querySelector('.vbadge');
+  const upd = () => { const v = parseFloat(inp.value); form[key] = v; badge.textContent = f(v); inp.style.setProperty('--p', ((v - min) / (max - min) * 100) + '%'); updateGauge(); };
+  inp.oninput = upd; row._set = (v) => { inp.value = v; upd(); }; return row;
+}
+const rows = {};
+function initDrawer() {
+  $('drawer').style.display = ''; $('drawerTab').style.display = '';
+  $('domain').textContent = `DOMAIN ${CFG.domain_id}`;
+  const box = $('sliders'), D = CFG.sim_defaults;
+  for (const s of SLIDERS) { const r = sliderRow(s); rows[s[0]] = r; box.appendChild(r); r._set(D[s[0]]); }
+  for (const id of ['task', 'camera_mode']) {
+    $(id).querySelectorAll('button').forEach((b) => b.onclick = () => {
+      form[id] = b.dataset.v; $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); updateGauge(); });
+  }
+  fetch('/api/scenarios').then((r) => r.json()).then((list) => {
+    SCEN = list; const sel = $('preset'); sel.innerHTML = '';
+    const cats = {};
+    for (const s of list) (cats[s.category] = cats[s.category] || []).push(s);
+    for (const [c, arr] of Object.entries(cats)) {
+      const og = document.createElement('optgroup'); og.label = c.toUpperCase();
+      for (const s of arr) { const o = document.createElement('option'); o.value = s.name; o.textContent = s.name === 'Nominal' ? 'Nominal' : `${s.name}  (${s.n_faults} faults)`; og.appendChild(o); }
+      sel.appendChild(og);
+    }
+    sel.value = 'Nominal';
+  });
+  $('preset').onchange = () => {
+    const s = SCEN.find((x) => x.name === $('preset').value); form.preset = s ? s.name : 'Nominal';
+    $('presetDesc').textContent = s ? s.description : '';
+    if (!s || s.name === 'Nominal') return;
+    if (s.drones) rows.drones._set(s.drones);
+    if (s.wave_seconds) rows.wave_seconds._set(clamp(s.wave_seconds, 5, 90));
+    if (s.task && ['circle', 'line'].includes(s.task)) $('task').querySelector(`[data-v=${s.task}]`).click();
+    for (const k of ['wind_x', 'wind_y', 'gust_sd_mps']) rows[k]._set(s.launch_args[k] !== undefined ? s.launch_args[k] : 0);
+  };
+  $('launch').onclick = launch; $('abort').onclick = abort;
+  $('logBtn').onclick = () => { const c = $('console'), on = c.style.display !== 'block'; c.style.display = on ? 'block' : 'none'; $('logBtn').textContent = on ? 'LAUNCH LOG ▴' : 'LAUNCH LOG ▾'; if (on) pollLog(); };
+  setInterval(() => { if ($('console').style.display === 'block') pollLog(); }, 2000);
+  updateGauge();
+}
+function pollLog() { fetch('/api/sim/log').then((r) => r.json()).then((j) => { const c = $('console'); const atEnd = c.scrollTop + c.clientHeight >= c.scrollHeight - 4; c.textContent = (j.lines || []).join('\n') || '(no output yet)'; if (atEnd) c.scrollTop = c.scrollHeight; }); }
+function updateGauge() {
+  if (!CFG || !CFG.sim_defaults) return;
+  if (!(isFinite(form.amplitude_m) && isFinite(form.period_s) && form.period_s > 0)) return;   // sliders still initialising
+  const A = form.amplitude_m, T = form.period_s, v = 2 * Math.PI * A / T, lim = CFG.wave_speed_limit_mps;
+  const acc = A * Math.pow(2 * Math.PI / T, 2), accLim = CFG.wave_accel_limit_mps2, hz = CFG.arena.hover_z, [zl, zh] = CFG.z_bounds;
+  const zOk = hz - A > zl && hz + A < zh, kOk = form.task === 'line' || Number.isInteger(form.wavelengths_across_formation);
+  const okV = v <= lim + 1e-9, okA = acc <= accLim + 1e-9;
+  const col = !okV ? '#EF4444' : v > 0.85 * lim ? '#F59E0B' : '#38BDF8';
+  const max = 0.8, ang = (x) => Math.PI * (1 - clamp(x / max, 0, 1));
+  const P = (a, r) => [56 + r * Math.cos(a), 60 - r * Math.sin(a)];
+  const arc = (x0, x1, r) => { const [ax, ay] = P(ang(x0), r), [bx, by] = P(ang(x1), r); return `M${ax.toFixed(2)},${ay.toFixed(2)} A${r},${r} 0 0 1 ${bx.toFixed(2)},${by.toFixed(2)}`; };
+  const [nx, ny] = P(ang(v), 40), [lx0, ly0] = P(ang(lim), 36), [lx1, ly1] = P(ang(lim), 54);
+  $('gauge').innerHTML = `<path d="${arc(0, max, 46)}" stroke="rgba(124,139,161,.22)" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <path d="${arc(lim, max, 46)}" stroke="rgba(239,68,68,.35)" stroke-width="7" fill="none"/>
+    <path d="${arc(0, Math.min(v, max), 46)}" stroke="${col}" stroke-width="7" fill="none" stroke-linecap="round" style="filter:drop-shadow(0 0 4px ${col})"/>
+    <line x1="${lx0}" y1="${ly0}" x2="${lx1}" y2="${ly1}" stroke="#EF4444" stroke-width="2"/>
+    <line x1="56" y1="60" x2="${nx}" y2="${ny}" stroke="#E2E8F0" stroke-width="2" stroke-linecap="round"/><circle cx="56" cy="60" r="3.5" fill="#E2E8F0"/>`;
+  $('gaugeV').textContent = v.toFixed(3) + ' m/s'; $('gaugeV').style.color = col;
+  $('gSpeed').textContent = `= ${v.toFixed(3)} m/s`;
+  $('gAcc').innerHTML = `<span class="${okA ? '' : 't-red'}">a ${acc.toFixed(2)} / ${accLim.toFixed(2)} m/s²</span>`;
+  $('gZ').innerHTML = `<span class="${zOk ? '' : 't-red'}">z ${(hz - A).toFixed(2)}–${(hz + A).toFixed(2)} m</span>` + (kOk ? '' : ' <span class="t-red">k must be whole</span>');
+  const ok = okV && okA && zOk && kOk;
+  $('launch').disabled = !ok; $('launch').title = ok ? '' : 'wave outside limits';
+}
+async function launch() {
+  $('launch').disabled = true;
+  try {
+    const r = await fetch('/api/sim/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(form)});
+    const j = await r.json();
+    if (!r.ok) { toast(j.error || `HTTP ${r.status}`, 'c-crit'); return; }
+    for (const d of Object.values(drones)) clearTrail(d);
+    hist.length = 0;
+    toast(`Mission launched · ${j.config.drones} drones · ${j.config.task} · ${j.config.preset}`, 'c-ok');
+  } catch (e) { toast('launch failed: ' + e, 'c-crit'); } finally { updateGauge(); }
+}
+async function abort() {
+  const r = await fetch('/api/sim/stop', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+  const j = await r.json(); toast(r.ok ? (j.stopped ? 'Simulation stopped (process group killed)' : 'Nothing running') : (j.error || 'stop failed'), r.ok ? 'c-info' : 'c-crit');
+}
+function renderSimState(sim) {
+  const e = $('simState');
+  if (sim.running) e.innerHTML = `<span class="t-em">● RUNNING</span> <span class="num">pid ${sim.pid} · ${fmt(sim.uptime_s, 0)} s</span>` + (sim.config ? ` · ${sim.config.drones}× ${sim.config.task} · ${sim.config.preset}` : '');
+  else if (sim.exit_code !== null && sim.exit_code !== undefined) e.innerHTML = `<span class="t-amb">■ EXITED</span> <span class="num">code ${sim.exit_code}</span>`;
+  else e.innerHTML = '<span class="t-mut">○ IDLE</span>';
+}
+
+/* ================================================================================================ boot */
+(async function boot() {
+  try {
+    CFG = await (await fetch('/api/config')).json();
+  } catch (e) { $('loadTxt').textContent = 'dashboard backend unreachable'; return; }
+  buildArena(CFG.arena, CFG.camera);
+  if (CFG.sim_controls) initDrawer(); else { $('drawer').remove(); $('drawerTab').remove(); }
+  if (CFG.mode === 'hardware' && CFG.overlay) $('ovl').style.display = '';
+  try { await loadModel(); } catch (e) { console.error(e); fallbackTemplate(); toast('Pluto CAD meshes not found: using a placeholder model', 'c-crit'); }
+  preset('iso');
+  requestAnimationFrame(frame);
+  $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 700);
+  const es = new EventSource('/stream');
+  es.onmessage = (ev) => { try { applySnapshot(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
+})();
+</script>
+</body>
+</html>

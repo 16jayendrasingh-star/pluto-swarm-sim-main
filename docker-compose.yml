@@ -104,6 +104,17 @@ services:
     # build first: the install/ volume can predate new entry points (e.g. rgb_estimator_node) after an image update
     command: ["bash", "-c", "colcon build --symlink-install > /dev/null && source install/setup.bash && exec ros2 launch swarm_v4 hardware_mission.launch.py hardware_config:=/ws/src/swarm_v4/config/hardware.yaml"]
 
+  # Live 3-D web dashboard on http://<host>:8085/ (published on all interfaces so a second laptop on the LAN can open
+  # it). Default = judge sandbox (mode:=sim: the page launches / aborts the headless simulation inside this container).
+  #   docker compose up dashboard                         # or: docker compose run --rm --service-ports dashboard
+  #   DASHBOARD_MODE=hardware docker compose up dashboard # read-only observer (needs the ROS graph reachable)
+  # sim mode refuses ROS_DOMAIN_ID=42 (live-flight domain).
+  dashboard:
+    <<: *common
+    ports:
+      - "8085:8085"
+    command: ["bash", "-c", "colcon build --symlink-install > /dev/null && source install/setup.bash && exec ros2 run swarm_v4 dashboard_node --ros-args -p mode:=${DASHBOARD_MODE:-sim} -p port:=8085"]
+
 volumes:
   ws_build:
   ws_install:

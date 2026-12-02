@@ -14,6 +14,8 @@ setup(
         (os.path.join('share', package_name, 'models'), glob('models/*.*')),
         (os.path.join('share', package_name, 'models', 'pluto_1_2'), glob('models/pluto_1_2/*.*')),
         (os.path.join('share', package_name, 'models', 'pluto_1_2', 'meshes'), glob('models/pluto_1_2/meshes/*')),
+        (os.path.join('share', package_name, 'dashboard'), glob('dashboard/*.html') + glob('dashboard/*.md')),
+        (os.path.join('share', package_name, 'dashboard', 'vendor'), glob('dashboard/vendor/*')),
     ],
     install_requires=['setuptools', 'numpy', 'scipy', 'pyyaml'], zip_safe=True,
     maintainer='Inter IIT Swarm Team', maintainer_email='swarm@example.invalid',
@@ -41,4 +43,5 @@ setup(
         'hw_preflight = swarm_v4.hardware.preflight:main',
         'hw_recorder_node = swarm_v4.nodes.hw_recorder_node:main',
         'hw_bench = swarm_v4.hardware.bench:main',
+        'dashboard_node = swarm_v4.nodes.dashboard_node:main',
     ]})

@@ -206,7 +206,7 @@ camera:
   jpeg_quality: 0.8
   device_label: 'RGB'            # D455F colour stream (never its Depth stream)
   # factory RGB lens of the D455F (serial 313522303238) at 1280x720, from tools/calibrate_d455.py 2026-11-19
-  calibration_file: /home/anand/DRONA/pluto-swarm-sim/src/swarm_v4/config/d455_rgb_1280x720.yaml
+  calibration_file: d455_rgb_1280x720.yaml
   allow_nominal_intrinsics: false  # true = fly without a calibration on a nominal lens model (positions biased)
                                  # (or leave false and start with skip_calibration:=true / SKIP_CAMERA_CALIBRATION=true)
   nominal_hfov_deg: 90.0         # RealSense D455 RGB (Logitech C920: 70.4)

@@ -30,8 +30,16 @@ analysis finds something new — update this file in the same turn:
 - ROS 2 Jazzy. Live flights: `ROS_DOMAIN_ID=42`. Tests: `ROS_DOMAIN_ID=77`.
 - `build/swarm_v4/swarm_v4` is a symlink to `src/` → code/config edits apply on the next launch, no rebuild.
   (New machine: `colcon build --symlink-install` once.)
+- Laptop LAPTOP-NJC9LBKJ (WSL): tracker installed 2026-12-01 from `d455_pipeline.zip` (old copy kept as
+  `~/d455f_aruco/d455f_aruco_ros2.bak_pipeline_161133`). WSL needs the camera attached first, from Windows:
+  `usbipd attach --wsl --busid <id of 8086:0b5c>` (again after every replug/reboot). Scripts need `chmod +x`.
+- `camera.calibration_file` in `hardware*.yaml` is a bare file name (relative to the config's folder); never an absolute path.
 - Camera tracker is a SEPARATE repo: `~/d455f_aruco/d455f_aruco_ros2` (not in git here), started by
   `./run_d455_tracker.sh`. It stops publishing to ROS after ~25–30 min → restart it.
+  The tracker that RUNS is the copy in `ros2/install_jazzy/.../swarm_world.py` (not the source next to it): patch both.
+  Works with a RealSense D435 too (opens the first device). Floor calibration (2026-12-02, tag anyheight_220046):
+  `--floor-height-hint` (launcher passes 2.77) is only a first try; if no plane is found there it searches any height
+  0.3–6 m (bench tests; camera must still face down, floor/desk ≥ 45 % of depth samples). Real flights unchanged.
 - Git: origin = PRIVATE GitHub repo `pluto-swarm-sim-main`, branch `main`, `core.filemode false`. Git-ignored:
   `logs/` (tracker logs ~1 GB), `log/`, `.venv/`, `*.bak_*`, `Drone_Battery_Modelling/` (regenerate with
   `tools/export_battery_dataset.py`). NOT in the repo: flight logs `~/swarm_hw_logs/` and the tracker repo — a new
@@ -51,10 +59,18 @@ ros2 launch swarm_v4 hardware_mission.launch.py drones:=D1,D2 vision:=d455 d455_
   params_file:=$PWD/src/swarm_v4/config/drone_params_d1_1m.yaml       # T3 mission; task:=line|circle (wave_seconds 15)
 ./operator.sh land        # gentle land of all drones (needs ROS_DOMAIN_ID=42 exported)
 ./battery.sh              # battery of all drones (only when no mission runs)
+ros2 run swarm_v4 dashboard_node --ros-args -p mode:=hardware   # T4 live 3-D web dashboard, http://<host>:8085/
 ```
 - **Pitfall:** if only the first line of the launch command runs (lost `\` continuation), the defaults are used:
   `task:=circle`, wave 10 s, `config/hardware.yaml`, and `drone_params_hardware.yaml` (0.85 m hover, OLD soft z gains,
   no take-off fixes) → leap to ~1.1 m and dip to ~0.4 m (live_20261201_122623). Give users one-line commands.
+- Dashboard (`nodes/dashboard_node.py`, page + vendored three r147 in `src/swarm_v4/dashboard/`): `mode:=hardware`
+  (default) is read-only, publishes nothing, POST /api/sim/* → 403. `mode:=sim` (judge sandbox) launches/kills one
+  headless `v4_mission.launch.py` in its own process group; refuses ROS_DOMAIN_ID=42 and refuses to start while
+  pluto_bridge/hardware_mission runs. Hardware params default `drone_params_d1_1m.yaml` (`-p params_file:=` to match the
+  flight); `-p overlay_url:=http://localhost:8080/overlay.jpg` shows the browser-webcam overlay. Tests: `tests/viz/test_dashboard.py`.
+  Sim task: circle | line only ('both' removed 2026-12-02). Cards hide the nominal CLOSED_LOOP pill; show CAM ms (camera-fix
+  age, VISION STALE > 200 / LOST > 500 ms). Top bar: TASK chip, 'In formation k/N' (error ≤ 8 cm).
 - `drones:=` must be consecutive from D1 → to fly a subset, use a config that puts those drones in D1..Dn:
   solo: `hardware_m0_alone` (marker 0), `hardware_d2_alone` (marker 1), `hardware_d3_alone` (marker 3);
   pairs: `hardware_m2_m3` (D1=m2, D2=m3), `hardware_m2_m0` (D1=m2, D2=m0), `hardware_m1_m0` (D1=m1, D2=m0), `hardware_m1_m3`, `hardware_m0_m3` (D1=m0, D2=m3); trios `hardware_3drone_m0` (m2,m1,m0), `hardware_m1_m0_m3` (D1=m1, D2=m0, D3=m3); all four `hardware.yaml`.
@@ -146,6 +162,7 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
   2–4 s of arming. Tracker raw logs: `logs/aruco_swarm_raw_*.log` (rotating `.1`, `.2`).
 
 ## Open issues (update as they change)
+0. **LAPTOP-NJC9LBKJ camera too slow to fly** (dry_20261201_174118): tracker processed_fps median 6 (0-20), position reaches ROS ~4 Hz, ~half of frames 'lost' (marker 3 hand-held), DEPTH_UNSYNC drops. Suspect usbipd (not proven); try --headless / --fps 30 / tracker on Windows.
 1. **Touchdown not detected** after landing: drones sit armed at ~hover throttle, hopping (speed noise > 0.05 m/s test;
    baro unreliable). Workaround: `./operator.sh land` again or `./kill.sh`. Fix proposed, not applied.
 2. **Low batteries cause falls**: at 3.70–3.83 V (reported) a hovering drone suddenly sinks, controller hits the +75 cap, floor
