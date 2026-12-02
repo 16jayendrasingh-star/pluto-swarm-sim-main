@@ -53,6 +53,12 @@ ok "tracker: $TRACKER_DIR"
 # ---------------------------------------------------------------- 2. apt packages
 if (( DO_APT )); then
     step "Installing system packages (needs sudo)"
+    # RealSense moved from librealsense.intel.com (no longer in DNS) to librealsense.realsenseai.com:
+    # drop any old Intel entry first, otherwise every apt-get update fails
+    for f in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+        [[ -f "$f" ]] && grep -q 'librealsense.intel.com' "$f" && { echo "removing old RealSense source $f"; sudo rm -f "$f"; }
+    done
+    sudo rm -f /etc/apt/keyrings/librealsense.pgp
     sudo apt-get update
     sudo apt-get install -y software-properties-common curl gnupg lsb-release git
     sudo add-apt-repository -y universe
@@ -64,14 +70,13 @@ if (( DO_APT )); then
         echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu noble main" \
             | sudo tee /etc/apt/sources.list.d/ros2.list >/dev/null
     fi
-    # Intel RealSense apt source
-    if [[ ! -f /etc/apt/sources.list.d/librealsense.list ]]; then
-        sudo mkdir -p /etc/apt/keyrings
-        curl -sSf https://librealsense.intel.com/Debian/librealsense.pgp \
-            | sudo tee /etc/apt/keyrings/librealsense.pgp >/dev/null
-        echo "deb [signed-by=/etc/apt/keyrings/librealsense.pgp] https://librealsense.intel.com/Debian/apt-repo noble main" \
-            | sudo tee /etc/apt/sources.list.d/librealsense.list >/dev/null
-    fi
+    # RealSense apt source (new home since the split from Intel; key = the one used on the original PC)
+    sudo mkdir -p /etc/apt/keyrings
+    curl -sSfL --retry 3 https://librealsense.realsenseai.com/Debian/librealsenseai.asc \
+        | gpg --dearmor | sudo tee /etc/apt/keyrings/librealsenseai.gpg >/dev/null \
+        || die "cannot download the RealSense key (internet/DNS? try: getent hosts librealsense.realsenseai.com)"
+    echo "deb [signed-by=/etc/apt/keyrings/librealsenseai.gpg] https://librealsense.realsenseai.com/Debian/apt-repo noble main" \
+        | sudo tee /etc/apt/sources.list.d/librealsense.list >/dev/null
     sudo apt-get update
     sudo apt-get install -y \
         ros-jazzy-ros-base ros-jazzy-rviz2 ros-jazzy-rqt-image-view ros-jazzy-launch-ros \
@@ -104,7 +109,9 @@ cd "$TRACKER_DIR"
 rm -rf ros2/build_jazzy ros2/install_jazzy ros2/log_jazzy   # copied builds hold the old PC's paths
 [[ -x .venv_jazzy/bin/python ]] || python3 -m venv --system-site-packages .venv_jazzy
 .venv_jazzy/bin/pip install --upgrade pip
-.venv_jazzy/bin/pip install -r requirements.txt
+# The venv gets numpy 2.x (needed by opencv-contrib 4.14) but also sees Ubuntu's scipy 1.11 (wants numpy < 1.28), so pip
+# would print a "dependency conflict" message. The tracker never imports scipy; a numpy-2 scipy in the SAME install removes it.
+.venv_jazzy/bin/pip install -r requirements.txt "scipy>=1.13"
 colcon --log-base ros2/log_jazzy build --base-paths ros2/d455f_aruco_tracker \
     --build-base ros2/build_jazzy --install-base ros2/install_jazzy
 .venv_jazzy/bin/python -c "import cv2, numpy, pyrealsense2; assert hasattr(cv2, 'aruco'); print('tracker venv: cv2', cv2.__version__, 'numpy', numpy.__version__)"
@@ -146,9 +153,12 @@ else
     warn "D455 not found now (plug it into a USB 3 port; after the group change, log out/in first)"
 fi
 if (( DO_TESTS )); then
-    step "Quick tests (controller + hardware, ~35 s; 1 known failure: test_page_config_time_and_status)"
-    ROS_DOMAIN_ID=77 python3 -m pytest -q -p no:cacheprovider tests/hardware tests/controller || \
-        warn "tests reported failures (1 known failure is expected)"
+    step "Quick tests (controller + hardware, ~40 s)"
+    if ROS_DOMAIN_ID=77 python3 -m pytest -q -p no:cacheprovider tests/hardware tests/controller; then
+        ok "all quick tests passed"
+    else
+        warn "some tests failed: send the FAILURES part above to the project owner"
+    fi
 fi
 
 cat <<EOF

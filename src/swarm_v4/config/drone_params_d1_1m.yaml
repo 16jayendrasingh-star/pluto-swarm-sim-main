@@ -43,7 +43,7 @@ flight:
   hover_height_m: 0.70           # 2026-12-01: 1.00 -> 0.70 on request (wave 0.55..0.85 m with amplitude 0.15; floor 0.42). Was: nominal height for the single-drone mission.
 
 separation:
-  min_separation_m: 0.50         # 2026-11-30: drones NEVER closer than 0.5 m centre to centre (was 0.36 m supervisor /
+  min_separation_m: 0.40         # 2026-12-02 04:4x on request 0.50 -> 0.40 (tag sep040): planner physical sep 0.40, clearance max(0.50, 0.40+0.12)=0.52 (was 0.62). OLD NOTE: 2026-11-30: drones NEVER closer than 0.5 m centre to centre (was 0.36 m supervisor /
                                  # 0.42 m controller). Hard (tier-1) controller clearance = 0.50 + 1 sigma, comfort (tier-0)
                                  # = 0.50 + 3 sigma (~0.69 m at hardware sigma); supervisor HOLDs below 0.50 m; planner
                                  # physical sep 0.50 / clearance 0.62. Spacing below must sit above the comfort zone.
@@ -68,6 +68,8 @@ formation:
   line_angle_deg: 90.0           # 2026-12-01: LINE fixed along world y (90 deg), no angle/centre search (circle unchanged).
   min_circle_radius_m: 0.75      # 2026-12-01 19:2x on request: circle radius at least 0.75 m (2 drones 1.50 m apart, 3: 1.30, 4: 1.06).
                                  # Was 0.55 (1.0 tried 17:13, undone). 2-drone circle hit ACTUAL_SEPARATION_EMERGENCY at 0.81 m (132555).
+  tracking_pause_m: 0.30         # 2026-12-02 (tag m1pause) on request: planner pauses (RECOVERY) when any drone is > 0.30 m from
+                                 # its reference (default 0.24; 051431 paused 7x at 0.241-0.248 from 20-34 cm height bobs). Abort stays 0.52.
   line_center_xy: [0.0, -0.05]   # line centre = (0, camera y). KEEP y = hardware.yaml camera.mount_y_m if the camera is re-measured.
   recovery_hold_height: true      # 2026-12-01: planner RECOVERY brake/hold keeps the hover height (was: a sag became the
                                  # new height, live_20261201_035030 D2 0.79 -> 0.34 m). false = old behaviour.

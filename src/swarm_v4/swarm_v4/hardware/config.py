@@ -87,6 +87,19 @@ DRONE_DEFAULTS = {
     'liftoff_boost_counts': 0,
     'liftoff_boost_s': 3.0,
     'liftoff_boost_fade_s': 3.0,
+    # 2026-12-02 per-drone LOW-PACK offset (direct mode): if the drone's RESTING per-cell reading just before arming is
+    # below low_pack_below_v, add low_pack_counts + low_pack_counts_per_volt * (low_pack_below_v - V_rest) to the
+    # throttle for the WHOLE flight (latched at arming, constant, no fade; reset when disarmed). None = off.
+    # For marker 3: on 3.85 V packs its take-off sat 40-70 counts under the hover need (live_20261202_042805).
+    'low_pack_below_v': None,
+    'low_pack_counts': 0,
+    'low_pack_counts_per_volt': 0.0,
+    # 2026-12-02 (tag fullpack) FULL-PACK offset, ON for every drone by default: RESTING per-cell reading before arming
+    # >= full_pack_above_v -> +full_pack_counts throttle for the whole flight (latched, no fade, reset on disarm). Cancels
+    # the -20 take-off offset on full packs (line only ~+15 over the need there; marker 2 hopped 4 s, live_20261202_050045).
+    # Set full_pack_counts: 0 on a drone to turn it off.
+    'full_pack_above_v': 4.10,
+    'full_pack_counts': 20,
 }
 
 DEFAULTS = {
@@ -334,6 +347,11 @@ def validate(cfg: dict, require_complete: bool = False) -> list[str]:
         _num(entry, 'liftoff_boost_counts', e_d, 0, 80, integer=True)
         _num(entry, 'liftoff_boost_s', e_d, 0.0, 10.0)
         _num(entry, 'liftoff_boost_fade_s', e_d, 0.0, 10.0)
+        _num(entry, 'low_pack_below_v', e_d, 3.3, 4.2, allow_none=True)
+        _num(entry, 'low_pack_counts', e_d, 0, 80, integer=True)
+        _num(entry, 'low_pack_counts_per_volt', e_d, 0.0, 400.0)
+        _num(entry, 'full_pack_above_v', e_d, 3.9, 4.4, allow_none=True)
+        _num(entry, 'full_pack_counts', e_d, 0, 40, integer=True)
         e.extend(f'drones.{d}.{msg}' for msg in e_d)
     if numbers and sorted(numbers) != list(range(1, len(numbers) + 1)):
         e.append(f'drones: ids must be consecutive D1..D{len(numbers)} (got {sorted(drones)})')

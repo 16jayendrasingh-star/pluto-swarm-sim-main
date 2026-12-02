@@ -31,7 +31,7 @@ import json
 import math
 import time
 
-from swarm_v4.hardware.bridge_core import HeadingFusion, LiftoffBoost, LineVoltage, RcArbiter
+from swarm_v4.hardware.bridge_core import HeadingFusion, LiftoffBoost, LineVoltage, LowPackOffset, RcArbiter
 from swarm_v4.hardware.config import HardwareConfigError, load_hardware_config
 from swarm_v4.hardware.link_schedule import SlotClock
 from swarm_v4.hardware.pluto_link import PlutoLink
@@ -71,6 +71,7 @@ def main(args=None):
             self.v_cell = {}                  # drone -> smoothed battery volts per cell (direct-mode hover compensation)
             self.line_v = LineVoltage(self.cfg['telemetry'], 1.0 / float(g('telemetry_hz')))   # F1 2026-12-01
             self.boost = LiftoffBoost(self.cfg['drones'])   # per-drone lift-off boost (hardware drones.Dn.liftoff_boost_*)
+            self.low_pack = LowPackOffset(self.cfg['drones'])   # 2026-12-02 per-drone low-pack offset (drones.Dn.low_pack_*)
             self.armed_now = {}                             # drone -> armed, as last seen by telemetry_cb
             self.shutdown_action = self.cfg['shutdown']['action']
             self.arbiter = RcArbiter(self.ids)
@@ -174,6 +175,8 @@ def main(args=None):
                 self.counts['rc_mapped'] += 1
                 if self.cfg['rc']['throttle']['mode'] == 'direct':
                     extra = self.boost.counts(d, throttle, self.armed_now.get(d, False), time.monotonic())
+                    if self.armed_now.get(d, False):
+                        extra += self.low_pack.counts(d)
                     if extra:
                         throttle = int(min(throttle + extra, float(self.cfg['rc']['throttle']['max'])))
                 if self.dry_run:
@@ -281,10 +284,12 @@ def main(args=None):
                 sent = list(s.sent)
                 if s.voltage_v is not None and s.voltage_v > 0:            # smoothed per-cell voltage (tau ~3 s)
                     self.v_cell[d] = self.line_v.update(d, s.voltage_v / self.cells, bool(armed), now)   # F1
+                low_pack = self.low_pack.update(
+                    d, None if not s.voltage_v or s.voltage_v <= 0 else s.voltage_v / self.cells, bool(armed))
                 hover_eff = None
                 if self.cfg['rc']['throttle']['mode'] == 'direct':
                     try:
-                        hover_eff = round(hover_throttle(self.cfg['drones'][d], self.v_cell.get(d)), 1)
+                        hover_eff = round(hover_throttle(self.cfg['drones'][d], self.v_cell.get(d)) + low_pack, 1)
                     except RcMapError:
                         hover_eff = None
                 self.tel_pub[d].publish(json_msg({
@@ -302,7 +307,8 @@ def main(args=None):
                     'rc_sent': sent or None,
                     'state': s.state, 'latch': s.latch_reason, 'fw_armed': s.fw_armed,
                     'baro_altitude_m': s.altitude_m, 'dry_run': self.dry_run,
-                    'battery_v_per_cell_smoothed': self.v_cell.get(d), 'hover_throttle_eff': hover_eff}))
+                    'battery_v_per_cell_smoothed': self.v_cell.get(d), 'hover_throttle_eff': hover_eff,
+                    'low_pack_counts': low_pack}))
 
         def status_cb(self):
             snaps = {d: link.snapshot() for d, link in self.links.items()}

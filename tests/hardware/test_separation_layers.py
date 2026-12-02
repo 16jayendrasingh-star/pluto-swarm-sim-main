@@ -14,7 +14,7 @@ def test_site_file_lowers_flight_limits_but_not_the_planner():
     c, s, pl = P.controller_overrides(p), P.supervisor_overrides(p), P.planner_overrides(p)
     assert (c['nominal_sep'], c['hard_sep']) == (0.36, 0.36)
     assert s['hard_sep_m'] == 0.35 and s['sep_r_z_m'] == 0.50          # vertical (downwash) radius unchanged
-    assert pl['physical_sep_m'] == 0.50 and pl['planning_clearance_m'] == pytest.approx(0.62)
+    assert pl['physical_sep_m'] == 0.40 and pl['planning_clearance_m'] == pytest.approx(0.52)   # 2026-12-02 min_separation 0.50 -> 0.40
     assert pl['nominal_spacing'] == 0.75
     sig = math.hypot(0.02, 0.02)                                         # typical hover sigma 2 cm per drone
     assert 0.44 <= c['nominal_sep'] + 0.004 + 3 * sig <= 0.46            # repulsion starts ~0.45 m

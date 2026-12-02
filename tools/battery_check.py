@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Battery voltage of every Pluto on the Wi-Fi (READ-ONLY: asks for status/battery, never sends RC or arm).
 
-    ./battery.sh                  # scan the PC's Wi-Fi subnet for drones (TCP port 23) + the IPs in hardware.yaml
+    ./battery.sh                  # the drones in hardware.yaml, all at once (~1 s)
+    ./battery.sh --scan           # ALSO scan the PC's Wi-Fi subnet for other Plutos (TCP port 23; slow, ~20 s)
     ./battery.sh --ip 10.224.31.170 --ip 10.224.31.124     # only these
     ./battery.sh --watch          # repeat every 5 s (Ctrl+C to stop)
 
-Stop the mission launch first: a Pluto accepts only ONE connection, so a drone the launch is connected to shows
-as 'busy'. Verdict per drone (resting): >= 3.75 V/cell OK to fly, 3.60-3.75 LOW (one short hover at most), < 3.60 CHARGE.
+Run it only with NO mission launch running (project rule). A Pluto does answer a second connection (2026-12-02 06:31,
+during a launch), so 'busy' is not a safe indicator. Verdict per drone (resting): >= 3.75 V/cell OK to fly, 3.60-3.75 LOW (one short hover at most), < 3.60 CHARGE.
 """
 import argparse
 import ipaddress
@@ -62,13 +63,14 @@ def port_open(ip, timeout=1.0):
     return False
 
 
-def read_drone(ip, tries=3):
-    """(volts per cell or None, armed or None, note). ip may be 'host' or 'host:port'."""
+def read_drone(ip, tries=2):
+    """(volts per cell or None, armed or None, note). ip may be 'host' or 'host:port'.
+    2026-12-02 (tag battfast): connect timeout 4 s x 3 -> 1.5 s x 2, stop after 3 readings (was 8, up to 4 s)."""
     host, _, port = ip.partition(':')
     sock, err = None, None
     for _ in range(tries):
         try:
-            sock = socket.create_connection((host, int(port or 23)), timeout=4)
+            sock = socket.create_connection((host, int(port or 23)), timeout=1.5)
             break
         except OSError as e:
             err = e
@@ -77,7 +79,7 @@ def read_drone(ip, tries=3):
     sock.settimeout(0.2)
     parser, volts, armed, t0 = msp.FrameParser(), [], None, time.time()
     try:
-        while time.time() - t0 < 4 and len(volts) < 8:
+        while time.time() - t0 < 2.0 and len(volts) < 3:
             sock.sendall(msp.request(msp.MSP_ANALOG))
             sock.sendall(msp.request(msp.MSP_STATUS))
             try:
@@ -103,11 +105,14 @@ def main():
     ap.add_argument('--ip', action='append', default=[], help='drone IP or IP:port (repeatable); skips the scan')
     ap.add_argument('--config', default=os.environ.get('SWARM_HARDWARE_CONFIG', DEFAULT_CONFIG))
     ap.add_argument('--watch', action='store_true', help='repeat every 5 s')
+    ap.add_argument('--scan', action='store_true', help='also scan the Wi-Fi subnet for Plutos not in hardware.yaml (slow)')
     a = ap.parse_args()
     names, cells = config_drones(a.config)
     while True:
         if a.ip:
             ips = list(dict.fromkeys(a.ip))
+        elif not a.scan and names:                       # default (2026-12-02): only the configured drones, no scan
+            ips = list(names)
         else:
             net = local_subnet()
             ssid = subprocess.run(['iwgetid', '-r'], capture_output=True, text=True).stdout.strip() or '?'
@@ -123,8 +128,9 @@ def main():
             ips = list(dict.fromkeys(found + list(names)))
         if not ips:
             print('no drones found: are they switched on and on the same Wi-Fi (2.4 GHz)?')
-        for ip in ips:
-            v, armed, note = read_drone(ip)
+        with ThreadPoolExecutor(max(1, len(ips))) as pool:       # all drones at once (was one after another)
+            results = list(pool.map(read_drone, ips))
+        for ip, (v, armed, note) in zip(ips, results):
             name = names.get(ip, 'not in hardware.yaml')
             if v is None:
                 print(f'  {ip:15s} {name:22s}  -- {note}')

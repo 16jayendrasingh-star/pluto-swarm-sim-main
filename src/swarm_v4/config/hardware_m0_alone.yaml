@@ -20,6 +20,8 @@ arena:                           # world frame: origin = centre of the floor, x 
 
 drones:                          # one entry per drone, ids D1..Dn (n = number of entries)
   D1:   # *** the MARKER-0 drone (old D1, MAC 2c:f4:32:51:a9:69) flown alone (this file only). Same as D3 in hardware.yaml ***
+    # 2026-12-02 06:5x (tag m4p20) on request: 1612 -> 1632 (+20 lift-off margin over the fitted need; 065326 hopped 0.06-0.14 m for 4.5 s at 1578-1602 (resting 4.076 V, no full-pack +20) -> IDENTITY_MISMATCH)
+    # 2026-12-02 05:5x (tag m4fit) on request after ONE motor was replaced: base 1650 -> 1612, slope 220 kept; fit of the 2 new-motor solo hovers 054331 + 054451 (3.88-4.11 V, 92 s, sd 7; 054146 hand-pushed, excluded); old line ran 33-43 over the need -> bobbing
     # 2026-12-01 on request (tag m0margin_150105): 1605 + 267 -> 1630 + 220 x (4.13 - V): ~+22 above the steady-hover need at 4.0 V like marker 3 (need ~1637 at 4.00 V; old line +3, -9 at 4.10); boost is 0 since 14h; slope from only 3 flights
     # hover fitted 2026-12-01 by fit_hover_throttle.py: 1605 + 267 x (4.13 - V), 8 flights, sd 13 counts (was 1597 + 294)
     # 2026-12-01 tuned on request: 1614 + 254 -> 1629 + 238 x (4.13 - V) (12 newest flights 3.81-4.29 V, sd 15; old line 5-21 counts short)
@@ -44,7 +46,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     marker_yaw_offset_deg: -90.0  # CONFIRMED in flight 172345/172432 (tilt->motion -15/-6 deg). 0 -> -90 (2026-11-29): with 0 its tilt->motion angle was -82/-83/-88/-52 deg
                                   # (live_..._011926/012240/012355/012414) and with 180 it was +79 (002204 = -101): every
                                   # correction went ~90 deg sideways -> the slide / fly-away of all 20 flights. UNVERIFIED in flight.
-    hover_throttle: 1650   # 1607 -> 1623: +16 short on fresh packs, 3-drone hover live_20261129_184057          # 1595 -> 1607 (2026-11-29): +12/+13 counts short in live_..._172345 / 172432. Slope 220 copied
+    hover_throttle: 1632   # 1607 -> 1623: +16 short on fresh packs, 3-drone hover live_20261129_184057          # 1595 -> 1607 (2026-11-29): +12/+13 counts short in live_..._172345 / 172432. Slope 220 copied
     liftoff_boost_counts: 0       # 2026-12-01 14h OFF on request (was 40: its fade caused sinks 6-8 s after lift-off; line refit instead). Before: on request (marker 0): sat on the floor at 4.2 V, live_20261201_090036
     liftoff_boost_s: 3.0
     liftoff_boost_fade_s: 3.0

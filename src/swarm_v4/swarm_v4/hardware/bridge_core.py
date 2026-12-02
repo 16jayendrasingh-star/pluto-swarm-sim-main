@@ -195,6 +195,57 @@ class LineVoltage:
         return new
 
 
+class LowPackOffset:
+    """Per-drone low-pack throttle offset (2026-12-02). While disarmed, remembers the latest RAW per-cell reading
+    (the resting pack voltage). At arming that value is latched: below low_pack_below_v the drone gets
+    low_pack_counts + low_pack_counts_per_volt * (low_pack_below_v - V_rest) extra throttle counts for the whole flight
+    (constant, no fade); at or above the threshold, or with low_pack_below_v None, nothing changes. Reset on disarm.
+    The post-arm reading jump (+0.02..0.12 V) does not matter: the decision uses the pre-arm value.
+    FULL-PACK branch (2026-12-02, tag fullpack): resting V >= full_pack_above_v -> +full_pack_counts for the whole flight
+    (same latch / no fade / reset on disarm). It cancels the controller's -20 take-off offset on full packs, where the hover
+    line is only ~+15 over the need (marker 2 hopped 4 s, live_20261202_050045); in hover the integrator removes it."""
+
+    MAX_COUNTS = 120
+
+    def __init__(self, drones_cfg: dict):
+        self.cfg = {}
+        self.full = {}
+        for d, c in drones_cfg.items():
+            knee = c.get('low_pack_below_v')
+            if knee is not None:
+                self.cfg[d] = (float(knee), float(c.get('low_pack_counts', 0) or 0),
+                               float(c.get('low_pack_counts_per_volt', 0.0) or 0.0))
+            top, add = c.get('full_pack_above_v'), c.get('full_pack_counts', 0) or 0
+            if top is not None and add:
+                self.full[d] = (float(top), float(add))
+        self.v_rest = {}
+        self.latched = {}
+
+    def update(self, d, v_raw, armed):
+        """Call with every telemetry sample (raw per-cell volts or None). Returns the active offset in counts."""
+        if d not in self.cfg and d not in self.full:
+            return 0
+        if not armed:
+            self.latched.pop(d, None)
+            if v_raw is not None and 2.5 < v_raw < 4.5:
+                self.v_rest[d] = float(v_raw)
+            return 0
+        if d not in self.latched:
+            v = self.v_rest.get(d)
+            extra = 0.0
+            if v is not None and d in self.cfg:
+                knee, base, slope = self.cfg[d]
+                if v < knee:
+                    extra = min(base + slope * (knee - v), self.MAX_COUNTS)
+            if v is not None and d in self.full and v >= self.full[d][0]:
+                extra = self.full[d][1]
+            self.latched[d] = int(round(extra))
+        return self.latched[d]
+
+    def counts(self, d):
+        return self.latched.get(d, 0)
+
+
 class LiftoffBoost:
     """Per-drone lift-off throttle boost (2026-12-01). Starts at the first throttle above lift_threshold while armed,
     held for liftoff_boost_s, then faded linearly to 0 over liftoff_boost_fade_s; reset when disarmed."""
