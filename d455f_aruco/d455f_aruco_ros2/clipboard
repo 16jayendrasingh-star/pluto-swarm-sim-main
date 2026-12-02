@@ -1,0 +1,34 @@
+.
+├── 69-d455f-aruco.rules
+├── ARUCO_LOCALIZATION.md
+├── aruco_markers
+├── clipboard
+├── d455f_aruco_kalman.py
+├── d455f_aruco_localization.py
+├── d455f_aruco_localization.py.bak_20261129
+├── d455f_aruco_raw.py
+├── d455f_aruco_swarm.py
+├── d455f_aruco_swarm.py.bak_20261129
+├── d455f_aruco_swarm.py.bak_20261129_b
+├── d455f_aruco_swarm.py.bak_detect_055316
+├── d455f_aruco_swarm.py.bak_m4cam_000745
+├── d455f_aruco_swarm.py.bak_tiny_001437
+├── d455f_aruco_swarm.py.detect_changes_reverted
+├── drone_pose_reports.py
+├── drone_pose_ros.py
+├── kalman_compare.py
+├── latency_metrics.py
+├── __pycache__
+├── README.md
+├── realsense_aruco_json.py
+├── realsense_box_json.py
+├── realsense_gravity_alignment.py
+├── requirements.txt
+├── ros2
+├── run_tracker.sh
+├── run_tracker.sh.bak_m4cam_000745
+├── setup.sh
+├── subscribe_markers.py
+└── swarm_world.py
+
+4 directories, 28 files

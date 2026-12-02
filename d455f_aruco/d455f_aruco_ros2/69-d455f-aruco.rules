@@ -1,0 +1,3 @@
+# RealSense D455f USB transport (8086:0b5c), as listed by librealsense.
+# uaccess grants the active local session access. The video group supports remote/headless use.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="8086", ATTR{idProduct}=="0b5c", MODE="0660", GROUP="video", TAG+="uaccess"

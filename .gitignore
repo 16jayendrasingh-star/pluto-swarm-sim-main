@@ -39,7 +39,14 @@ Drone_Battery_Modelling.zip
 Drone_Battery_Modelling/
 
 
-# D455 ArUco tracker (separate repo, copied by USB into <repo>/d455f_aruco/d455f_aruco_ros2; venv/build are per-machine).
-# Only the COLCON_IGNORE marker is committed: it keeps the main `colcon build` out of the tracker folder.
-d455f_aruco/*
-!d455f_aruco/COLCON_IGNORE
+# D455 ArUco tracker: SOURCE is committed (2026-12-03, was ignored -> missing on other PCs) in
+# <repo>/d455f_aruco/d455f_aruco_ros2. Per-machine parts stay out: its venv and ROS build/install/log (they hold this
+# PC's absolute paths; setup_new_pc.sh recreates them). d455f_aruco/COLCON_IGNORE keeps the main `colcon build` out.
+d455f_aruco/d455f_aruco_ros2/.venv*/
+d455f_aruco/d455f_aruco_ros2/ros2/build*/
+d455f_aruco/d455f_aruco_ros2/ros2/install*/
+d455f_aruco/d455f_aruco_ros2/ros2/log*/
+d455f_aruco/d455f_aruco_ros2/logs/
+d455f_aruco/**/__pycache__/
+d455f_aruco/**/*.bak_*
+d455f_aruco/**/*.detect_changes_reverted
