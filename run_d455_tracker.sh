@@ -12,6 +12,7 @@
 #   --mount-default ...   report the drone centre: MARKER_LIFT metres below the marker (hardware.yaml
 #                         marker.height_above_com_m), so the tracker also publishes the body yaw
 # Keep the floor clear (or just the drone sitting still) during the ~8 s floor calibration at start-up.
+# Every start first runs the tape calibration (~5 s, see TAPE_CAL below): keep the tape square visible.
 set -eo pipefail
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # Tracker folder (2026-12-03, portable): <this repo>/d455f_aruco/d455f_aruco_ros2, else the old ~/d455f_aruco/d455f_aruco_ros2;
@@ -79,6 +80,30 @@ for d in (yaml.safe_load(open(sys.argv[1])).get('drones') or {}).values():
         print(int(d['marker_id']), float(d.get('marker_yaw_offset_deg', 0.0)))
 PY
 )
+fi
+# 2026-12-03 (on request): TAPE CALIBRATION on every start, so the flight (0,0) is the tape-square centre and +x runs
+# along the tape. Two steps, so the result is in the tracker's OWN floor frame of this run:
+#   1. now, camera still free: tools/show_centres.py --measure-only finds the tape (white or black) corners (~5 s);
+#   2. in the background: once the tracker logs "Floor saved" (~8 s after it starts), --from-tracker turns those corners
+#      into the tracker's floor frame and, if the origin moved > 0.5 cm / 0.2 deg, rewrites camera.mount_x_m /
+#      mount_y_m / mount_yaw_deg in every hardware*.yaml (backups .bak_tapeorigin_*). Wait for
+#      "=== TAPE ORIGIN SET ===" before launching the mission (the bridge reads hardware.yaml at launch).
+# TAPE_CAL=0 skips it; TAPE_CAL_STRICT=1 refuses to start when the tape cannot be seen; TAPE_COLOUR=white|black|auto.
+# A picture of every check: ~/swarm_hw_logs/tape_cal/
+if [[ "${TAPE_CAL:-1}" == 1 ]]; then
+    TAPE_PY="$TRACKER_DIR/.venv_jazzy/bin/python"; [[ -x "$TAPE_PY" ]] || TAPE_PY="$TRACKER_DIR/.venv/bin/python"
+    TAPE_TOOL="$REPO/tools/show_centres.py"
+    TAPE_JSON="$HOME/swarm_hw_logs/tape_cal/tape_$(date +%Y%m%d_%H%M%S).json"
+    mkdir -p "$(dirname "$TAPE_JSON")"
+    echo "=== tape calibration step 1: measuring the tape square (TAPE_CAL=0 to skip) ==="
+    if "$TAPE_PY" "$TAPE_TOOL" --measure-only "$TAPE_JSON" --config "$HW_CONFIG" --tape "${TAPE_COLOUR:-auto}"; then
+        "$TAPE_PY" "$TAPE_TOOL" --from-tracker "$TAPE_JSON" --config "$HW_CONFIG" --tracker-log-dir "$PWD/logs" \
+            --wait-s 120 2>&1 | sed -u 's/^/[tape-cal] /' &
+    else
+        echo "!!! TAPE CALIBRATION FAILED (tape not seen): keeping the previous mount_x_m / mount_y_m / mount_yaw_deg !!!" >&2
+        [[ "${TAPE_CAL_STRICT:-0}" == 1 ]] && { echo "TAPE_CAL_STRICT=1: tracker not started" >&2; exit 3; }
+    fi
+    sleep 1   # let the camera be released before the tracker opens it
 fi
 exec "${TRACKER_CMD[@]}" --ros --output-mode raw --long-range "${EXTRA[@]}" \
     --floor-height-hint "$CAMERA_HEIGHT" --ids "${TRACKER_IDS[@]}" \

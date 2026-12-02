@@ -157,10 +157,10 @@ camera:
   allow_nominal_intrinsics: false  # true = fly without a calibration on a nominal lens model (positions biased)
                                  # (or leave false and start with skip_calibration:=true / SKIP_CAMERA_CALIBRATION=true)
   nominal_hfov_deg: 90.0         # RealSense D455 RGB (Logitech C920: 70.4)
-  mount_x_m: 0.24                # 2026-11-30: tape square centre is 0.24 m image-left / 0.05 m image-up of the point under the
-  mount_y_m: -0.05               # camera (tape x -1.77..+1.29, y -1.47..+1.57 in the tracker frame) -> origin = square centre
+  mount_x_m: -0.076   # 2026-12-03 01:28 show_centres.py (tracker floor aruco_swarm_raw_20261203_012827_163745.log): flight (0,0) = white tape centre, +x along the tape
+  mount_y_m: -0.077   # 2026-12-03 01:28 show_centres.py (tracker floor aruco_swarm_raw_20261203_012827_163745.log): flight (0,0) = white tape centre, +x along the tape
   mount_height_m: 2.922           # 2026-12-02 22:33 calibrate_d455.py: floor fit 2.922 m (was 2.94). MEASURED again 2026-11-30 (depth floor fit 2.804 m, axis 0.4 deg from vertical); was 2.768
-  mount_yaw_deg: 0.0             # 0: image right = world +x and image up = world +y
+  mount_yaw_deg: 1.664   # 2026-12-03 01:28 show_centres.py (tracker floor aruco_swarm_raw_20261203_012827_163745.log): flight (0,0) = white tape centre, +x along the tape
   mount_tilt_deg: [-1.76, -5.25]   # 2026-12-02 22:33 calibrate_d455.py: axis 5.53 deg from straight down (was [9.72, 7.03] = 12.0 deg, before the camera move). MEASURED: optical axis 12.0 deg from straight down; was [0, 0]
   assumed_latency_s: 0.10        # capture -> arrival when the page cannot give a trustworthy capture time
   max_frame_age_s: 0.5           # older frames are dropped

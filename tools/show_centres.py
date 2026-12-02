@@ -6,15 +6,19 @@ Run it with the tracker STOPPED (the D455 can only be opened by one program), us
     d455f_aruco/d455f_aruco_ros2/.venv_jazzy/bin/python tools/show_centres.py      (from the repo root)
 
 Marks on the picture:
-    RED cross        centre of the white tape square (its diagonals)
+    RED cross        centre of the tape square, white or black (--tape), from its diagonals
     GREEN X          point on the floor directly below the camera lens (from the depth floor fit)
     BLUE square      centre of the image (640, 360)
-    MAGENTA circle   flight system origin (0, 0) = under-lens point - (mount_x_m, mount_y_m) from hardware.yaml
+    MAGENTA circle   flight system origin (0, 0) with its +x / +y axes, from mount_x_m / mount_y_m / mount_yaw_deg
+--write  measures 40 frames and writes those three values into every hardware*.yaml next to --config (backups
+         .bak_tapeorigin_HHMMSS) so the flight (0,0) is the tape centre and +x runs along the tape. Stop the tracker
+         first, restart it afterwards. The tracker's frame: origin under the lens, x = image right, tilt removed by its
+         own floor fit (swarm_world.plane_pose), so these three numbers are all that place it on the tape.
 Keys: q / Esc quit, s save a PNG next to this script's working folder, p pause.
 --once grabs ~2 s, prints the numbers, saves show_centres.png and exits (no window).
-Floor coordinates: +x = image right, +y = image up (mount_yaw_deg 0), in metres.
+Tracker floor frame: +x = image right, +y = image up; flight frame = rotate by mount_yaw_deg, add mount_x/y.
 """
-import argparse, os, time
+import argparse, json, os, time
 import numpy as np, cv2, yaml
 import pyrealsense2 as rs
 
@@ -22,7 +26,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CFG = os.path.join(HERE, '..', 'src', 'swarm_v4', 'config', 'hardware.yaml')
 
 
-def floor_plane(dep, K, step=8):
+def floor_plane(dep, K, step=6, iters=300, tol=0.02, seed=0):
+    """Dominant floor plane (unit normal towards the floor, distance from the lens), RANSAC then least squares.
+    RANSAC (like the tracker's own floor fit) so a person, chair or drone in view does not tilt the plane."""
     fx, fy, cx, cy = K
     H, W = dep.shape
     z = dep[::step, ::step]
@@ -31,22 +37,53 @@ def floor_plane(dep, K, step=8):
     if m.sum() < 500:
         return None
     P = np.stack([(uu[m] - cx) / fx * z[m], (vv[m] - cy) / fy * z[m], z[m]], 1)
-    keep = np.ones(len(P), bool)
-    for _ in range(6):
+    rng = np.random.default_rng(seed)
+    best, best_n = None, 0
+    for _ in range(iters):
+        a, b, c = P[rng.choice(len(P), 3, replace=False)]
+        n = np.cross(b - a, c - a)
+        if np.linalg.norm(n) < 1e-9:
+            continue
+        n /= np.linalg.norm(n)
+        if abs(n[2]) < 0.8:                      # the floor faces the camera within ~37 deg
+            continue
+        k = np.abs((P - a) @ n) < tol
+        if k.sum() > best_n:
+            best, best_n = k, int(k.sum())
+    if best is None:
+        return None
+    keep = best
+    for _ in range(3):
         Q = P[keep]
         c0 = Q.mean(0)
         n = np.linalg.svd(Q - c0, full_matrices=False)[2][2]
         n = n if n[2] > 0 else -n
-        keep = np.abs((P - c0) @ n) < 0.03
+        keep = np.abs((P - c0) @ n) < tol
     return n, float(c0 @ n)
 
 
-def tape_lines(img):
-    """Fit the 4 sides of the white tape square. Returns corners tl, tr, br, bl in pixels, or None."""
+def tape_mask(img, colour):
+    """Tape pixels: WHITE = brighter than the local floor and unsaturated; BLACK = darker than the local floor."""
     g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     s = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[..., 1]
     bg = cv2.medianBlur(g, 31).astype(np.int16)
-    white = (((g.astype(np.int16) - bg) > 18) & (s < 70)).astype(np.uint8) * 255
+    d = g.astype(np.int16) - bg
+    m = ((d > 18) & (s < 70)) if colour == 'white' else ((d < -30) & (g < 90))
+    return m.astype(np.uint8) * 255
+
+
+def tape_square(img, colour='auto'):
+    """Corners tl, tr, br, bl (pixels) of the tape square, white or black ('auto' tries white, then black)."""
+    for c in (('white', 'black') if colour == 'auto' else (colour,)):
+        C = tape_lines(tape_mask(img, c))
+        if C is not None:
+            return C, c
+    return None, None
+
+
+def tape_lines(white):
+    """Fit the 4 sides of the tape square in a binary mask. Returns corners tl, tr, br, bl in pixels, or None."""
+    g = white
     segs = cv2.HoughLinesP(white, 1, np.pi / 360, 80, minLineLength=150, maxLineGap=40)
     if segs is None:
         return None
@@ -131,13 +168,156 @@ def diag_centre(C):
     return tl + t[0] * (br - tl)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--config', default=DEFAULT_CFG, help='hardware.yaml with camera mount_x_m / mount_y_m')
-    ap.add_argument('--once', action='store_true', help='measure, print, save show_centres.png and exit')
-    args = ap.parse_args()
+def write_mount(paths, mx, my, yaw, note):
+    """Replace camera.mount_x_m / mount_y_m / mount_yaw_deg values in each yaml (text edit, comments kept elsewhere)."""
+    import re, shutil
+    tag = time.strftime('%H%M%S')
+    for p in paths:
+        shutil.copy2(p, f'{p}.bak_tapeorigin_{tag}')
+        t = open(p).read()
+        for key, val in (('mount_x_m', mx), ('mount_y_m', my), ('mount_yaw_deg', yaw)):
+            t, n = re.subn(rf'^(\s*{key}:\s*)[-+0-9.eE]+[^\n]*$', lambda m: f'{m.group(1)}{val:.3f}   # {note}', t,
+                           count=1, flags=re.M)
+            if n != 1:
+                raise SystemExit(f'{p}: {key} not found, nothing written for this file')
+        open(p, 'w').write(t)
+        print('  wrote', p)
+
+
+def tape_in_floor_frame(corners_px, K, up, height):
+    """Tape centre (m), rotation (rad) and sides (m) in a floor frame built EXACTLY like the tracker's
+    (swarm_world.plane_pose): up = floor normal pointing to the camera (camera optical axes), origin = foot of the
+    perpendicular from the lens, x = image-right projected on the floor, y = up x right (= image up)."""
+    fx, fy, cx, cy = K
+    up = np.asarray(up, float); up /= np.linalg.norm(up)
+    right = np.array([1., 0, 0]) - up[0] * up; right /= np.linalg.norm(right)
+    R = np.column_stack((right, np.cross(up, right), up))
+    T = -height * up
+
+    def floor_xy(u, v):
+        r = np.array([(u - cx) / fx, (v - cy) / fy, 1.0])
+        P = r * (T @ up) / (r @ up)
+        return (R.T @ (P - T))[:2]
+    F = [floor_xy(*c) for c in corners_px]                       # tl, tr, br, bl
+    tl, tr, br, bl = [np.asarray(c, float) for c in corners_px]
+    A = np.array([br - tl, -(bl - tr)]).T
+    dg = tl + np.linalg.solve(A, tr - tl)[0] * (br - tl)           # centre = crossing of the diagonals (pixels)
+    tc = floor_xy(*dg)
+    angs = [np.arctan2(*(F[1] - F[0])[::-1]), np.arctan2(*(F[2] - F[3])[::-1]),
+            np.arctan2(*(F[0] - F[3])[::-1]) - np.pi / 2, np.arctan2(*(F[1] - F[2])[::-1]) - np.pi / 2]
+    rot = float(np.arctan2(np.mean(np.sin(angs)), np.mean(np.cos(angs))))
+    sides = np.array([np.linalg.norm(F[i] - F[(i + 1) % 4]) for i in range(4)])
+    return tc, rot, sides
+
+
+def update_mount(args, corners_px, K, up, height, colour, source):
+    """Write mount_x_m / mount_y_m / mount_yaw_deg (all hardware*.yaml next to --config) so the flight (0,0) is the
+    tape centre and +x runs along the tape, unless that moves the origin less than --min-change-cm/-deg."""
+    import glob
+    tc, rot, side = tape_in_floor_frame(corners_px, K, up, height)
+    if np.ptp(side) > 0.10:
+        print(f'tape sides {side.round(3)} m differ by > 10 cm: wrong lines? nothing written.')
+        raise SystemExit(3)
     cam = (yaml.safe_load(open(args.config)) or {}).get('camera', {})
     mx, my = float(cam.get('mount_x_m', 0.0)), float(cam.get('mount_y_m', 0.0))
+    yaw = np.radians(float(cam.get('mount_yaw_deg', 0.0)))
+    yaw_new = -rot
+    Rn = np.array([[np.cos(yaw_new), -np.sin(yaw_new)], [np.sin(yaw_new), np.cos(yaw_new)]])
+    Ro = np.array([[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]])
+    off = -Rn @ tc
+    print(f'[{source}] camera {height:.3f} m, axis {np.degrees(np.arccos(abs(up[2]) / np.linalg.norm(up))):.2f} deg from vertical; '
+          f'{colour} tape centre {tc[0]*100:+.1f}, {tc[1]*100:+.1f} cm from under-lens, turned {np.degrees(rot):+.2f} deg, '
+          f'sides {side.round(3)} m')
+    print(f'new: mount_x_m {off[0]:+.3f}  mount_y_m {off[1]:+.3f}  mount_yaw_deg {np.degrees(yaw_new):+.3f}'
+          f'   (was {mx:+.3f} {my:+.3f} {np.degrees(yaw):+.3f})')
+    old_origin = Ro.T @ (-np.array([mx, my]))                       # old flight (0,0) in the floor frame
+    moved = np.linalg.norm(Rn @ old_origin + off)
+    dyaw = abs((np.degrees(yaw_new - yaw) + 180) % 360 - 180)
+    if moved * 100 < args.min_change_cm and dyaw < args.min_change_deg:
+        print(f'ALREADY ALIGNED: the old flight (0,0) is {moved*100:.1f} cm / {dyaw:.2f} deg from the tape centre '
+              f'(limits {args.min_change_cm} cm / {args.min_change_deg} deg); yaml files not changed.')
+        return False
+    print(f'flight (0,0) moves {moved*100:.1f} cm, yaw {dyaw:.2f} deg -> writing')
+    note = (f'{time.strftime("%Y-%m-%d %H:%M")} show_centres.py ({source}): flight (0,0) = {colour} tape centre, '
+            f'+x along the tape')
+    write_mount(sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(args.config)), 'hardware*.yaml'))),
+                off[0], off[1], np.degrees(yaw_new), note)
+    return True
+
+
+def tracker_floor(log_dir, after, wait_s):
+    """Wait for the tracker started after `after` (unix s) to save its floor; return (up, height, log file)."""
+    import ast, glob
+    t_end = time.time() + wait_s
+    while time.time() < t_end:
+        logs = [f for f in glob.glob(os.path.join(log_dir, 'aruco_swarm*_*.log')) if os.path.getmtime(f) >= after - 1
+                and os.path.getctime(f) >= after - 5]
+        for f in sorted(logs, key=os.path.getctime, reverse=True)[:1]:
+            with open(f, errors='replace') as fh:
+                for line in fh:
+                    if "'world_valid': True" not in line or "'floor'" not in line:
+                        continue
+                    try:
+                        ev = ast.literal_eval(line[line.index('{'):].strip())
+                    except (ValueError, SyntaxError):
+                        continue
+                    fl = ev.get('floor') or {}
+                    if fl.get('normal') and fl.get('height_m') and 'Floor saved' in str(ev.get('calibration_detail', '')):
+                        return np.array(fl['normal'], float), float(fl['height_m']), f
+        time.sleep(1.0)
+    return None
+
+
+def from_tracker(args):
+    m = json.load(open(args.from_tracker))
+    print(f'waiting up to {args.wait_s:g} s for the tracker floor calibration (log folder {args.tracker_log_dir}) ...',
+          flush=True)
+    got = tracker_floor(args.tracker_log_dir, m['t_unix'], args.wait_s)
+    if got is None:
+        print('!!! TAPE ORIGIN NOT SET: no "Floor saved" from the tracker in time; previous mount values kept !!!')
+        raise SystemExit(3)
+    up, height, f = got
+    own = m.get('own_floor') or {}
+    if own:
+        tc_own, _, _ = tape_in_floor_frame(m['corners_px'], m['K'], own['up'], own['height_m'])
+        tc_trk, _, _ = tape_in_floor_frame(m['corners_px'], m['K'], up, height)
+        print(f'(tracker floor vs this script\'s floor fit: tape centre differs {np.linalg.norm(tc_own - tc_trk)*100:.1f} cm)')
+    update_mount(args, np.array(m['corners_px']), m['K'], up, height, m.get('colour', '?'),
+                 f'tracker floor {os.path.basename(f)}')
+    print('=== TAPE ORIGIN SET: flight (0,0) = tape centre for this tracker run. You can launch the mission now. ===',
+          flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--config', default=DEFAULT_CFG, help='hardware.yaml with camera mount_x_m / mount_y_m / mount_yaw_deg')
+    ap.add_argument('--tape', default='auto', choices=('auto', 'white', 'black'), help='colour of the marked square')
+    ap.add_argument('--once', action='store_true', help='measure, print, save show_centres.png and exit')
+    ap.add_argument('--write', action='store_true',
+                    help='average 40 frames and write mount_x_m / mount_y_m / mount_yaw_deg so that the flight (0,0) is '
+                         'the tape centre and +x runs along the tape, into hardware*.yaml next to --config '
+                         '(each file backed up as .bak_tapeorigin_HHMMSS)')
+    ap.add_argument('--min-change-cm', type=float, default=0.5,
+                    help='--write: leave the yaml files alone if the origin moves less than this (default 0.5 cm)')
+    ap.add_argument('--min-change-deg', type=float, default=0.2,
+                    help='--write: ... and the yaw changes less than this (default 0.2 deg)')
+    ap.add_argument('--record-dir', default=os.path.expanduser('~/swarm_hw_logs/tape_cal'),
+                    help='--write: save a picture of each check here')
+    ap.add_argument('--measure-only', metavar='JSON',
+                    help='with --write: only measure the tape corners (camera free) and save them to JSON')
+    ap.add_argument('--from-tracker', metavar='JSON',
+                    help='no camera: wait for the tracker to save its floor (its log), then place the flight (0,0) on '
+                         'the tape centre measured by --measure-only, in the tracker\'s own floor frame')
+    ap.add_argument('--tracker-log-dir', default='logs', help='--from-tracker: the tracker\'s log folder (its cwd/logs)')
+    ap.add_argument('--wait-s', type=float, default=120.0, help='--from-tracker: give up after this long')
+    args = ap.parse_args()
+    if args.from_tracker:
+        return from_tracker(args)
+    if args.measure_only:
+        args.write = True
+    cam = (yaml.safe_load(open(args.config)) or {}).get('camera', {})
+    mx, my = float(cam.get('mount_x_m', 0.0)), float(cam.get('mount_y_m', 0.0))
+    yaw = np.radians(float(cam.get('mount_yaw_deg', 0.0)))
 
     pipe, cfg = rs.pipeline(), rs.config()
     cfg.enable_stream(rs.stream.color, 1280, 720, rs.format.bgr8, 15)
@@ -151,9 +331,10 @@ def main():
     intr = prof.get_stream(rs.stream.color).as_video_stream_profile().get_intrinsics()
     K = (intr.fx, intr.fy, intr.ppx, intr.ppy)
     fx, fy, cx, cy = K
-    plane, corners, tc_s, depths = None, None, None, []
+    plane, corners, depths, samples = None, None, [], []
     t_plane, paused, frames, t0 = 0.0, False, 0, time.time()
-    if not args.once:
+    gui = not (args.once or args.write)
+    if gui:
         cv2.namedWindow('centres', cv2.WINDOW_NORMAL)
     try:
         while True:
@@ -168,28 +349,35 @@ def main():
             if time.time() - t_plane > 1.0 and len(depths) >= 4:
                 plane = floor_plane(np.median(np.stack(depths), 0), K) or plane
                 t_plane = time.time()
-            C = tape_lines(img)
+            C, colour = tape_square(img, args.tape)
             if C is not None:
-                corners = C if corners is None else 0.7 * corners + 0.3 * C
+                corners = C if corners is None or args.write else 0.7 * corners + 0.3 * C
             vis = img.copy()
             H, W = img.shape[:2]
             lines = []
             cv2.drawMarker(vis, (W // 2, H // 2), (255, 0, 0), cv2.MARKER_SQUARE, 26, 2)
             if plane is not None:
                 n, D = plane
+                # same floor frame as the tracker (swarm_world.plane_pose): origin under the lens, x = image right
                 nad = n * D
                 ex = np.array([1., 0, 0]) - n * n[0]; ex /= np.linalg.norm(ex)
                 ey = np.cross(n, ex); ey = ey if ey @ np.array([0, -1, 0]) > 0 else -ey
                 to3 = lambda u, v: (lambda r: r * D / (r @ n))(np.array([(u - cx) / fx, (v - cy) / fy, 1.0]))
                 to2 = lambda P: np.array([(P - nad) @ ex, (P - nad) @ ey])
+                from2 = lambda q: nad + ex * q[0] + ey * q[1]
                 topx = lambda P: (int(round(fx * P[0] / P[2] + cx)), int(round(fy * P[1] / P[2] + cy)))
+                Rw = np.array([[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]])   # tracker -> flight
+                to_world = lambda q: Rw @ q + np.array([mx, my])
+                from_world = lambda w: Rw.T @ (np.asarray(w) - np.array([mx, my]))
                 cv2.drawMarker(vis, topx(nad), (0, 200, 0), cv2.MARKER_TILTED_CROSS, 50, 3)
-                org = nad - ex * mx - ey * my
-                cv2.circle(vis, topx(org), 14, (255, 0, 255), 3)
-                lines.append(f'camera {D:.3f} m above floor, tilt {np.degrees(np.arccos(n[2])):.2f} deg')
-                img_c = to2(to3(W / 2, H / 2))
-                lines.append(f'image centre    vs under-lens: x {img_c[0]*100:+5.1f} cm  y {img_c[1]*100:+5.1f} cm')
-                lines.append(f'flight (0,0)    vs under-lens: x {-mx*100:+5.1f} cm  y {-my*100:+5.1f} cm  (yaml mount {mx:+.2f},{my:+.2f})')
+                o = topx(from2(from_world([0, 0])))
+                cv2.circle(vis, o, 14, (255, 0, 255), 3)
+                cv2.arrowedLine(vis, o, topx(from2(from_world([0.5, 0]))), (255, 0, 255), 2, tipLength=.15)
+                cv2.arrowedLine(vis, o, topx(from2(from_world([0, 0.5]))), (255, 0, 255), 2, tipLength=.15)
+                cv2.putText(vis, '+x', topx(from2(from_world([0.58, 0]))), cv2.FONT_HERSHEY_SIMPLEX, .6, (255, 0, 255), 2)
+                cv2.putText(vis, '+y', topx(from2(from_world([0, 0.58]))), cv2.FONT_HERSHEY_SIMPLEX, .6, (255, 0, 255), 2)
+                lines.append(f'camera {D:.3f} m above floor, tilt {np.degrees(np.arccos(n[2])):.2f} deg (tracker removes it)')
+                lines.append(f'yaml: mount_x_m {mx:+.3f}  mount_y_m {my:+.3f}  mount_yaw_deg {np.degrees(yaw):+.2f}')
                 if corners is not None:
                     for i in range(4):
                         cv2.line(vis, tuple(corners[i].astype(int)), tuple(corners[(i + 1) % 4].astype(int)), (0, 0, 255), 2)
@@ -198,21 +386,62 @@ def main():
                     dg = diag_centre(corners)
                     cv2.drawMarker(vis, tuple(dg.astype(int)), (0, 0, 255), cv2.MARKER_CROSS, 60, 3)
                     tc = to2(to3(*dg))
-                    C3 = [to3(*c) for c in corners]
-                    sides = [np.linalg.norm(C3[i] - C3[(i + 1) % 4]) for i in range(4)]
-                    lines.append(f'TAPE CENTRE     vs under-lens: x {tc[0]*100:+5.1f} cm  y {tc[1]*100:+5.1f} cm  = {np.linalg.norm(tc)*100:.1f} cm')
-                    o = np.array([-mx, -my]) - tc
-                    lines.append(f'flight (0,0)    vs TAPE CENTRE: x {o[0]*100:+5.1f} cm  y {o[1]*100:+5.1f} cm  = {np.linalg.norm(o)*100:.1f} cm')
-                    lines.append(f'  -> to centre flights on the tape: mount_x_m {-tc[0]:+.2f}  mount_y_m {-tc[1]:+.2f}')
-                    lines.append(f'tape sides {", ".join(f"{s_:.2f}" for s_ in sides)} m')
+                    F = [to2(to3(*c)) for c in corners]                       # tl, tr, br, bl in the tracker frame
+                    sides = [np.linalg.norm(F[i] - F[(i + 1) % 4]) for i in range(4)]
+                    # tape rotation: mean direction of the 4 sides, each folded onto the +x axis
+                    angs = [np.arctan2(*(F[1] - F[0])[::-1]), np.arctan2(*(F[2] - F[3])[::-1]),
+                            np.arctan2(*(F[0] - F[3])[::-1]) - np.pi / 2, np.arctan2(*(F[1] - F[2])[::-1]) - np.pi / 2]
+                    rot = float(np.arctan2(np.mean(np.sin(angs)), np.mean(np.cos(angs))))
+                    samples.append((tc, rot, sides, np.array(corners)))
+                    w_c = to_world(tc)
+                    w_corn = [to_world(f) for f in F]
+                    lines.append(f'{colour} tape: sides {", ".join(f"{s_:.3f}" for s_ in sides)} m, turned {np.degrees(rot):+.2f} deg')
+                    lines.append(f'TAPE CENTRE in flight frame: x {w_c[0]*100:+5.1f} cm  y {w_c[1]*100:+5.1f} cm  (0 = aligned)')
+                    lines.append('tape corners in flight frame: ' + '  '.join(f'({c[0]:+.2f},{c[1]:+.2f})' for c in w_corn))
+                    lines.append(f'tape centre vs under-lens: x {tc[0]*100:+5.1f} cm  y {tc[1]*100:+5.1f} cm')
+                    yaw_new = -rot
+                    Rn = np.array([[np.cos(yaw_new), -np.sin(yaw_new)], [np.sin(yaw_new), np.cos(yaw_new)]])
+                    off = -Rn @ tc
+                    lines.append(f'  -> to align: mount_x_m {off[0]:+.3f}  mount_y_m {off[1]:+.3f}  mount_yaw_deg {np.degrees(yaw_new):+.2f}'
+                                 '   (run with --write)')
                 else:
-                    lines.append('tape square not found')
+                    lines.append('tape square not found (try --tape white / --tape black)')
             else:
                 lines.append('waiting for the depth floor fit ...')
-            legend = 'RED+ tape centre   GREEN x under lens   BLUE square image centre   MAGENTA o flight (0,0)'
+            legend = 'RED+ tape centre   GREEN x under lens   BLUE square image centre   MAGENTA o flight (0,0) + axes'
             for i, t in enumerate([legend] + lines):
                 cv2.putText(vis, t, (12, 26 + 24 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 4)
                 cv2.putText(vis, t, (12, 26 + 24 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+            if args.write:
+                if len(samples) >= 40:
+                    tcs = np.array([q[0] for q in samples]); rots = np.array([q[1] for q in samples])
+                    sd = tcs.std(0)
+                    side = np.median([q[2] for q in samples], 0)
+                    if sd.max() > 0.01 or np.degrees(rots.std()) > 0.5:
+                        print(f'tape measurement unsteady (sd {(sd*100).round(2)} cm, {np.degrees(rots.std()):.2f} deg): '
+                              'nothing written. Clear the tape edges and retry.')
+                        raise SystemExit(3)
+                    if np.ptp(side) > 0.10:
+                        print(f'tape sides {side.round(3)} m differ by > 10 cm: wrong lines? nothing written.')
+                        raise SystemExit(3)
+                    corners_med = np.median(np.stack([q[3] for q in samples]), 0)
+                    os.makedirs(args.record_dir, exist_ok=True)
+                    shot = os.path.join(args.record_dir, time.strftime('tape_cal_%Y%m%d_%H%M%S.png'))
+                    cv2.imwrite(shot, vis)
+                    print(f'tape seen in {len(samples)} frames (centre sd {(sd*1000).round(1)} mm), picture: {shot}')
+                    if args.measure_only:
+                        json.dump({'t_unix': time.time(), 'corners_px': corners_med.tolist(), 'K': list(K),
+                                   'colour': colour, 'own_floor': {'up': (-plane[0]).tolist(), 'height_m': plane[1]}},
+                                  open(args.measure_only, 'w'), indent=1)
+                        print('tape corners saved to', args.measure_only, '(the floor frame comes from the tracker next)')
+                        return
+                    update_mount(args, corners_med, K, -plane[0], plane[1], colour, 'own depth floor fit')
+                    print('Done. (If the tracker is already running, restart it.)')
+                    return
+                if time.time() - t0 > 40:
+                    print(f'only {len(samples)} good tape frames in 40 s (tape hidden / not in view?): nothing written.')
+                    raise SystemExit(3)
+                continue
             if args.once:
                 if time.time() - t0 > 3 and plane is not None:
                     cv2.imwrite('show_centres.png', vis)

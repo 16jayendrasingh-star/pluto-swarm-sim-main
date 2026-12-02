@@ -154,7 +154,7 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
 - Failsafe: `batt_land_v 3.50`, `batt_warn_v 3.60` (too low — see open issues).
 - Camera: D455 at **2.94 m** (moved 2026-12-02, was 2.80; calibrate_d455.py 22:33: floor fit 2.922 m, axis 5.53° from vertical,
   `mount_tilt_deg [-1.76, -5.25]` (was [9.72, 7.03]); **re-aimed 23:07 by the user: tracker floor fit 2.24° (was 5.66°), floor 2.925 m →
-  configs' tilt now STALE until calibrate_d455.py is rerun**; mount x/y (0.24, −0.05) NOT re-measured yet), ~90° HFOV. Markers
+  configs' tilt now STALE until calibrate_d455.py is rerun**; mount x/y/yaw set 2026-12-03 by `tools/show_centres.py --write` to −0.086 / −0.067 / +1.63° so flight (0,0) = tape-square centre, +x along the tape; **since 2026-12-03 `run_d455_tracker.sh` redoes this on EVERY start** (measures the tape corners before the tracker opens the camera, then places them in the tracker's own saved floor frame and rewrites the 3 values in all hardware*.yaml if > 0.5 cm / 0.2° off); wait for `=== TAPE ORIGIN SET ===` before launching; `TAPE_CAL=0` skips, `TAPE_CAL_STRICT=1` refuses to start without the tape), ~90° HFOV. Markers
   **58 mm** (all four, was 55), ids 2, 1, 3, **4**. `run_d455_tracker.sh` passes `--ids` from hardware.yaml, size 0.058, height hint
   2.94; `CORNER_SUBPIX=1` turns on sub-pixel corners (default off: offline xy scatter worse, size bias −1.5 %).
   Tags on the floor are only 11–12 px (2 px/cell) → decode 28–98 % (00:12, floor 2.934 m); with tiny-cells 100 % (00:15). `TINY_CELLS=1` (default) passes

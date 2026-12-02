@@ -13,9 +13,13 @@ for b in "${BAKS[@]}"; do
   if [ "${2:-}" = "--apply" ]; then
     [ -f "$f" ] && cp -p "$f" "$f.bak_undo_${TAG}"
     cp -p "$b" "$f"
+    # 2026-12-03: give the restored file the CURRENT time. With the backup's old mtime, `colcon build` (non-symlink
+    # install) saw the install copy as newer and kept the reverted code installed (centre_003755 revert -> stale install).
+    touch "$f"
     echo "restored $f"
   else
     echo "would restore $f"
   fi
 done
-[ "${2:-}" = "--apply" ] || echo "(dry run: add --apply to restore)"
+if [ "${2:-}" = "--apply" ]; then echo "now rebuild: colcon build --packages-select swarm_v4 --base-paths src"
+else echo "(dry run: add --apply to restore)"; fi
