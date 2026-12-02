@@ -21,6 +21,14 @@ SMALL_MARKER="${SMALL_MARKER:-1}"        # 1: 5.5 cm tag mode (centre ray + ster
 QUAD_TRACK="${QUAD_TRACK:-1}"            # 1: follow the tag's black square when its bits do not decode (blur)
 RGB_EXPOSURE="${RGB_EXPOSURE:-}"         # optional manual RGB exposure (SDK units) against prop-vibration blur
 RGB_GAIN="${RGB_GAIN:-}"                 # optional manual RGB gain (needs RGB_EXPOSURE)
+# Camera feed for the web dashboard (CAMERA FEED button): the tracker window image as a small JPEG, 4 Hz.
+# DASH_PREVIEW=0 turns it off; window mode only (--headless draws no image). Read by dashboard_node -p camera_jpeg:=...
+DASH_PREVIEW="${DASH_PREVIEW:-1}"
+if [[ "$DASH_PREVIEW" == 1 ]]; then
+    export D455_PREVIEW_JPEG="${D455_PREVIEW_JPEG:-/tmp/d455_preview.jpg}" D455_PREVIEW_HZ="${D455_PREVIEW_HZ:-4}"
+else
+    unset D455_PREVIEW_JPEG
+fi
 
 if [[ ! -r "$TRACKER_DIR/run_tracker.sh" ]]; then
     echo "D455f tracker not found in $TRACKER_DIR (set D455_TRACKER_DIR)" >&2; exit 2

@@ -10,6 +10,7 @@
   --cyan:#38BDF8; --em:#10B981; --amb:#F59E0B; --red:#EF4444; --txt:#E2E8F0; --mut:#7C8BA1; --dim:#46546A;
   --sans:"Inter","Segoe UI Variable","Segoe UI","SF Pro Display","Helvetica Neue",Ubuntu,"Noto Sans",Arial,sans-serif;
   --mono:"JetBrains Mono","SF Mono","Cascadia Mono","Consolas","DejaVu Sans Mono","Ubuntu Mono",monospace;
+  color-scheme:dark;   /* dark scrollbars / native controls (the launch log rendered white without it) */
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100vw;height:100vh;overflow:hidden;background:var(--bg);color:var(--txt);font-family:var(--sans);
@@ -139,7 +140,32 @@ select option,select optgroup{background:#0b1220}
 .ab:hover{background:rgba(239,68,68,.22)}
 #simState{font-size:11px;padding:0 16px 10px;color:var(--mut)}
 #console{display:none;margin:0 16px 10px;max-height:150px;overflow:auto;font-family:var(--mono);font-size:10px;line-height:1.45;
-  color:#93a4ba;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:8px;padding:6px 8px;white-space:pre-wrap;user-select:text}
+  color:#93a4ba;background:#05080e;border:1px solid var(--line);border-radius:8px;padding:6px 8px;white-space:pre-wrap;
+  overflow-wrap:anywhere;user-select:text}
+
+/* ---------------------------------------------------------------- hardware control (control:=true) */
+#hwState{font-size:11px;padding:0 16px 10px;color:var(--mut);line-height:1.6}
+.tag{font-size:9px;font-weight:700;letter-spacing:.12em;color:var(--mut);border:1px solid rgba(124,139,161,.35);border-radius:5px;padding:1px 6px}
+#hwFlies{font-size:11px;color:var(--mut);margin-top:6px;font-family:var(--mono)}
+.chk{font-size:11px;line-height:1.75;color:#b8c6d8}
+.chk b{display:inline-block;width:16px;font-weight:700}
+.confirm{display:flex;gap:9px;align-items:flex-start;font-size:10.5px;line-height:1.45;color:#e6d3a8;padding:8px 10px;border-radius:9px;
+  border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.07);cursor:pointer;margin:0 16px 10px}
+#hwKill{font-size:10.5px;padding:0 16px 8px;line-height:1.5}
+.confirm input{margin-top:2px;accent-color:#F59E0B}
+.seg.live button.on[data-v=live]{background:rgba(239,68,68,.18);color:#fca5a5}
+#estop{position:fixed;right:14px;bottom:18px;z-index:7;display:flex;gap:8px;padding:7px;border-radius:16px}
+#estop button{padding:12px 20px;border-radius:11px;font-weight:800;letter-spacing:.16em;font-size:12.5px}
+#landBtn{border:1px solid rgba(245,158,11,.6);background:rgba(245,158,11,.14);color:#fde68a}
+#landBtn:hover{background:rgba(245,158,11,.28)}
+#killBtn{border:1px solid rgba(239,68,68,.75);background:rgba(239,68,68,.22);color:#fecaca;box-shadow:0 0 22px rgba(239,68,68,.25)}
+#killBtn:hover{background:rgba(239,68,68,.4)}
+/* camera feed (replaces the 3-D view while on) */
+#camView{position:fixed;inset:0;z-index:1;background:#000;display:none;align-items:center;justify-content:center}
+#camView img{position:absolute;object-fit:contain;display:block}   /* box set by layoutCam(): the space between the panels */
+#camMsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:620px;text-align:center;line-height:1.7;
+  text-transform:none;letter-spacing:.04em}
+#camInfo{position:absolute;left:18px;bottom:22px;font-size:10.5px;color:var(--mut);letter-spacing:.08em}
 
 /* ---------------------------------------------------------------- labels / toast / misc */
 #labels{position:fixed;inset:0;pointer-events:none;z-index:3}
@@ -160,6 +186,7 @@ select option,select optgroup{background:#0b1220}
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="camView"><img id="camImg" alt=""><div id="camMsg" class="cap"></div><div id="camInfo" class="num"></div></div>
 <div id="labels"></div>
 
 <div id="loading"><div class="ring"></div><div class="cap" id="loadTxt">Loading Pluto 1.2 CAD</div></div>
@@ -245,7 +272,13 @@ select option,select optgroup{background:#0b1220}
   <button class="db" data-layer="fov">FOV CONE</button>
   <span class="dsep"></span>
   <button class="db" id="scaleBtn" title="drone model size">SIZE ×2</button>
+  <span class="dsep" id="viewSep" style="display:none"></span>
+  <button class="db" id="viewBtn" style="display:none" title="toggle 3-D view / D455 camera feed (C)">CAMERA FEED</button>
 </nav>
+<div id="estop" class="glass" style="display:none">
+  <button id="landBtn" title="supervisor lands every drone (same as ./operator.sh land)">LAND ALL</button>
+  <button id="killBtn" title="DISARM every drone NOW: motors stop, drones fall (same as ./kill.sh)">KILL</button>
+</div>
 <div id="axes" class="num">ENU · +X →  +Y ↑  · 1 m grid</div>
 <div id="toast" class="glass"></div>
 
@@ -270,7 +303,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const fmt = (x, d = 2) => (x === null || x === undefined || !isFinite(x)) ? '—' : Number(x).toFixed(d);
 
 let CFG = null;
-const ui = {trails: true, targets: true, drops: true, fov: false, scale: 2.0, orbit: false};
+const ui = {trails: true, targets: true, drops: true, fov: false, scale: 2.0, orbit: false, view: '3d'};
 
 /* ================================================================================================ three.js scene */
 const canvas = $('gl');
@@ -609,6 +642,7 @@ function updateHud(s) {
   while (hist.length && now - hist[0].t > 30) hist.shift();
   drawSpark();
   if (s.sim) renderSimState(s.sim);
+  if (s.hw) renderHwState(s, s.hw);
 }
 
 /* ---------------------------------------------------------------------------- sparkline (plain canvas) */
@@ -701,13 +735,13 @@ function frame(now) {
   }
   for (const k of keepouts) if (k.g.visible) k.cyl.material.opacity = 0.09 + 0.13 * pulse;
   fovGroup.visible = ui.fov;
-  renderer.render(scene, camera);
+  if (ui.view === '3d') renderer.render(scene, camera);     // camera feed on: the 3-D view is hidden, skip the GPU work
   // link watchdog + measured stream rate
   const stale = now - lastMsg > 2000;
   const mb = $('modeBadge');
   if (CFG) {
     if (stale) { mb.className = 'badge off'; mb.lastElementChild.textContent = 'NO LINK'; }
-    else { mb.className = 'badge ' + (CFG.mode === 'hardware' ? 'hw' : 'sim'); mb.lastElementChild.textContent = CFG.mode === 'hardware' ? 'LIVE HARDWARE' : 'SIM SANDBOX'; }
+    else { mb.className = 'badge ' + (CFG.mode === 'hardware' ? 'hw' : 'sim'); mb.lastElementChild.textContent = CFG.mode === 'hardware' ? (CFG.hw_controls ? 'LIVE · CONTROL' : 'LIVE HARDWARE') : 'SIM SANDBOX'; }
   }
 }
 
@@ -723,7 +757,8 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   ({'1': () => preset('iso'), '2': () => preset('top'), '3': () => preset('side'), o: () => $('orbit').click(),
     t: () => document.querySelector('[data-layer=trails]').click(), r: () => $('railTab').click(),
-    m: () => CFG && CFG.sim_controls && $('drawerTab').click(), f: () => document.querySelector('[data-layer=fov]').click()}[k] || (() => {}))();
+    m: () => CFG && (CFG.sim_controls || CFG.hw_controls) && $('drawerTab').click(), f: () => document.querySelector('[data-layer=fov]').click(),
+    c: () => CFG && CFG.camera_feed && $('viewBtn').click()}[k] || (() => {}))();
 });
 window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
 setInterval(() => { $('rate').textContent = `${(msgTimes.length / 2).toFixed(0)} Hz`; }, 500);
@@ -758,11 +793,11 @@ const SLIDERS = [
 ];
 const form = {task: 'circle', camera_mode: 'rgbd', preset: 'Nominal'};
 let SCEN = [];
-function sliderRow([key, label, min, max, step, f]) {
+function sliderRow([key, label, min, max, step, f], target = form) {
   const row = document.createElement('div'); row.className = 'row';
   row.innerHTML = `<div class="lbl"><b>${label}</b><span class="vbadge"></span></div><input type="range" min="${min}" max="${max}" step="${step}">`;
   const inp = row.querySelector('input'), badge = row.querySelector('.vbadge');
-  const upd = () => { const v = parseFloat(inp.value); form[key] = v; badge.textContent = f(v); inp.style.setProperty('--p', ((v - min) / (max - min) * 100) + '%'); updateGauge(); };
+  const upd = () => { const v = parseFloat(inp.value); target[key] = v; badge.textContent = f(v); inp.style.setProperty('--p', ((v - min) / (max - min) * 100) + '%'); updateGauge(); };
   inp.oninput = upd; row._set = (v) => { inp.value = v; upd(); }; return row;
 }
 const rows = {};
@@ -847,13 +882,197 @@ function renderSimState(sim) {
   else e.innerHTML = '<span class="t-mut">○ IDLE</span>';
 }
 
+/* ================================================================================================ camera feed (hardware) */
+let camUrl = null, camTimer = null;
+function layoutCam() {              // the image fills the free space between top bar, dock and the open side panels
+  if (ui.view !== 'cam') return;
+  const open = (id) => { const e = $(id); return e && e.style.display !== 'none' && !e.classList.contains('collapsed') ? e.getBoundingClientRect() : null; };
+  const W = window.innerWidth, H = window.innerHeight, g = 10;
+  const top = $('top').getBoundingClientRect().bottom + g, bot = $('dock').getBoundingClientRect().top - g;
+  const dl = open('drawer'), rr = open('rail');
+  const left = dl ? dl.right + g : g, right = rr ? rr.left - g : W - g;
+  const img = $('camImg').style;
+  img.left = left + 'px'; img.top = top + 'px'; img.width = Math.max(50, right - left) + 'px'; img.height = Math.max(50, Math.min(H, bot) - top) + 'px';
+}
+function setView(v) {
+  ui.view = v;
+  const cam = v === 'cam';
+  $('camView').style.display = cam ? 'flex' : 'none';
+  $('labels').style.display = cam ? 'none' : ''; $('axes').style.display = cam ? 'none' : '';
+  $('viewBtn').classList.toggle('on', cam); $('viewBtn').textContent = cam ? '3-D VIEW' : 'CAMERA FEED';
+  document.querySelectorAll('[data-cam],#orbit,[data-layer],#scaleBtn').forEach((b) => { b.disabled = cam; b.style.opacity = cam ? 0.35 : ''; });
+  clearTimeout(camTimer);
+  if (cam) { layoutCam(); camLoop(); }
+}
+window.addEventListener('resize', layoutCam);
+for (const id of ['railTab', 'drawerTab']) { const b = $(id); if (b) b.addEventListener('click', () => setTimeout(layoutCam, 400)); }   // after the slide
+async function camLoop() {          // one request at a time (no pile-up on a slow link), ~4 frames/s
+  if (ui.view !== 'cam') return;
+  try {
+    const r = await fetch('/camera.jpg?t=' + Date.now(), {cache: 'no-store'});
+    if (r.ok) {
+      const b = await r.blob(), u = URL.createObjectURL(b);
+      $('camImg').src = u; if (camUrl) URL.revokeObjectURL(camUrl); camUrl = u;
+      $('camImg').style.visibility = 'visible'; $('camMsg').textContent = '';
+      const age = r.headers.get('X-Frame-Age'), src = r.headers.get('X-Frame-Source') || '';
+      $('camInfo').textContent = `${src === 'tracker' ? 'D455 TRACKER VIEW' : src.toUpperCase()}${age !== null ? ` · frame age ${(1000 * parseFloat(age)).toFixed(0)} ms` : ''}`;
+    } else {
+      let msg = `HTTP ${r.status}`; try { msg = (await r.json()).error || msg; } catch (e) { /* not JSON */ }
+      $('camImg').style.visibility = 'hidden'; $('camMsg').textContent = 'NO CAMERA FRAMES · ' + msg; $('camInfo').textContent = '';
+    }
+  } catch (e) { $('camImg').style.visibility = 'hidden'; $('camMsg').textContent = 'camera feed unreachable'; }
+  if (ui.view === 'cam') camTimer = setTimeout(camLoop, 250);
+}
+
+/* ================================================================================================ hardware control (control:=true) */
+const hwForm = {drones: 2, task: 'circle', camera_mode: 'rgbd', config: 'hardware.yaml', wave_seconds: 15, max_seconds: 110, dry_run: false};
+let HW = null;                      // last hw status from the stream
+function hwConfigsFor(n) { return (CFG.hw_configs || []).filter((c) => c.n >= n); }
+function hwFillConfigs() {
+  const sel = $('hw_config'), list = hwConfigsFor(hwForm.drones);
+  // every hardware*.yaml lists all drones; the order decides who flies (D1..Dn = the first n markers)
+  sel.innerHTML = list.map((c) => `<option value="${c.name}">${c.name.replace(/\.yaml$/, '')}  ·  ${c.drones.slice(0, hwForm.drones).map((d) => 'm' + d.marker).join(' ')}</option>`).join('');
+  if (!list.find((c) => c.name === hwForm.config)) hwForm.config = list.length ? list[0].name : '';
+  sel.value = hwForm.config; hwFlies();
+}
+function hwFlies() {
+  const c = (CFG.hw_configs || []).find((x) => x.name === hwForm.config);
+  $('hwFlies').textContent = c ? 'flies  ' + c.drones.slice(0, hwForm.drones).map((d) => `${d.id}=m${d.marker}`).join('  ') : 'no config has that many drones';
+}
+function initHwDrawer() {
+  const D = CFG.hw_defaults || {}; Object.assign(hwForm, D);
+  const dr = $('drawer');
+  dr.innerHTML = `
+  <div class="rhead"><span class="cap">Mission Control · <span class="t-red">Real drones</span></span><span class="cap num">DOMAIN ${CFG.domain_id}</span></div>
+  <div id="form">
+    <div class="row"><div class="lbl"><b>PREFLIGHT</b></div><div class="chk" id="hwChecks"></div></div>
+    <div class="row"><div class="lbl"><b>DRONES</b></div>
+      <div class="seg" id="hw_drones">${[1, 2, 3, 4].slice(0, CFG.hw_max_drones || 4).map((n) => `<button data-v="${n}">${n}</button>`).join('')}</div></div>
+    <div class="row"><div class="lbl"><b>HARDWARE CONFIG</b></div><select id="hw_config"></select><div id="hwFlies"></div></div>
+    <div class="row"><div class="lbl"><b>TASK</b></div>
+      <div class="seg" id="hw_task"><button data-v="circle">CIRCLE</button><button data-v="line">LINE</button></div></div>
+    <div class="row"><div class="lbl"><b>CAMERA</b><span class="tag" title="not wired yet: the tracker always uses RGB + depth">DISPLAY ONLY</span></div>
+      <div class="seg" id="hw_camera"><button data-v="rgbd">RGB-D</button><button data-v="rgb">RGB</button></div></div>
+    <div id="hwSliders"></div>
+    <div class="row"><div class="lbl"><b>MODE</b></div>
+      <div class="seg live" id="hw_mode"><button data-v="live">LIVE FLIGHT</button><button data-v="dry">DRY RUN</button></div></div>
+  </div>
+  <div id="hwState">○ IDLE</div>
+  <div id="hwKill"></div>
+  <pre id="console"></pre>
+  <label class="confirm"><input type="checkbox" id="hwConfirm"><span>Drones on the floor ≥ 0.55 m apart in the start area,
+    packs charged, people clear, <b>./kill.sh</b> ready. Hands off until ACC_CAL DONE.</span></label>
+  <div class="actions">
+    <button class="go" id="hwLaunch">LAUNCH</button><button class="ab" id="hwStop" title="end the launched mission process (refused while a drone is armed)">STOP PROCESS</button>
+  </div>
+  <div style="padding:0 16px 12px;text-align:right"><button class="toggle" id="logBtn">LAUNCH LOG ▾</button></div>`;
+  dr.style.display = ''; $('drawerTab').style.display = '';
+  const seg = (id, key, conv, after) => {
+    const btns = $(id).querySelectorAll('button');
+    const set = (v) => btns.forEach((b) => b.classList.toggle('on', b.dataset.v === String(v)));
+    btns.forEach((b) => b.onclick = () => { hwForm[key] = conv(b.dataset.v); set(b.dataset.v); if (after) after(); hwGate(); });
+    return set;
+  };
+  seg('hw_drones', 'drones', (v) => parseInt(v, 10), hwFillConfigs)(hwForm.drones);
+  seg('hw_task', 'task', (v) => v)(hwForm.task);
+  seg('hw_camera', 'camera_mode', (v) => v)(hwForm.camera_mode);
+  seg('hw_mode', 'dry_run', (v) => v === 'dry')(hwForm.dry_run ? 'dry' : 'live');
+  const box = $('hwSliders');
+  for (const s of [['wave_seconds', 'WAVE DURATION', 5, 60, 1, (v) => v.toFixed(0) + ' s'],
+                   ['max_seconds', 'MISSION TIME LIMIT', 60, 300, 5, (v) => v.toFixed(0) + ' s']]) {
+    const r = sliderRow(s, hwForm); box.appendChild(r); r._set(hwForm[s[0]]);
+  }
+  $('hw_config').onchange = () => { hwForm.config = $('hw_config').value; hwFlies(); hwGate(); };
+  hwFillConfigs();
+  $('hwConfirm').onchange = hwGate;
+  $('hwLaunch').onclick = hwLaunch; $('hwStop').onclick = hwStop;
+  $('logBtn').onclick = () => { const c = $('console'), on = c.style.display !== 'block'; c.style.display = on ? 'block' : 'none'; $('logBtn').textContent = on ? 'LAUNCH LOG ▴' : 'LAUNCH LOG ▾'; if (on) pollHwLog(); };
+  setInterval(() => { if ($('console').style.display === 'block') pollHwLog(); }, 2000);
+  $('estop').style.display = 'flex';
+  $('landBtn').onclick = () => hwPost('/api/hw/land', {}, 'LAND sent to every drone');
+  $('killBtn').onclick = () => hwPost('/api/hw/kill', {}, 'KILL sent (ROS + direct link) — confirmation shows in the mission panel; use ./kill.sh if unsure');
+  hwGate();
+}
+function hwBlockers() {           // why LAUNCH is disabled (empty = ready)
+  const out = [];
+  if (!HW) return ['waiting for status'];
+  if (HW.running) out.push('a mission is running');
+  if (HW.external_running) out.push('a mission started elsewhere is running');
+  if (!HW.tracker_running) out.push('tracker not running (./run_d455_tracker.sh)');
+  if (!hwForm.dry_run && String(HW.domain_id) !== String(CFG.flight_domain_id)) out.push(`ROS_DOMAIN_ID ${HW.domain_id} ≠ ${CFG.flight_domain_id}`);
+  if (!hwForm.config) out.push('no config with that many drones');
+  if (!$('hwConfirm').checked) out.push('tick the confirmation');
+  return out;
+}
+function hwGate() {
+  if (!$('hwLaunch')) return;
+  const b = hwBlockers();
+  $('hwLaunch').disabled = b.length > 0; $('hwLaunch').title = b.join(' · ');
+  $('hwLaunch').textContent = hwForm.dry_run ? 'LAUNCH (DRY RUN)' : 'LAUNCH';
+  const ok = (c, t) => `<div><b class="${c ? 't-em' : 't-red'}">${c ? '✓' : '✗'}</b>${t}</div>`;
+  if (HW) $('hwChecks').innerHTML =
+    ok(HW.tracker_running, 'D455 tracker running') +
+    ok(hwForm.dry_run || String(HW.domain_id) === String(CFG.flight_domain_id), `ROS_DOMAIN_ID ${HW.domain_id}` + (hwForm.dry_run ? ' (dry run: any)' : '')) +
+    ok(!HW.running && !HW.external_running, HW.running ? 'mission running (dashboard)' : HW.external_running ? 'mission running (started elsewhere)' : 'no mission running');
+}
+function renderHwState(s, hw) {
+  HW = hw; hwGate();
+  const e = $('hwState'); if (!e) return;
+  const c = hw.config;
+  if (hw.running) e.innerHTML = `<span class="t-em">● RUNNING</span> <span class="num">pid ${hw.pid} · ${fmt(hw.uptime_s, 0)} s</span>` +
+    (c ? ` · ${c.drones}× ${c.task} · ${c.config}${c.dry_run ? ' · <span class="t-amb">DRY RUN</span>' : ''}` : '');
+  else if (hw.external_running) e.innerHTML = '<span class="t-amb">● MISSION RUNNING (started outside the dashboard)</span> · LAND / KILL still work';
+  else if (hw.exit_code !== null && hw.exit_code !== undefined) e.innerHTML = `<span class="t-amb">■ EXITED</span> <span class="num">code ${hw.exit_code}</span>`;
+  else e.innerHTML = '<span class="t-mut">○ IDLE</span>';
+  const k = hw.kill, ke = $('hwKill');
+  if (!k) ke.innerHTML = '';
+  else {
+    const cls = k.verdict === 'confirmed' ? 't-em' : k.verdict === 'unconfirmed' ? 't-red' : 't-amb';
+    const head = k.verdict === 'confirmed' ? 'LAST KILL: all drones confirmed disarmed' :
+      k.verdict === 'unconfirmed' ? 'LAST KILL: NOT ALL CONFIRMED — check the drones / pull batteries' : 'KILL: sending disarm …';
+    ke.innerHTML = `<div class="${cls}" style="font-weight:700">${head}</div>` + k.drones.map((d) => `<div class="num t-mut">${d}</div>`).join('');
+  }
+  const armed = s.drones.filter((x) => x.armed).length;
+  $('hwStop').disabled = !hw.running; $('hwStop').title = armed ? `${armed} drone(s) armed: LAND or KILL first` : 'end the launched mission process';
+}
+async function hwPost(path, body, okMsg) {
+  try {
+    const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (!r.ok) { toast(j.error || `HTTP ${r.status}`, 'c-crit'); return null; }
+    if (okMsg) toast(okMsg, path.endsWith('kill') ? 'c-crit' : 'c-ok');
+    return j;
+  } catch (e) { toast(`${path} failed: ${e} — use the terminal (./operator.sh land / ./kill.sh)`, 'c-crit'); return null; }
+}
+async function hwLaunch() {
+  const c = (CFG.hw_configs || []).find((x) => x.name === hwForm.config);
+  const who = c ? c.drones.slice(0, hwForm.drones).map((d) => `${d.id}=marker ${d.marker}`).join(', ') : '?';
+  const what = hwForm.dry_run ? 'DRY RUN (nothing is armed)' : 'LIVE FLIGHT: the drones WILL be armed and flown';
+  if (!window.confirm(`${what}\n\n${hwForm.drones} drone(s): ${who}\nTask: ${hwForm.task.toUpperCase()} · wave ${hwForm.wave_seconds} s · limit ${hwForm.max_seconds} s\nConfig: ${hwForm.config}\n\nLaunch now?`)) return;
+  $('hwLaunch').disabled = true;
+  const j = await hwPost('/api/hw/launch', {...hwForm, confirm: true}, null);
+  $('hwConfirm').checked = false; hwGate();          // tick again for every launch
+  if (j) {
+    for (const d of Object.values(drones)) clearTrail(d);
+    hist.length = 0;
+    toast(`Mission launched · ${j.config.drones}× ${j.config.task} · ${j.config.config}${j.config.dry_run ? ' · DRY RUN' : ''}`, 'c-ok');
+  }
+}
+async function hwStop() {
+  if (!window.confirm('End the launched mission process (ros2 launch gets Ctrl+C)?')) return;
+  const j = await hwPost('/api/hw/stop', {}, null);
+  if (j) toast(j.stopped ? 'Mission process stopped' : 'Nothing running', 'c-info');
+}
+function pollHwLog() { fetch('/api/hw/log').then((r) => r.json()).then((j) => { const c = $('console'); const atEnd = c.scrollTop + c.clientHeight >= c.scrollHeight - 4; c.textContent = (j.lines || []).join('\n') || '(no launch yet)'; if (atEnd) c.scrollTop = c.scrollHeight; }); }
+
 /* ================================================================================================ boot */
 (async function boot() {
   try {
     CFG = await (await fetch('/api/config')).json();
   } catch (e) { $('loadTxt').textContent = 'dashboard backend unreachable'; return; }
   buildArena(CFG.arena, CFG.camera);
-  if (CFG.sim_controls) initDrawer(); else { $('drawer').remove(); $('drawerTab').remove(); }
+  if (CFG.sim_controls) initDrawer(); else if (CFG.hw_controls) initHwDrawer(); else { $('drawer').remove(); $('drawerTab').remove(); }
+  if (CFG.camera_feed) { $('viewBtn').style.display = ''; $('viewSep').style.display = ''; $('viewBtn').onclick = () => setView(ui.view === 'cam' ? '3d' : 'cam'); }
   if (CFG.mode === 'hardware' && CFG.overlay) $('ovl').style.display = '';
   try { await loadModel(); } catch (e) { console.error(e); fallbackTemplate(); toast('Pluto CAD meshes not found: using a placeholder model', 'c-crit'); }
   preset('iso');

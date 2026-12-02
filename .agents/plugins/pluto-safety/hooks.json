@@ -1,0 +1,25 @@
+{
+  "live-flight-edit-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 ./scripts/guard_edit.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "pluto-session-reminder": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "/usr/bin/python3 ./scripts/session_context.py",
+        "timeout": 5
+      }
+    ]
+  }
+}

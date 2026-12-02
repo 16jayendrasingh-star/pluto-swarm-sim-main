@@ -27,3 +27,10 @@ rm -rf build examples three-0.147.0.tgz
 
 Keyboard: `1` isometric, `2` top-down, `3` side wave, `O` auto-orbit, `T` trails, `F` FOV cone, `R` telemetry rail,
 `M` mission drawer (sim).
+
+## Hardware control (2026-12-02)
+`ros2 run swarm_v4 dashboard_node --ros-args -p mode:=hardware -p control:=true` adds a left Mission Control panel
+(1–4 drones, hardware config, circle | line, wave / time limit, LIVE / DRY RUN, RGB-D / RGB = display only) and fixed
+LAND ALL / KILL buttons. Off by default (read-only). Binds 127.0.0.1 with control on (`-p host:=0.0.0.0` to expose it).
+CAMERA FEED (dock, key C) shows the D455 tracker window from `-p camera_jpeg:=` (default `/tmp/d455_preview.jpg`,
+written by `run_d455_tracker.sh` with DASH_PREVIEW=1), falling back to `overlay_url`.

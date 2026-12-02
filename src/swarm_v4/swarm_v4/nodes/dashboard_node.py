@@ -7,6 +7,11 @@
 
 Two strictly separated modes (`mode` parameter, default 'hardware'):
   hardware  observe only. POST /api/sim/* answers 403, the page hides every sim control. The node publishes NOTHING.
+            With -p control:=true (2026-12-02): also LAUNCH (1-4 drones, circle | line, as the documented one-line
+            hardware command), LAND (/swarm/supervisor_request land), KILL (/swarm/arm_cmd disarm-all + tools/
+            emergency_disarm.py direct TCP, as ./kill.sh) and STOP (refused while a drone is armed). Binds to
+            127.0.0.1 unless -p host:= is given. The launched mission survives a dashboard exit (own session, log file).
+            GET /camera.jpg: the D455 tracker window image (camera_jpeg file written by run_d455_tracker.sh).
   sim       additionally starts / stops ONE `ros2 launch swarm_v4 v4_mission.launch.py gui:=false log:=false ...`
             child in its own process group (killed with SIGTERM, SIGKILL after 3 s, on stop and on node shutdown).
             Safety: refuses to run on ROS_DOMAIN_ID 42 (live flights: a simulated executive would publish
@@ -25,6 +30,7 @@ HTTP (stdlib http.server, one thread per client):
   GET  /stream           text/event-stream, one JSON snapshot every 100 ms
   GET  /api/config | /api/snapshot | /api/scenarios | /api/sim/log | /overlay.jpg (proxy of overlay_url)
   POST /api/sim/start | /api/sim/stop  (403 in hardware mode)
+  GET  /camera.jpg (hardware) | /api/hw/status | /api/hw/log      POST /api/hw/launch|land|kill|stop (control:=true)
 
 The node always runs on the wall clock (use_sim_time forced False): the stream never stalls while a simulation is
 paused (VisionPacer), booting or stopped. Ages use time.monotonic().
@@ -39,6 +45,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -326,6 +333,315 @@ def hardware_stack_running() -> list[str]:
     return [ln for ln in out.splitlines() if ln.strip() and ln.split()[0] != me and 'pgrep' not in ln]
 
 
+# ====================================================================================================== hardware control
+# Only with `-p control:=true` in hardware mode (default: read-only, as before). Launch / land / kill / stop of the
+# REAL drones. The mission runs in its own session with its output in a log file, so closing the dashboard never
+# stops (and never drops) a flying mission.
+HW_MAX_DRONES = 4
+HW_TASKS = ('circle', 'line')
+HW_DEFAULTS = {'drones': 2, 'task': 'circle', 'camera_mode': 'rgbd', 'config': 'hardware.yaml',
+               'wave_seconds': 15.0, 'max_seconds': 110.0, 'dry_run': False}
+CAMERA_JPEG_DEFAULT = '/tmp/d455_preview.jpg'   # run_d455_tracker.sh writes the tracker window here (DASH_PREVIEW=1)
+CAMERA_JPEG_MAX_AGE_S = 3.0
+HW_STOP_GRACE_S = 10.0
+LAND_REQUEST = {'cmd': 'land', 'reason': 'OPERATOR_LAND'}           # same message as ./operator.sh land
+KILL_IDS = DRONE_IDS                                                # the bridge ignores ids it does not fly
+
+
+class HwRequestError(ValueError):
+    """Bad hardware launch request: answered with HTTP 400 and the message."""
+
+
+def repo_root() -> Path:
+    return package_root().parents[1]
+
+
+def list_hardware_configs(cfg_dir: Path | None) -> list[dict]:
+    """hardware*.yaml in the config folder: name, drone count and the marker of each slot D1..Dn (hardware.yaml first)."""
+    import yaml
+    out = []
+    if cfg_dir is None or not cfg_dir.is_dir():
+        return out
+    for f in sorted(cfg_dir.glob('hardware*.yaml')):
+        try:
+            drones = (yaml.safe_load(f.read_text()) or {}).get('drones') or {}
+        except Exception:  # noqa: BLE001  (a broken file is just not offered)
+            continue
+        if not isinstance(drones, dict):
+            continue
+        ids = sorted((d for d in drones if isinstance(d, str) and d[:1] == 'D' and d[1:].isdigit()),
+                     key=lambda d: int(d[1:]))
+        slots = [{'id': d, 'marker': (drones[d] or {}).get('marker_id') if isinstance(drones[d], dict) else None}
+                 for d in ids]
+        out.append({'name': f.name, 'path': str(f), 'n': len(slots), 'drones': slots})
+    out.sort(key=lambda c: (c['name'] != 'hardware.yaml', c['name']))
+    return out
+
+
+def _bool(body, key, default):
+    v = body.get(key, default)
+    if isinstance(v, bool):
+        return v
+    raise HwRequestError(f'{key} must be true or false')
+
+
+def parse_hw_launch(body: dict, configs: list[dict]) -> dict:
+    """Validated real-drone launch request. Raises HwRequestError."""
+    if not isinstance(body, dict):
+        raise HwRequestError('body must be a JSON object')
+    try:
+        n = _num(body, 'drones', HW_DEFAULTS['drones'], 1, HW_MAX_DRONES, integer=True)
+        wave = _num(body, 'wave_seconds', HW_DEFAULTS['wave_seconds'], 5.0, 60.0)
+        maxs = _num(body, 'max_seconds', HW_DEFAULTS['max_seconds'], 60.0, 300.0)
+    except SimRequestError as e:
+        raise HwRequestError(str(e)) from None
+    task = str(body.get('task', HW_DEFAULTS['task'])).strip().lower()
+    if task not in HW_TASKS:
+        raise HwRequestError('task must be circle or line')
+    camera_mode = str(body.get('camera_mode', 'rgbd')).strip().lower()
+    if camera_mode not in ('rgbd', 'rgb'):
+        raise HwRequestError('camera_mode must be rgbd or rgb')
+    name = str(body.get('config', HW_DEFAULTS['config']))
+    cfg = next((c for c in configs if c['name'] == name), None)
+    if cfg is None:
+        raise HwRequestError(f'unknown hardware config {name!r}')
+    if cfg['n'] < n:
+        raise HwRequestError(f'{name} has only {cfg["n"]} drones (asked for {n})')
+    if body.get('confirm') is not True:
+        raise HwRequestError('launch not confirmed (tick: drones placed, area clear, kill ready)')
+    flies = cfg['drones'][:n]
+    return {'drones': n, 'ids': [d['id'] for d in flies], 'markers': [d['marker'] for d in flies], 'task': task,
+            'config': name, 'config_path': cfg['path'], 'wave_seconds': wave, 'max_seconds': maxs,
+            'dry_run': _bool(body, 'dry_run', HW_DEFAULTS['dry_run']),
+            # display only for now: the RGB-D / RGB switch is not wired to anything (2026-12-02, on request)
+            'camera_mode': camera_mode}
+
+
+def build_hw_launch_cmd(cfg: dict, params_path: str) -> list[str]:
+    """Exactly the documented one-line hardware launch (CLAUDE.md 'Commands'), never the launch-file defaults."""
+    cmd = ['ros2', 'launch', 'swarm_v4', 'hardware_mission.launch.py', 'drones:=' + ','.join(cfg['ids']),
+           'vision:=d455', 'd455_port:=0', f'dry_run:={"true" if cfg["dry_run"] else "false"}', f'task:={cfg["task"]}',
+           f'wave_seconds:={cfg["wave_seconds"]:g}', f'max_seconds:={cfg["max_seconds"]:g}',
+           f'hardware_config:={cfg["config_path"]}']
+    if params_path:
+        cmd.append(f'params_file:={params_path}')
+    return cmd
+
+
+def tracker_running() -> list[str]:
+    """Command lines of a running D455 tracker (run_d455_tracker.sh / tracker_node), [] if none."""
+    try:
+        out = subprocess.run(['pgrep', '-af', 'tracker_node|d455f_aruco_swarm|d455f_aruco_localization'],
+                             capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    me = str(os.getpid())
+    return [ln for ln in out.splitlines() if ln.strip() and ln.split()[0] != me and 'pgrep' not in ln]
+
+
+def _group_alive(pgid) -> bool:
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def _wait_group(pgid, proc, timeout) -> bool:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        proc.poll()
+        if not _group_alive(pgid):
+            return True
+        time.sleep(0.05)
+    proc.poll()
+    return not _group_alive(pgid)
+
+
+def _tail(path, n=150, max_bytes=65536) -> list[str]:
+    try:
+        with open(path, 'rb') as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - max_bytes))
+            data = fh.read().decode('utf-8', 'replace')
+    except (OSError, TypeError):
+        return []
+    return [ln[:400] for ln in data.splitlines()[-n:]]
+
+
+class HwMissionProcess:
+    """At most one `ros2 launch ... hardware_mission.launch.py` in its OWN session, output to a log file (no pipe: it
+    keeps running, and keeps logging, if the dashboard exits). stop(): SIGINT (ros2 launch shuts its nodes down; the
+    bridge disarms on shutdown), SIGTERM, then SIGKILL to the whole group."""
+
+    def __init__(self, log_dir: str):
+        self.log_dir = log_dir
+        self._lock = threading.RLock()
+        self.proc = self.pgid = self.started_at = self.cfg = self.cmd = self.exit_code = None
+        self.log_path = None
+
+    def start(self, cmd, cfg=None, env=None, cwd=None):
+        with self._lock:
+            os.makedirs(self.log_dir, exist_ok=True)
+            self.log_path = os.path.join(self.log_dir, time.strftime('dashboard_launch_%Y%m%d_%H%M%S.log'))
+            with open(self.log_path, 'w') as fh:
+                fh.write('$ ' + ' '.join(cmd) + '\n')
+                fh.flush()
+                proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT,
+                                        start_new_session=True, env=env, cwd=cwd)
+            self.proc, self.pgid, self.exit_code = proc, proc.pid, None
+            self.started_at, self.cfg, self.cmd = time.time(), cfg, list(cmd)
+            return proc.pid
+
+    def running(self) -> bool:
+        with self._lock:
+            return self.proc is not None and self.proc.poll() is None
+
+    def stop(self, grace_s=HW_STOP_GRACE_S) -> bool:
+        with self._lock:
+            proc, pgid = self.proc, self.pgid
+            if proc is None:
+                return False
+            for sig, wait in ((signal.SIGINT, grace_s), (signal.SIGTERM, 3.0), (signal.SIGKILL, 2.0)):
+                if not _group_alive(pgid):
+                    break
+                try:
+                    os.killpg(pgid, sig)
+                except ProcessLookupError:
+                    break
+                if _wait_group(pgid, proc, wait):
+                    break
+            try:
+                proc.wait(timeout=1.0)
+            except subprocess.TimeoutExpired:
+                pass
+            self.exit_code = proc.returncode
+            self.proc = self.pgid = None
+            return True
+
+    def status(self) -> dict:
+        with self._lock:
+            p = self.proc
+            rc = p.poll() if p is not None else self.exit_code
+            alive = p is not None and rc is None
+            return {'running': alive, 'pid': p.pid if p is not None else None,
+                    'uptime_s': round(time.time() - self.started_at, 1) if alive else None,
+                    'exit_code': rc, 'config': self.cfg, 'log_path': self.log_path}
+
+
+class HardwareControl:
+    """Real-drone actions for the dashboard. publish_land / publish_kill are set by the ROS node (None in tests)."""
+
+    def __init__(self, cfg_dir: Path | None, params_path: str = '', log_dir: str = '', env=None,
+                 publish_land=None, publish_kill=None, disarm_script: Path | None = None):
+        self.cfg_dir = cfg_dir
+        self.params_path = params_path
+        self.log_dir = log_dir or os.path.expanduser('~/swarm_hw_logs')
+        self.env = env
+        self.publish_land = publish_land
+        self.publish_kill = publish_kill
+        self.disarm_script = disarm_script if disarm_script is not None else repo_root() / 'tools' / 'emergency_disarm.py'
+        self.mission = HwMissionProcess(self.log_dir)
+        self._ext = (-1e9, [], [])          # (t, hardware stack lines, tracker lines) cache: pgrep at most every 2 s
+        self._ext_lock = threading.Lock()
+        self.last_action = None
+        self.kill_log = None                # log of the last emergency_disarm.py run (its verdict is shown on the page)
+
+    def configs(self) -> list[dict]:
+        return list_hardware_configs(self.cfg_dir)
+
+    def external(self, max_age=2.0):
+        with self._ext_lock:
+            if time.monotonic() - self._ext[0] > max_age:
+                self._ext = (time.monotonic(), hardware_stack_running(), tracker_running())
+            return self._ext[1], self._ext[2]
+
+    def _note(self, what):
+        self.last_action = {'action': what, 'wall': round(time.time(), 3)}
+
+    def launch(self, body) -> tuple[int, dict]:
+        try:
+            cfg = parse_hw_launch(body, self.configs())
+        except HwRequestError as e:
+            return 400, {'error': str(e)}
+        if self.mission.running():
+            return 409, {'error': 'a mission launched from the dashboard is still running: STOP it first'}
+        hw, trk = self.external(max_age=0.0)
+        if hw:
+            return 409, {'error': 'a real-drone stack is already running (started elsewhere): stop it first',
+                         'processes': hw[:5]}
+        dom = os.environ.get('ROS_DOMAIN_ID', '0').strip()
+        if not cfg['dry_run'] and dom != FLIGHT_DOMAIN_ID:
+            return 409, {'error': f'live flights run on ROS_DOMAIN_ID={FLIGHT_DOMAIN_ID} (this dashboard: {dom}); '
+                                  f'restart the dashboard with export ROS_DOMAIN_ID={FLIGHT_DOMAIN_ID} or use DRY RUN'}
+        if not trk:
+            return 409, {'error': 'D455 tracker not running: start ./run_d455_tracker.sh first'}
+        cmd = build_hw_launch_cmd(cfg, self.params_path)
+        root = repo_root()
+        pid = self.mission.start(cmd, cfg=cfg, env=self.env, cwd=str(root) if root.is_dir() else None)
+        self._note('launch')
+        return 200, {'ok': True, 'pid': pid, 'cmd': cmd, 'config': cfg, 'log_path': self.mission.log_path}
+
+    def land(self) -> tuple[int, dict]:
+        if self.publish_land is None:
+            return 503, {'error': 'no ROS publisher (dashboard not started as a ROS node)'}
+        self.publish_land()
+        self._note('land')
+        return 200, {'ok': True, 'sent': LAND_REQUEST}
+
+    def kill(self) -> tuple[int, dict]:
+        """ROS disarm of every drone id NOW + tools/emergency_disarm.py (direct TCP, as ./kill.sh) in the background."""
+        sent = []
+        if self.publish_kill is not None:
+            self.publish_kill()
+            sent.append('ros /swarm/arm_cmd')
+        if self.disarm_script is not None and Path(self.disarm_script).is_file():
+            try:
+                os.makedirs(self.log_dir, exist_ok=True)
+                path = os.path.join(self.log_dir, time.strftime('dashboard_kill_%Y%m%d_%H%M%S.log'))
+                with open(path, 'w') as fh:
+                    subprocess.Popen([sys.executable, str(self.disarm_script), '--domain', '0', '--domain', '86'],
+                                     stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT,
+                                     start_new_session=True, env=self.env, cwd=str(Path(self.disarm_script).parents[1]))
+                self.kill_log = path
+                sent.append('direct TCP (emergency_disarm.py, log ' + path + ')')
+            except OSError as e:
+                sent.append(f'emergency_disarm.py FAILED: {e}')
+        self._note('kill')
+        if not sent:
+            return 503, {'error': 'no way to send the kill: use ./kill.sh NOW'}
+        return 200, {'ok': True, 'sent': sent}
+
+    def stop(self, body, armed: list[str]) -> tuple[int, dict]:
+        if not self.mission.running():
+            return 200, {'ok': True, 'stopped': False}
+        if armed and not (isinstance(body, dict) and body.get('force') is True):
+            return 409, {'error': f'drones still armed ({", ".join(armed)}): LAND or KILL first', 'armed': armed}
+        was = self.mission.stop()
+        self._note('stop')
+        return 200, {'ok': True, 'stopped': was}
+
+    def kill_status(self) -> dict | None:
+        """Verdict of the last direct disarm: 'sending' while it runs, then 'confirmed' or 'unconfirmed' + per-drone lines."""
+        if not self.kill_log:
+            return None
+        lines = _tail(self.kill_log, n=20)
+        last = lines[-1] if lines else ''
+        verdict = ('confirmed' if last.startswith('ALL DISARMED') else
+                   'unconfirmed' if 'NOT ALL CONFIRMED' in last else 'sending')
+        return {'verdict': verdict, 'drones': [ln.strip() for ln in lines if ln.startswith('  D')], 'log': self.kill_log}
+
+    def status(self) -> dict:
+        hw, trk = self.external()
+        own = self.mission.status()
+        return {**own, 'external_running': bool(hw) and not own['running'], 'tracker_running': bool(trk),
+                'domain_id': os.environ.get('ROS_DOMAIN_ID', '0'), 'last_action': self.last_action,
+                'kill': self.kill_status()}
+
+
 # ====================================================================================================== sim process
 class SimProcessManager:
     """At most ONE child process group. stop(): SIGTERM to the whole group, SIGKILL after KILL_GRACE_S."""
@@ -591,11 +907,12 @@ class DashboardState:
 class DashboardApp:
     def __init__(self, mode='hardware', overlay_url='', params_file='', scenarios_dir='', camera=None,
                  thresholds=None, state: DashboardState | None = None, static_dir=None, models_dir=None,
-                 launch_env=None):
+                 launch_env=None, control=False, camera_jpeg='', hw_log_dir=''):
         if mode not in ('hardware', 'sim'):
             raise ValueError(f"mode must be 'hardware' or 'sim' (got {mode!r})")
         self.mode = mode
         self.overlay_url = overlay_url.strip()
+        self.camera_jpeg = camera_jpeg.strip() if mode == 'hardware' else ''
         self.state = state or DashboardState()
         self.static_dir = Path(static_dir) if static_dir else find_dir('dashboard')
         self.models_dir = Path(models_dir) if models_dir else find_dir('models', 'pluto_1_2', 'meshes')
@@ -616,6 +933,10 @@ class DashboardApp:
                            **(thresholds or {})}
         self.sim = SimProcessManager() if mode == 'sim' else None
         self.launch_env = launch_env
+        # real-drone control only when asked for (-p control:=true) and only in hardware mode
+        self.hw = (HardwareControl(find_dir('config'), params_path=self.base_params.get('_path', ''),
+                                   log_dir=hw_log_dir, env=launch_env)
+                   if mode == 'hardware' and control else None)
         self.closing = threading.Event()
         self._snap_lock = threading.Lock()
         self._snap = (-1.0, '{}')
@@ -633,7 +954,13 @@ class DashboardApp:
             'params_file': self.base_params.get('_path', ''), 'max_drones': MAX_DRONES, 'stale_s': STALE_S,
             'stream_hz': STREAM_HZ, 'models': list(MODEL_FILES),
             'domain_id': os.environ.get('ROS_DOMAIN_ID', '0'),
+            'camera_feed': self.mode == 'hardware', 'hw_controls': self.hw is not None,
         }
+        if self.hw is not None:
+            cfg['hw_defaults'] = dict(HW_DEFAULTS)
+            cfg['hw_configs'] = [{k: c[k] for k in ('name', 'n', 'drones')} for c in self.hw.configs()]
+            cfg['hw_max_drones'] = HW_MAX_DRONES
+            cfg['flight_domain_id'] = FLIGHT_DOMAIN_ID
         if self.mode == 'sim':
             cfg['sim_defaults'] = {
                 'drones': 4, 'task': 'circle', 'camera_mode': 'rgbd', 'wind_x': 0.0, 'wind_y': 0.0,
@@ -648,7 +975,44 @@ class DashboardApp:
         s = self.state.snapshot()
         s['mode'] = self.mode
         s['sim'] = self.sim.status() if self.sim else None
+        s['hw'] = self.hw.status() if self.hw else None
         return s
+
+    def armed_drones(self) -> list[str]:
+        return [d['id'] for d in self.state.snapshot()['drones'] if d.get('armed')]
+
+    # ---------------------------------------------------------------------------- hardware control
+    def hw_post(self, path: str, body) -> tuple[int, dict]:
+        if self.hw is None:
+            return 403, {'error': 'hardware control is off: start the dashboard with -p control:=true'}
+        if path == '/api/hw/launch':
+            return self.hw.launch(body)
+        if path == '/api/hw/land':
+            return self.hw.land()
+        if path == '/api/hw/kill':
+            return self.hw.kill()
+        if path == '/api/hw/stop':
+            return self.hw.stop(body, self.armed_drones())
+        return 404, {'error': 'not found'}
+
+    def camera_frame(self) -> tuple[bytes | None, float | None, str]:
+        """Latest camera image: the tracker preview file (fresh), else the overlay_url proxy. (jpeg, age_s, reason)."""
+        if self.camera_jpeg:
+            try:
+                st = os.stat(self.camera_jpeg)
+                age = time.time() - st.st_mtime
+                if age <= CAMERA_JPEG_MAX_AGE_S and 0 < st.st_size <= 8_000_000:
+                    with open(self.camera_jpeg, 'rb') as fh:
+                        return fh.read(), age, 'tracker'
+                why = f'tracker preview {self.camera_jpeg} is {age:.0f} s old'
+            except OSError:
+                why = f'no tracker preview at {self.camera_jpeg}'
+        else:
+            why = 'no camera_jpeg set'
+        jpg = self.overlay_jpeg()
+        if jpg:
+            return jpg, None, 'overlay'
+        return None, None, why + ' (start ./run_d455_tracker.sh in window mode, DASH_PREVIEW=1)'
 
     def snapshot_json(self) -> str:
         with self._snap_lock:
@@ -777,6 +1141,30 @@ def make_handler(app: DashboardApp):
                 if path == '/overlay.jpg':
                     jpg = app.overlay_jpeg()
                     return self._send(200, jpg, 'image/jpeg') if jpg else self._json(404, {'error': 'no overlay'})
+                if path == '/camera.jpg':
+                    if app.mode != 'hardware':
+                        return self._json(404, {'error': 'no camera feed in sim mode'})
+                    jpg, age, src = app.camera_frame()
+                    if not jpg:
+                        return self._json(404, {'error': src})
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'image/jpeg')
+                    self.send_header('Content-Length', str(len(jpg)))
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('X-Frame-Source', src)
+                    if age is not None:
+                        self.send_header('X-Frame-Age', f'{age:.2f}')
+                    self.end_headers()
+                    if self.command != 'HEAD':
+                        self.wfile.write(jpg)
+                    return None
+                if path in ('/api/hw/status', '/api/hw/log'):
+                    if app.hw is None:
+                        return self._json(403, {'error': 'hardware control is off'})
+                    st = app.hw.status()
+                    if path == '/api/hw/log':
+                        st['lines'] = _tail(st.get('log_path'))
+                    return self._json(200, st)
                 if path == '/healthz':
                     return self._json(200, {'ok': True, 'mode': app.mode})
                 if path == '/stream':
@@ -808,6 +1196,8 @@ def make_handler(app: DashboardApp):
 
         def do_POST(self):
             path = urlparse(self.path).path
+            if path in ('/api/hw/launch', '/api/hw/land', '/api/hw/kill', '/api/hw/stop'):
+                return self._hw_post(path)
             if path not in ('/api/sim/start', '/api/sim/stop'):
                 return self._json(404, {'error': 'not found'})
             if app.mode != 'sim':                         # checked before reading anything: hardware is read-only
@@ -820,6 +1210,22 @@ def make_handler(app: DashboardApp):
             except (ValueError, OSError):
                 return self._json(400, {'error': 'invalid JSON body'})
             code, obj = app.sim_start(body) if path == '/api/sim/start' else app.sim_stop()
+            return self._json(code, obj)
+
+        def _hw_post(self, path):
+            if app.hw is None:                            # read-only unless -p control:=true
+                return self._json(403, {'error': 'hardware control is off: start the dashboard with -p control:=true'})
+            origin = self.headers.get('Origin')
+            if origin and urlparse(origin).netloc != (self.headers.get('Host') or ''):
+                return self._json(403, {'error': 'cross-origin request refused'})
+            if 'application/json' not in (self.headers.get('Content-Type') or ''):
+                return self._json(415, {'error': 'Content-Type must be application/json'})
+            try:
+                n = min(int(self.headers.get('Content-Length') or 0), 65536)
+                body = json.loads(self.rfile.read(n) or b'{}')
+            except (ValueError, OSError):
+                return self._json(400, {'error': 'invalid JSON body'})
+            code, obj = app.hw_post(path, body)
             return self._json(code, obj)
 
     return Handler
@@ -859,7 +1265,8 @@ def main(args=None):
     node = Node('swarm_dashboard', parameter_overrides=[Parameter('use_sim_time', Parameter.Type.BOOL, False)])
     if node.get_parameter('use_sim_time').value:
         node.set_parameters([Parameter('use_sim_time', Parameter.Type.BOOL, False)])
-    for k, v in [('mode', 'hardware'), ('port', 8085), ('host', '0.0.0.0'), ('overlay_url', ''),
+    for k, v in [('mode', 'hardware'), ('port', 8085), ('host', ''), ('overlay_url', ''),
+                 ('control', False), ('camera_jpeg', CAMERA_JPEG_DEFAULT), ('hw_log_dir', ''),
                  ('params_file', ''), ('hardware_config', ''), ('scenarios_dir', ''),
                  ('camera_height_m', -1.0), ('camera_hfov_deg', -1.0), ('camera_x_m', float('nan')),
                  ('camera_y_m', float('nan')), ('sep_warn_m', 0.55), ('sep_crit_m', 0.40),
@@ -880,9 +1287,41 @@ def main(args=None):
         rclpy.try_shutdown()
         raise SystemExit(2)
     camera = _hardware_camera(str(g('hardware_config'))) if mode == 'hardware' else None
+    control = bool(g('control')) and mode == 'hardware'
+    if bool(g('control')) and mode != 'hardware':
+        log.warning('control:=true is for mode:=hardware only; ignored')
     app = DashboardApp(mode=mode, overlay_url=str(g('overlay_url')), params_file=str(g('params_file')),
                        scenarios_dir=str(g('scenarios_dir')), camera=camera,
-                       thresholds={k: float(g(k)) for k in ('sep_warn_m', 'sep_crit_m', 'err_warn_cm', 'err_crit_cm')})
+                       thresholds={k: float(g(k)) for k in ('sep_warn_m', 'sep_crit_m', 'err_warn_cm', 'err_crit_cm')},
+                       control=control, camera_jpeg=str(g('camera_jpeg')), hw_log_dir=str(g('hw_log_dir')))
+    if app.hw is not None:
+        # created at start-up so DDS discovery is done long before a LAND / KILL click (a fresh publisher can lose
+        # its first messages). Reliable, depth 10: the same QoS as ./operator.sh and the supervisor / bridge.
+        land_pub = node.create_publisher(String, '/swarm/supervisor_request', 10)
+        arm_pub = node.create_publisher(String, '/swarm/arm_cmd', 10)
+
+        def publish_land():
+            m = String()
+            m.data = json.dumps(LAND_REQUEST)
+            for _ in range(3):
+                land_pub.publish(m)
+                time.sleep(0.05)
+            log.warning('DASHBOARD: LAND requested for every drone')
+
+        def publish_kill():
+            m = String()
+            m.data = json.dumps({'drones': {d: False for d in KILL_IDS}, 'source': 'dashboard',
+                                 'reason': 'OPERATOR_KILL'})
+            arm_pub.publish(m)                          # first one NOW, then repeats from a thread
+            log.error('DASHBOARD: KILL (disarm every drone)')
+
+            def again():
+                for _ in range(10):
+                    time.sleep(0.1)
+                    arm_pub.publish(m)
+            threading.Thread(target=again, name='dashboard-kill', daemon=True).start()
+
+        app.hw.publish_land, app.hw.publish_kill = publish_land, publish_kill
     for key, par in (('height_m', 'camera_height_m'), ('hfov_deg', 'camera_hfov_deg')):
         if float(g(par)) > 0:
             app.camera[key] = float(g(par))
@@ -918,9 +1357,14 @@ def main(args=None):
         node.create_subscription(String, topic, lambda m, key=key: st.on_raw(key, m.data), qos)
     node.create_subscription(MultiDOFJointTrajectory, '/swarm/desired_trajectory', on_desired, qos)
 
-    host, port = app.serve(str(g('host')), int(g('port')))
+    # host '' = automatic: every interface when read-only (as before); this machine only when it can fly drones
+    # (a Windows browser still reaches WSL's localhost). -p host:=0.0.0.0 exposes the controls to the network.
+    host_req = str(g('host')).strip() or ('127.0.0.1' if control else '0.0.0.0')
+    host, port = app.serve(host_req, int(g('port')))
     log.info(f'dashboard ({mode.upper()}) on http://{host}:{port}/  params {app.base_params.get("_path", "?")}'
-             + ('  [read-only, publishes nothing]' if mode == 'hardware' else
+             + (f'  [CONTROL ON: launch / land / kill real drones, ROS_DOMAIN_ID='
+                f'{os.environ.get("ROS_DOMAIN_ID", "0")}; keep ./kill.sh ready]' if control else
+                '  [read-only, publishes nothing]' if mode == 'hardware' else
                 f'  [sim sandbox, ROS_DOMAIN_ID={os.environ.get("ROS_DOMAIN_ID", "0")}]'))
     if app.static_dir is None or not (app.static_dir / 'vendor' / 'three.min.js').is_file():
         log.warning('dashboard/vendor/three.min.js not found: the 3-D view will not load (see dashboard/README.md)')
@@ -929,6 +1373,9 @@ def main(args=None):
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        if app.hw is not None and app.hw.mission.running():
+            log.warning(f'dashboard exits; the hardware mission (pid {app.hw.mission.status()["pid"]}) KEEPS RUNNING. '
+                        f'Land with ./operator.sh land, kill with ./kill.sh')
         app.shutdown()                       # kills the sim process group (if any) before ROS goes away
         node.destroy_node()
         rclpy.try_shutdown()

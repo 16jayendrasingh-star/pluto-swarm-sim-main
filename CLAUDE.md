@@ -60,6 +60,7 @@ ros2 launch swarm_v4 hardware_mission.launch.py drones:=D1,D2 vision:=d455 d455_
 ./operator.sh land        # gentle land of all drones (needs ROS_DOMAIN_ID=42 exported)
 ./battery.sh              # battery of all drones (only when no mission runs)
 ros2 run swarm_v4 dashboard_node --ros-args -p mode:=hardware   # T4 live 3-D web dashboard, http://<host>:8085/
+ros2 run swarm_v4 dashboard_node --ros-args -p mode:=hardware -p control:=true   # T4 + LAUNCH/LAND/KILL, http://localhost:8085/
 ```
 - **Pitfall:** if only the first line of the launch command runs (lost `\` continuation), the defaults are used:
   `task:=circle`, wave 10 s, `config/hardware.yaml`, and `drone_params_hardware.yaml` (0.85 m hover, OLD soft z gains,
@@ -71,6 +72,13 @@ ros2 run swarm_v4 dashboard_node --ros-args -p mode:=hardware   # T4 live 3-D we
   flight); `-p overlay_url:=http://localhost:8080/overlay.jpg` shows the browser-webcam overlay. Tests: `tests/viz/test_dashboard.py`.
   Sim task: circle | line only ('both' removed 2026-12-02). Cards hide the nominal CLOSED_LOOP pill; show CAM ms (camera-fix
   age, VISION STALE > 200 / LOST > 500 ms). Top bar: TASK chip, 'In formation k/N' (error ≤ 8 cm).
+- Dashboard control (2026-12-02, `-p control:=true`, hardware only, binds 127.0.0.1): LAUNCH 1–4 drones = D1..Dn of the
+  chosen hardware*.yaml (all files list 4; order decides), circle|line, LIVE/DRY; needs confirm tick, tracker running, no
+  mission running, domain 42 (dry run: any). Mission survives dashboard exit (log `~/swarm_hw_logs/dashboard_launch_*.log`).
+  LAND ALL / KILL (= operator.sh land / kill.sh) fixed bottom right; STOP PROCESS refused while armed. RGB-D/RGB = display
+  only. CAMERA FEED (key C) shows `/tmp/d455_preview.jpg`, written by the tracker (patched, env D455_PREVIEW_JPEG, set by
+  run_d455_tracker.sh; DASH_PREVIEW=0 off; not in --headless). KILL shows emergency_disarm's verdict in the panel.
+  E2E-tested with fakes (41/41, 2026-12-02); NOT flown yet; ./kill.sh stays the primary kill.
 - `drones:=` must be consecutive from D1 → to fly a subset, use a config that puts those drones in D1..Dn:
   solo: `hardware_m0_alone` (marker 0), `hardware_d2_alone` (marker 1), `hardware_d3_alone` (marker 3);
   pairs: `hardware_m2_m3` (D1=m2, D2=m3), `hardware_m2_m0` (D1=m2, D2=m0), `hardware_m1_m0` (D1=m1, D2=m0), `hardware_m1_m3`, `hardware_m0_m3` (D1=m0, D2=m3); trios `hardware_3drone_m0` (m2,m1,m0), `hardware_m1_m0_m3` (D1=m1, D2=m0, D3=m3); all four `hardware.yaml`.

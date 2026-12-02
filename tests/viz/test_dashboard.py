@@ -279,6 +279,166 @@ def test_process_group_killed_without_survivors(script, grace):
     assert not os.path.exists(m.tmpdir)
 
 
+# ------------------------------------------------------------------------------------------------ hardware control
+def test_hardware_control_off_by_default(served):
+    app, port = served('hardware')
+    assert app.hw is None
+    for path in ('/api/hw/launch', '/api/hw/land', '/api/hw/kill', '/api/hw/stop'):
+        code, data = request(port, 'POST', path, {'drones': 1, 'confirm': True})
+        assert code == 403 and 'control:=true' in json.loads(data)['error'], path
+    assert request(port, 'GET', '/api/hw/status')[0] == 403
+    cfg = json.loads(request(port, 'GET', '/api/config')[1])
+    assert cfg['hw_controls'] is False and cfg['camera_feed'] is True and 'hw_configs' not in cfg
+    assert json.loads(request(port, 'GET', '/api/snapshot')[1])['hw'] is None
+    sim, sport = served('sim')
+    assert sim.hw is None and json.loads(request(sport, 'GET', '/api/config')[1])['camera_feed'] is False
+    assert dn.DashboardApp(mode='sim', control=True).hw is None          # control is hardware-only
+
+
+def test_hardware_configs_listed():
+    cfgs = dn.list_hardware_configs(dn.find_dir('config'))
+    assert cfgs[0]['name'] == 'hardware.yaml' and cfgs[0]['n'] == 4
+    assert [d['id'] for d in cfgs[0]['drones']] == ['D1', 'D2', 'D3', 'D4']
+    assert all(not c['name'].count('.bak') for c in cfgs)
+    assert [d['marker'] for d in cfgs[0]['drones']] == [2, 1, 3, 0]
+    solo = next(c for c in cfgs if c['name'] == 'hardware_m0_alone.yaml')   # every file lists all 4, order differs
+    assert solo['drones'][0]['marker'] == 0
+
+
+FAKE_CFGS = [{'name': 'hardware.yaml', 'path': '/cfg/hardware.yaml', 'n': 4,
+              'drones': [{'id': f'D{i}', 'marker': m} for i, m in zip(range(1, 5), (2, 1, 3, 0))]},
+             {'name': 'hardware_m0_alone.yaml', 'path': '/cfg/hardware_m0_alone.yaml', 'n': 1,
+              'drones': [{'id': 'D1', 'marker': 0}]}]
+
+
+def test_parse_hw_launch_and_command():
+    ok = {'drones': 2, 'task': 'line', 'config': 'hardware.yaml', 'confirm': True}
+    cfg = dn.parse_hw_launch(ok, FAKE_CFGS)
+    assert cfg['ids'] == ['D1', 'D2'] and cfg['markers'] == [2, 1] and cfg['dry_run'] is False
+    assert cfg['wave_seconds'] == 15.0 and cfg['max_seconds'] == 110.0 and cfg['camera_mode'] == 'rgbd'
+    cmd = dn.build_hw_launch_cmd(cfg, '/cfg/drone_params_d1_1m.yaml')
+    assert cmd == ['ros2', 'launch', 'swarm_v4', 'hardware_mission.launch.py', 'drones:=D1,D2', 'vision:=d455',
+                   'd455_port:=0', 'dry_run:=false', 'task:=line', 'wave_seconds:=15', 'max_seconds:=110',
+                   'hardware_config:=/cfg/hardware.yaml', 'params_file:=/cfg/drone_params_d1_1m.yaml']
+    assert 'dry_run:=true' in dn.build_hw_launch_cmd(dn.parse_hw_launch({**ok, 'dry_run': True}, FAKE_CFGS), '')
+    bad = [{**ok, 'confirm': False}, {k: v for k, v in ok.items() if k != 'confirm'}, {**ok, 'drones': 0},
+           {**ok, 'drones': 5}, {**ok, 'drones': 1.5}, {**ok, 'task': 'hover'}, {**ok, 'task': 'both'},
+           {**ok, 'config': 'nope.yaml'}, {**ok, 'config': 'hardware_m0_alone.yaml'}, {**ok, 'dry_run': 'yes'},
+           {**ok, 'camera_mode': 'ir'}, {**ok, 'wave_seconds': 1}, {**ok, 'max_seconds': 1000}, []]
+    for b in bad:
+        with pytest.raises(dn.HwRequestError):
+            dn.parse_hw_launch(b, FAKE_CFGS)
+
+
+@pytest.fixture
+def hw_app(served, monkeypatch, tmp_path):
+    monkeypatch.setattr(dn, 'hardware_stack_running', lambda: [])
+    monkeypatch.setattr(dn, 'tracker_running', lambda: ['99 tracker_node'])
+    monkeypatch.setenv('ROS_DOMAIN_ID', dn.FLIGHT_DOMAIN_ID)
+    app, port = served('hardware', control=True, hw_log_dir=str(tmp_path), camera_jpeg=str(tmp_path / 'cam.jpg'))
+    calls = []
+    app.hw.publish_land = lambda: calls.append('land')
+    app.hw.publish_kill = lambda: calls.append('kill')
+    app.hw.disarm_script = None
+    monkeypatch.setattr(app.hw.mission, 'start', lambda cmd, cfg=None, env=None, cwd=None: calls.append(cmd) or 4242)
+    return app, port, calls
+
+
+def test_hw_launch_land_kill_stop(hw_app, monkeypatch):
+    app, port, calls = hw_app
+    cfg = json.loads(request(port, 'GET', '/api/config')[1])
+    assert cfg['hw_controls'] is True and cfg['hw_configs'][0]['name'] == 'hardware.yaml'
+    body = {'drones': 3, 'task': 'circle', 'config': 'hardware.yaml', 'confirm': True}
+    code, data = request(port, 'POST', '/api/hw/launch', body)
+    assert code == 200, data
+    cmd = calls.pop()
+    assert 'drones:=D1,D2,D3' in cmd and 'task:=circle' in cmd and 'dry_run:=false' in cmd
+    assert any(a.startswith('params_file:=') and a.endswith('.yaml') for a in cmd)
+    assert request(port, 'POST', '/api/hw/launch', {**body, 'confirm': False})[0] == 400
+    assert request(port, 'POST', '/api/hw/launch', body, ctype='text/plain')[0] == 415
+    # preflight refusals: tracker, flight domain (dry run allowed elsewhere), mission already running
+    monkeypatch.setattr(dn, 'tracker_running', lambda: [])
+    code, data = request(port, 'POST', '/api/hw/launch', body)
+    assert code == 409 and 'tracker' in json.loads(data)['error']
+    monkeypatch.setattr(dn, 'tracker_running', lambda: ['99 tracker_node'])
+    monkeypatch.setenv('ROS_DOMAIN_ID', '77')
+    assert request(port, 'POST', '/api/hw/launch', body)[0] == 409
+    assert request(port, 'POST', '/api/hw/launch', {**body, 'dry_run': True})[0] == 200
+    monkeypatch.setattr(dn, 'hardware_stack_running', lambda: ['123 pluto_bridge_node'])
+    assert request(port, 'POST', '/api/hw/launch', {**body, 'dry_run': True})[0] == 409
+    assert request(port, 'POST', '/api/hw/land', {})[0] == 200 and request(port, 'POST', '/api/hw/kill', {})[0] == 200
+    assert calls[-2:] == ['land', 'kill']
+    # stop: refused while a drone reports armed
+    monkeypatch.setattr(app.hw.mission, 'running', lambda: True)
+    monkeypatch.setattr(app.hw.mission, 'stop', lambda *a, **k: calls.append('stop') or True)
+    app.state.on_odom('D1', (0, 0, 0.7), (0, 0, 0), 0.01)
+    app.state.on_raw('tel/D1', json.dumps({'armed': True}))
+    code, data = request(port, 'POST', '/api/hw/stop', {})
+    assert code == 409 and json.loads(data)['armed'] == ['D1'] and 'stop' not in calls
+    app.state.on_raw('tel/D1', json.dumps({'armed': False}))
+    assert request(port, 'POST', '/api/hw/stop', {})[0] == 200 and calls[-1] == 'stop'
+    snap = json.loads(request(port, 'GET', '/api/snapshot')[1])
+    assert snap['hw']['tracker_running'] is True and snap['hw']['last_action']['action'] == 'stop'
+
+
+def test_kill_verdict_from_disarm_log(tmp_path):
+    hc = dn.HardwareControl(None, log_dir=str(tmp_path))
+    assert hc.kill_status() is None
+    log = tmp_path / 'k.log'
+    hc.kill_log = str(log)
+    log.write_text('*** EMERGENCY DISARM ***  D1=1.2.3.4\n')
+    assert hc.kill_status()['verdict'] == 'sending'
+    log.write_text('*** EMERGENCY DISARM ***\n  D1 1.2.3.4: DISARMED (confirmed)  after 2.1s\nALL DISARMED\n')
+    k = hc.kill_status()
+    assert k['verdict'] == 'confirmed' and k['drones'] == ['D1 1.2.3.4: DISARMED (confirmed)  after 2.1s']
+    log.write_text('  D1 1.2.3.4: NO REPLY - check it!\n!!! NOT ALL CONFIRMED: check the drones above\n')
+    assert hc.kill_status()['verdict'] == 'unconfirmed'
+
+
+def test_hw_cross_origin_refused(hw_app):
+    app, port, calls = hw_app
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+    c.request('POST', '/api/hw/kill', body='{}', headers={'Content-Type': 'application/json',
+                                                           'Origin': 'http://evil.example'})
+    r = c.getresponse()
+    r.read()
+    c.close()
+    assert r.status == 403 and calls == []
+
+
+def test_camera_jpeg_fresh_and_stale(hw_app, tmp_path):
+    app, port, _ = hw_app
+    code, data = request(port, 'GET', '/camera.jpg')
+    assert code == 404 and 'no tracker preview' in json.loads(data)['error']
+    jpg = b'\xff\xd8fakejpeg\xff\xd9'
+    (tmp_path / 'cam.jpg').write_bytes(jpg)
+    assert request(port, 'GET', '/camera.jpg') == (200, jpg)
+    old = time.time() - 60
+    os.utime(tmp_path / 'cam.jpg', (old, old))
+    code, data = request(port, 'GET', '/camera.jpg')
+    assert code == 404 and 'old' in json.loads(data)['error']
+
+
+@pytest.mark.skipif(not hasattr(os, 'killpg'), reason='POSIX process groups')
+def test_hw_mission_process_own_session_and_sigint_stop(tmp_path):
+    m = dn.HwMissionProcess(str(tmp_path))
+    pid = m.start([sys.executable, '-c', CHILD])
+    assert os.getpgid(pid) == pid != os.getpgrp()
+    for _ in range(100):
+        lines = dn._tail(m.log_path)
+        if lines and lines[-1].strip().isdigit():
+            break
+        time.sleep(0.05)
+    assert lines[0].startswith('$ ')                # command header, then the child's output
+    child = int(lines[-1])
+    assert m.status()['running'] and _alive(child)
+    t0 = time.monotonic()
+    assert m.stop(grace_s=3.0) is True
+    assert time.monotonic() - t0 < 3.0          # SIGINT was enough (KeyboardInterrupt)
+    time.sleep(0.2)
+    assert not _alive(pid) and not _alive(child) and m.status()['running'] is False
+
+
 def test_node_entry_point_registered():
     here = os.path.dirname(os.path.abspath(__file__))
     setup = open(os.path.join(here, '..', '..', 'src', 'swarm_v4', 'setup.py')).read()
