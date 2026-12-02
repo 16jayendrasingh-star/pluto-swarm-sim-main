@@ -203,8 +203,12 @@ def main(args=None):
             # ground height = median of 10 samples. A marker sitting still flickered to +0.11 m and tripped the 7 cm
             # spurious-rise test before its drone was even armed (live_20261201_034232). Measured at 15 cm the real
             # arm-to-rise delays still agree within 0.32 s (8 three-drone runs). No-rise limit 3 -> 4 s (15 cm is later).
+            # 2026-12-02 (tag liftfix) on request: late_alone_ok -> a lone LATE riser is a slow lift-off, not a swap
+            # (needs an early riser too). Marker 3 / 4 on 3.95-4.06 V packs rose 2.5-4.4 s late with every other drone on
+            # time and landed the swarm as IDENTITY_MISMATCH (live_20261202_231252, 232151). Logged as SLOW_LIFTOFF.
             self.ident = P.IdentityMonitor(self.ids, tol_s=min(0.80, 0.4 * self.stagger), rise_m=0.15, spurious_m=0.15,
-                                           hold_s=0.3, baseline_n=10, no_rise_after_s=15.0)
+                                           hold_s=0.3, baseline_n=10, no_rise_after_s=15.0, late_alone_ok=True)
+            self.slow_reported = set()
             # 2026-12-01 (later, on request): no-rise limit 10 -> 15 s (loosen the take-off time limits).
             # 2026-12-01 on request: no-rise limit 4 -> 10 s. Marker 0 / marker 2 at full packs hopped 5-15 cm for 5-8 s
             # before the height integrator lifted them; at 4 s the whole swarm was landed (live_20261201_081930, 090036).
@@ -572,6 +576,10 @@ def main(args=None):
                     self.ident.commanded(d, now)
             bad = self.ident.evaluate(now)
             hz = self.pcfg.hover_z
+            new_slow = sorted(set(getattr(self.ident, 'slow', ())) - self.slow_reported)
+            if new_slow:
+                self.slow_reported.update(new_slow)
+                self.event('SLOW_LIFTOFF', f'{new_slow} rose late with no early riser: slow lift-off, not a marker swap')
             if bad:
                 self.event('IDENTITY_MISMATCH', bad)
                 self.land(f'IDENTITY_MISMATCH {bad}')
@@ -607,7 +615,9 @@ def main(args=None):
                     # It is re-based once it has slowed down, so a drone still below 1 m is not pulled back down.
                     if 0.10 < zd < hz - 0.02 and zd > zr + 0.03 and vzd <= self.climb + 0.10:
                         self.t_start[d] = min(self.t_start[d], now - profile_time_at(zd, hz, self.climb, self.climb_accel))
-            if self.phase == 'TAKEOFF' and all(abs(fused[d].position[2] - hz) < 0.10 for d in self.ids):
+            # 2026-12-02 (tag altband) on request: band 0.10 -> 0.15 m (all drones inside together: 230940 took 23.8 s with
+            # D3 inside only 3 %; replay: +-0.15 reached at 11.5 s). SETTLE -> PLAN gate (0.13 m / 0.14 m/s) unchanged.
+            if self.phase == 'TAKEOFF' and all(abs(fused[d].position[2] - hz) < 0.15 for d in self.ids):
                 self.set_phase('SETTLE')
                 self.settle_since = None
                 self.settle_t0 = now

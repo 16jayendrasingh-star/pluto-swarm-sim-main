@@ -33,7 +33,7 @@ analysis finds something new — update this file in the same turn:
 - **New PC:** copy this repo + the tracker by USB (never online), then `bash setup_new_pc.sh` (Ubuntu 24.04: apt ROS Jazzy +
   RealSense 2.59 from librealsense.realsenseai.com (intel.com host is gone), udev, tracker venv + build, colcon build, fixes the absolute `calibration_file` path; `--no-apt`, `--tests`).
 - Camera tracker is a SEPARATE repo: `~/d455f_aruco/d455f_aruco_ros2` (not in git here), started by
-  `./run_d455_tracker.sh`. It stops publishing to ROS after ~25–30 min → restart it.
+  `./run_d455_tracker.sh`. It stops publishing to ROS after ~23–30 min (file log keeps running) → restart it before each mission if > 20 min old.
 - Git: origin = PRIVATE GitHub repo `pluto-swarm-sim-main`, branch `main`, `core.filemode false`. Git-ignored:
   `logs/` (tracker logs ~1 GB), `log/`, `.venv/`, `*.bak_*`, `Drone_Battery_Modelling/` (regenerate with
   `tools/export_battery_dataset.py`). NOT in the repo: flight logs `~/swarm_hw_logs/` and the tracker repo — a new
@@ -105,7 +105,7 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
   `v4_executive_node.py` → `IdentityMonitor` args): judged at 15 cm lift (rise/spurious 0.15 m held 0.3 s, ground = median
   of 10 samples), tolerance 0.4 × stagger = 0.80 s (cap 0.80 in the executive node, was 0.40), no-rise 15 s (was 4 → 10 → 15, 2026-12-01); TAKEOFF_TIMEOUT = ramp + n×stagger + 12 + 6×n s (3 drones ≈ 38 s; was +12,
   +8 before); SETTLE_TIMEOUT needs > 25 s since take-off AND > 15 + 3×n s since ALTITUDE_REACHED (was 25 s only). TAKEOFF
-  ends only when ALL drones are within ±0.10 m of hover height at the same instant (slow with 3 drones). Was 5/7 cm instant, 0.25 s → false `IDENTITY_MISMATCH`. (z-command low-pass in TAKEOFF/SETTLE only).
+  ends only when ALL drones are within **±0.15 m** (was ±0.10 until 2026-12-02 23:56, tag altband) of hover height at the same instant (slow with 3 drones). Was 5/7 cm instant, 0.25 s → false `IDENTITY_MISMATCH`. (z-command low-pass in TAKEOFF/SETTLE only).
   Ground-effect feed-forward ON, mild (2026-12-01): −30 counts at 0.10 m, −15 at 0.25, 0 from 0.40 (TAKEOFF/SETTLE/HOLD).
   Height integrator winds DOWN at ¼ rate in TAKEOFF and the first 6 s of SETTLE (`settle_slow_windup_s`, core.py);
   the hover task stays in SETTLE for the whole hover, hence the time limit. Same 6 s limit for the 0.2 s z-command
@@ -130,9 +130,15 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
   **Low-pack offset** (2026-12-02, bridge `LowPackOffset`, hardware `drones.Dn.low_pack_below_v/_counts/_counts_per_volt`, default off;
   ON for marker 3 only: 3.85 / 45 / 170): resting per-cell reading just before arming below the threshold → constant extra throttle for
   the whole flight (latched at arming, no fade, reset on disarm); telemetry `low_pack_counts`, included in `hover_throttle_eff`. Untested in flight.
-  **Full-pack offset** (2026-12-02 05:1x, same class, tag fullpack): resting V ≥ `full_pack_above_v` 4.10 → +`full_pack_counts` 20 for the
-  whole flight, **ON for every drone by default** (config.py defaults; `full_pack_counts: 0` on a drone = off). Cancels the −20 take-off
-  offset on full packs; reported in the same telemetry `low_pack_counts`. Untested in flight.
+  **Full-pack offset** (bridge, `full_pack_counts`): **default 0 since 2026-12-02 23:3x (tag liftfix)** — it gave +20 all flight only
+  to packs ≥ 4.10 V, so 3.95–4.06 V packs lifted with −20 less (m3/m4 stuck at 0.1–0.3 m, 231252/232151) and full packs leapt.
+  **Floor assist** (tag liftfix, controller `floor_assist_rc`, params `takeoff.floor_assist_rc: 20` in d1_1m/linex/circle): +20 per drone
+  while it has never been above 0.20 m (TAKEOFF/SETTLE/HOLD), ramped out over 0.5 s once above (latched; LAND re-arms) and NOT
+  moved into the integrator → every pack 3.8–4.15 V gets the old full-pack lift-off, the climb keeps base_offset −20 (overshoot guard:
+  23:09 full packs leapt to 1.18–1.25 m at 0.4–0.5 m/s with +20 all the way). Status `/swarm/control_status` → `floor_assist_rc`. Untested in flight.
+  **Identity check** (tag liftfix): hardware executive uses `IdentityMonitor(late_alone_ok=True)`: a lone LATE riser (no early riser,
+  no rise before its command) is logged as `SLOW_LIFTOFF`, not IDENTITY_MISMATCH; swaps (one early + one late), spurious rises and
+  no-rise 15 s still land. Simulator unchanged. Replay: 232151 old = MISMATCH D3 at 9.4 s, new = no mismatch; 230940 unchanged.
 - **Planner pause** `formation.tracking_pause_m: 0.30` (2026-12-02 05:3x, d1_1m/linex/circle files; params.py key new; simulator default
   0.24): ACQUIRE → RECOVERY when any drone is > 0.30 m from its reference (051431 paused 7× at 0.241–0.248). Abort 0.52 unchanged.
 - Planner `formation.recovery_hold_height: true`: in RECOVERY braked drones steer back to the planned height and the
@@ -142,7 +148,9 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
   down 1.6. **Sink catch** `pid.sink_catch_kv: 0.8` (core.py): > 3 cm below target and falling > 0.05 m/s (not LAND) →
   +0.8 × (fall speed − 0.05) m/s². 0.25 m low at −0.3 m/s: +60 counts (was +35). Not flown yet. (vel_kp z 1.9 swung in WAVE 2026-11.)
 - Failsafe: `batt_land_v 3.50`, `batt_warn_v 3.60` (too low — see open issues).
-- Camera: D455 at **2.94 m** (moved 2026-12-02, was 2.80; mount x/y (0.24, −0.05) NOT re-measured yet), ~90° HFOV. Markers
+- Camera: D455 at **2.94 m** (moved 2026-12-02, was 2.80; calibrate_d455.py 22:33: floor fit 2.922 m, axis 5.53° from vertical,
+  `mount_tilt_deg [-1.76, -5.25]` (was [9.72, 7.03]); **re-aimed 23:07 by the user: tracker floor fit 2.24° (was 5.66°), floor 2.925 m →
+  configs' tilt now STALE until calibrate_d455.py is rerun**; mount x/y (0.24, −0.05) NOT re-measured yet), ~90° HFOV. Markers
   **58 mm** (all four, was 55), ids 2, 1, 3, **4**. `run_d455_tracker.sh` passes `--ids` from hardware.yaml, size 0.058, height hint
   2.94; `CORNER_SUBPIX=1` turns on sub-pixel corners (default off: offline xy scatter worse, size bias −1.5 %).
   Tags on the floor are only 11–12 px (2 px/cell) → decode 28–98 % (00:12, floor 2.934 m); with tiny-cells 100 % (00:15). `TINY_CELLS=1` (default) passes

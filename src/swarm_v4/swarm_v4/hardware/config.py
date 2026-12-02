@@ -99,7 +99,8 @@ DRONE_DEFAULTS = {
     # the -20 take-off offset on full packs (line only ~+15 over the need there; marker 2 hopped 4 s, live_20261202_050045).
     # Set full_pack_counts: 0 on a drone to turn it off.
     'full_pack_above_v': 4.10,
-    'full_pack_counts': 20,
+    'full_pack_counts': 0,     # 2026-12-02 (tag liftfix) on request 20 -> 0: replaced by the controller floor assist
+                               # (takeoff.floor_assist_rc 20: lift-off only, every pack); +20 all flight biased the hover
 }
 
 DEFAULTS = {

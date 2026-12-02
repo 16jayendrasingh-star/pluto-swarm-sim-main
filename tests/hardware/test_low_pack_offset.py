@@ -84,7 +84,8 @@ def test_full_pack_off_with_zero_counts():
     assert fly(LowPackOffset(FULL), 'D3', 4.20) == 0
 
 
-def test_hardware_configs_full_pack_default_on_for_every_drone():
+def test_hardware_configs_full_pack_default_off_for_every_drone():
+    # 2026-12-02 (tag liftfix): 20 -> 0, replaced by the controller floor assist (takeoff.floor_assist_rc)
     import glob, os
     from swarm_v4.hardware.config import load_hardware_config
     cfg_dir = os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'swarm_v4', 'config')
@@ -92,4 +93,4 @@ def test_hardware_configs_full_pack_default_on_for_every_drone():
         if '.bak_' in path:
             continue
         for d, e in load_hardware_config(path)['drones'].items():
-            assert e['full_pack_above_v'] == 4.10 and e['full_pack_counts'] == 20, (path, d)
+            assert e['full_pack_above_v'] == 4.10 and e['full_pack_counts'] == 0, (path, d)

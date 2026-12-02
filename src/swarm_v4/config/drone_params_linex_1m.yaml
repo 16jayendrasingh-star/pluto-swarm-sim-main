@@ -107,6 +107,9 @@ takeoff:
   # ~-20 near the floor. Keep it off until it is measured with a slow, step-wise lift-off test.
   # ground_effect_rc: [[0.10, -70], [0.20, -38], [0.30, -12], [0.40, 0]]
   base_offset_rc: -20.0          # 2026-12-01 (F2) on request: throttle base 20 counts lower in TAKEOFF + first 3 s of SETTLE, faded
+  floor_assist_rc: 20.0           # 2026-12-02 (tag liftfix) on request: +20 per drone while still on the floor (< 0.20 m),
+                                   # ramped out over 0.5 s after lift-off = the full-pack lift-off for every pack 3.8-4.15 V;
+                                   # the climb keeps base_offset_rc -20 (no extra overshoot). Replaces hardware full_pack_counts (now 0).
                                  # out over 3 s (bumpless into the integrator). Lift-off base was 10-50 too high -> 1.05-1.50 m.
   relift_push_rc: 40.0           # 2026-12-01 on request: a drone that flew above 0.40 m and drops below 0.30 m (not in LAND) gets
                                  # +40 throttle counts until it is back above 0.45 m, faded over 1.5 s, max 8 s per sink (core.py
