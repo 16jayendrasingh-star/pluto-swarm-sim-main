@@ -483,6 +483,9 @@ class SwarmPlanner:
             r, rd, rdd = r * (1 - s_), rd * (1 - s_) - r * sd, rdd * (1 - s_) - 2 * rd * sd - r * sdd
         w = 2 * math.pi / c.wave_period_s
         arg = w * local_t - 2 * math.pi * c.wave_cycles * j / n  # wave_cycles wavelengths over the formation
+        # 2026-12-03 (tag wavelead): height sine sampled wave_z_lead_s ahead (at the current phase-sync rate) to
+        # compensate the height loop's lag. Same shift for every drone -> relative phases and phase sync unchanged.
+        arg += w * rate * c.wave_z_lead_s
         adot = w * rate
         addot = w * rate_dot
         sa = math.sin(arg)

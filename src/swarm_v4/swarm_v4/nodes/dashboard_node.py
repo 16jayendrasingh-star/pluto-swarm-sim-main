@@ -30,7 +30,7 @@ HTTP (stdlib http.server, one thread per client):
   GET  /stream           text/event-stream, one JSON snapshot every 100 ms
   GET  /api/config | /api/snapshot | /api/scenarios | /api/sim/log | /overlay.jpg (proxy of overlay_url)
   POST /api/sim/start | /api/sim/stop  (403 in hardware mode)
-  GET  /camera.jpg (hardware) | /api/hw/status | /api/hw/log      POST /api/hw/launch|land|kill|stop (control:=true)
+  GET  /camera.jpg (hardware) | /api/hw/status | /api/hw/log      POST /api/hw/launch|land|kill|stop|battery (control:=true)
 
 The node always runs on the wall clock (use_sim_time forced False): the stream never stalls while a simulation is
 paused (VisionPacer), booting or stopped. Ages use time.monotonic().
@@ -391,9 +391,13 @@ def hardware_stack_running() -> list[str]:
 # REAL drones. The mission runs in its own session with its output in a log file, so closing the dashboard never
 # stops (and never drops) a flying mission.
 HW_MAX_DRONES = 4
-HW_TASKS = ('circle', 'line')
+HW_TASKS = ('circle', 'line', 'hover')   # hover: take off, hold the start point for wave_seconds, land
+# params 'auto' (2026-12-03, tag dashparams): the drone_params file that goes with the task (CLAUDE.md 'Commands')
+HW_TASK_PARAMS = {'circle': 'drone_params_circle_1m.yaml', 'line': 'drone_params_linex_1m.yaml',
+                  'hover': 'drone_params_d1_1m.yaml'}
+HW_PARAMS_AUTO = 'auto'
 HW_DEFAULTS = {'drones': 2, 'task': 'circle', 'camera_mode': 'rgbd', 'config': 'hardware.yaml',
-               'wave_seconds': 15.0, 'max_seconds': 110.0, 'dry_run': False}
+               'wave_seconds': 15.0, 'max_seconds': 110.0, 'dry_run': False, 'params': HW_PARAMS_AUTO}
 CAMERA_JPEG_DEFAULT = '/tmp/d455_preview.jpg'   # run_d455_tracker.sh writes the tracker window here (DASH_PREVIEW=1)
 CAMERA_JPEG_MAX_AGE_S = 3.0
 HW_STOP_GRACE_S = 10.0
@@ -431,6 +435,23 @@ def list_hardware_configs(cfg_dir: Path | None) -> list[dict]:
     return out
 
 
+def list_params_files(cfg_dir: Path | None) -> list[dict]:
+    """drone_params_*.yaml in the config folder (not the simulator's drone_params.yaml, no backups): name, path, hover z."""
+    import yaml
+    out = []
+    if cfg_dir is None or not cfg_dir.is_dir():
+        return out
+    for f in sorted(cfg_dir.glob('drone_params_*.yaml')):
+        try:
+            hz = ((yaml.safe_load(f.read_text()) or {}).get('flight') or {}).get('hover_height_m')
+            hz = float(hz) if hz is not None else None
+        except Exception:  # noqa: BLE001
+            continue
+        out.append({'name': f.name, 'path': str(f), 'hover_m': hz,
+                    'tasks': [t for t, n in HW_TASK_PARAMS.items() if n == f.name]})
+    return out
+
+
 def _bool(body, key, default):
     v = body.get(key, default)
     if isinstance(v, bool):
@@ -438,8 +459,9 @@ def _bool(body, key, default):
     raise HwRequestError(f'{key} must be true or false')
 
 
-def parse_hw_launch(body: dict, configs: list[dict]) -> dict:
-    """Validated real-drone launch request. Raises HwRequestError."""
+def parse_hw_launch(body: dict, configs: list[dict], params_files: list[dict] | None = None) -> dict:
+    """Validated real-drone launch request. Raises HwRequestError.
+    params_files None: no per-launch params choice (the caller's default file is used; 'params_path' is None)."""
     if not isinstance(body, dict):
         raise HwRequestError('body must be a JSON object')
     try:
@@ -450,7 +472,16 @@ def parse_hw_launch(body: dict, configs: list[dict]) -> dict:
         raise HwRequestError(str(e)) from None
     task = str(body.get('task', HW_DEFAULTS['task'])).strip().lower()
     if task not in HW_TASKS:
-        raise HwRequestError('task must be circle or line')
+        raise HwRequestError('task must be circle, line or hover')
+    params, params_path = None, None
+    if params_files is not None:
+        params = str(body.get('params', HW_PARAMS_AUTO)).strip() or HW_PARAMS_AUTO
+        name = HW_TASK_PARAMS[task] if params == HW_PARAMS_AUTO else params
+        pf = next((p for p in params_files if p['name'] == name), None)
+        if pf is None:
+            raise HwRequestError(f'unknown params file {name!r}' +
+                                 (f' (auto for task {task})' if params == HW_PARAMS_AUTO else ''))
+        params, params_path = name, pf['path']
     camera_mode = str(body.get('camera_mode', 'rgbd')).strip().lower()
     if camera_mode not in ('rgbd', 'rgb'):
         raise HwRequestError('camera_mode must be rgbd or rgb')
@@ -466,6 +497,7 @@ def parse_hw_launch(body: dict, configs: list[dict]) -> dict:
     return {'drones': n, 'ids': [d['id'] for d in flies], 'markers': [d['marker'] for d in flies], 'task': task,
             'config': name, 'config_path': cfg['path'], 'wave_seconds': wave, 'max_seconds': maxs,
             'dry_run': _bool(body, 'dry_run', HW_DEFAULTS['dry_run']),
+            'params': params, 'params_path': params_path,
             # display only for now: the RGB-D / RGB switch is not wired to anything (2026-12-02, on request)
             'camera_mode': camera_mode}
 
@@ -479,6 +511,43 @@ def build_hw_launch_cmd(cfg: dict, params_path: str) -> list[str]:
     if params_path:
         cmd.append(f'params_file:={params_path}')
     return cmd
+
+
+def _battery_tool():
+    """tools/battery_check.py (the module behind ./battery.sh), loaded by path: read-only MSP status/battery requests."""
+    import importlib.util
+    path = repo_root() / 'tools' / 'battery_check.py'
+    spec = importlib.util.spec_from_file_location('swarm_battery_check', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def battery_verdict(v: float | None) -> str:
+    """Same limits as ./battery.sh (resting reading, per cell)."""
+    if v is None:
+        return 'NO REPLY'
+    return 'OK' if v >= 3.75 else ('LOW' if v >= 3.60 else 'CHARGE')
+
+
+def read_batteries(config_path: str, read_drone=None) -> list[dict]:
+    """Battery of every drone in a hardware*.yaml, all at once (~1-3 s). read_drone(ip) -> (volts, armed, note)."""
+    import yaml
+    from concurrent.futures import ThreadPoolExecutor
+    cfg = yaml.safe_load(Path(config_path).read_text()) or {}
+    cells = int((cfg.get('telemetry') or {}).get('cells', 1) or 1)
+    drones = cfg.get('drones') or {}
+    ids = sorted((d for d in drones if isinstance(drones[d], dict) and drones[d].get('ip')), key=lambda d: int(d[1:]))
+    if read_drone is None:
+        read_drone = _battery_tool().read_drone
+    with ThreadPoolExecutor(max(1, len(ids))) as pool:
+        res = list(pool.map(lambda d: read_drone(str(drones[d]['ip'])), ids))
+    out = []
+    for d, (v, armed, note) in zip(ids, res):
+        vc = round(v / cells, 3) if v is not None else None
+        out.append({'id': d, 'marker': drones[d].get('marker_id'), 'ip': str(drones[d]['ip']), 'v_per_cell': vc,
+                    'armed': armed, 'verdict': battery_verdict(vc), 'note': note})
+    return out
 
 
 def tracker_running() -> list[str]:
@@ -602,9 +671,13 @@ class HardwareControl:
         self._ext_lock = threading.Lock()
         self.last_action = None
         self.kill_log = None                # log of the last emergency_disarm.py run (its verdict is shown on the page)
+        self.last_battery = None            # result of the last CHECK BATTERY
 
     def configs(self) -> list[dict]:
         return list_hardware_configs(self.cfg_dir)
+
+    def params_files(self) -> list[dict]:
+        return list_params_files(self.cfg_dir)
 
     def external(self, max_age=2.0):
         with self._ext_lock:
@@ -617,7 +690,7 @@ class HardwareControl:
 
     def launch(self, body) -> tuple[int, dict]:
         try:
-            cfg = parse_hw_launch(body, self.configs())
+            cfg = parse_hw_launch(body, self.configs(), self.params_files())
         except HwRequestError as e:
             return 400, {'error': str(e)}
         if self.mission.running():
@@ -632,11 +705,29 @@ class HardwareControl:
                                   f'restart the dashboard with export ROS_DOMAIN_ID={FLIGHT_DOMAIN_ID} or use DRY RUN'}
         if not trk:
             return 409, {'error': 'D455 tracker not running: start ./run_d455_tracker.sh first'}
-        cmd = build_hw_launch_cmd(cfg, self.params_path)
+        cmd = build_hw_launch_cmd(cfg, cfg.get('params_path') or self.params_path)
         root = repo_root()
         pid = self.mission.start(cmd, cfg=cfg, env=self.env, cwd=str(root) if root.is_dir() else None)
         self._note('launch')
         return 200, {'ok': True, 'pid': pid, 'cmd': cmd, 'config': cfg, 'log_path': self.mission.log_path}
+
+    def battery(self, body) -> tuple[int, dict]:
+        """Resting battery of every drone in the chosen hardware*.yaml (as ./battery.sh). Refused while a mission runs:
+        the check opens its own TCP connection to each drone (project rule: only with no launch running)."""
+        name = str((body or {}).get('config', HW_DEFAULTS['config'])) if isinstance(body, dict) else HW_DEFAULTS['config']
+        cfg = next((c for c in self.configs() if c['name'] == name), None)
+        if cfg is None:
+            return 400, {'error': f'unknown hardware config {name!r}'}
+        hw, _ = self.external(max_age=0.0)
+        if self.mission.running() or hw:
+            return 409, {'error': 'a mission is running: battery check only between flights '
+                                  '(in flight the drone cards show the live battery)'}
+        try:
+            drones = read_batteries(cfg['path'])
+        except Exception as e:  # noqa: BLE001
+            return 500, {'error': f'battery check failed: {e}'}
+        self.last_battery = {'wall': round(time.time(), 3), 'config': name, 'drones': drones}
+        return 200, {'ok': True, **self.last_battery}
 
     def land(self) -> tuple[int, dict]:
         if self.publish_land is None:
@@ -1013,6 +1104,9 @@ class DashboardApp:
             cfg['hw_defaults'] = dict(HW_DEFAULTS)
             cfg['hw_configs'] = [{k: c[k] for k in ('name', 'n', 'drones')} for c in self.hw.configs()]
             cfg['hw_max_drones'] = HW_MAX_DRONES
+            cfg['hw_tasks'] = list(HW_TASKS)
+            cfg['hw_task_params'] = dict(HW_TASK_PARAMS)
+            cfg['hw_params_files'] = [{k: p[k] for k in ('name', 'hover_m', 'tasks')} for p in self.hw.params_files()]
             cfg['flight_domain_id'] = FLIGHT_DOMAIN_ID
         if self.mode == 'sim':
             from swarm_v4.params import (DEFAULT_MAX_ACCEL_Z, WAVE_Z_ACCEL_SHARE,
@@ -1081,6 +1175,8 @@ class DashboardApp:
             return self.hw.kill()
         if path == '/api/hw/stop':
             return self.hw.stop(body, self.armed_drones())
+        if path == '/api/hw/battery':
+            return self.hw.battery(body)
         return 404, {'error': 'not found'}
 
     def camera_frame(self) -> tuple[bytes | None, float | None, str]:
@@ -1284,7 +1380,7 @@ def make_handler(app: DashboardApp):
 
         def do_POST(self):
             path = urlparse(self.path).path
-            if path in ('/api/hw/launch', '/api/hw/land', '/api/hw/kill', '/api/hw/stop'):
+            if path in ('/api/hw/launch', '/api/hw/land', '/api/hw/kill', '/api/hw/stop', '/api/hw/battery'):
                 return self._hw_post(path)
             if path not in ('/api/sim/start', '/api/sim/stop'):
                 return self._json(404, {'error': 'not found'})

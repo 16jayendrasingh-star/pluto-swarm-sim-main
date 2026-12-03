@@ -51,9 +51,11 @@ if [[ -r "$TRACKER_DIR/ros2/install_jazzy/setup.bash" && -r "$TRACKER_DIR/.venv_
     source "$TRACKER_DIR/.venv_jazzy/bin/activate"
     export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
     TRACKER_CMD=(ros2 run d455f_aruco_tracker tracker_node --localization --fps 60 --calibration-seconds 8)
+    TRACKER_LOG_DIR="$PWD/logs"                # tracker logs to its cwd/logs: here the caller's folder
 else
     TRACKER_CMD=(bash "$TRACKER_DIR/run_tracker.sh")
-fi
+    TRACKER_LOG_DIR="$TRACKER_DIR/logs"        # run_tracker.sh cd's into the tracker folder (2026-12-03 tag tapelogdir:
+fi                                             # was $PWD/logs -> tape cal never saw "Floor saved", origin never set)
 EXTRA=()
 # --small-marker (2026-11-29): the 5.5 cm tag is only 12 px at take-off and 19 px at 1 m. Its 3-D pose is ambiguous and
 # its size-based range read ~4 % long on the bench, so 42 % of resting frames were rejected "pose below floor".
@@ -105,7 +107,7 @@ if [[ "${TAPE_CAL:-1}" == 1 ]]; then
     mkdir -p "$(dirname "$TAPE_JSON")"
     echo "=== tape calibration step 1: measuring the tape square (TAPE_CAL=0 to skip) ==="
     if "$TAPE_PY" "$TAPE_TOOL" --measure-only "$TAPE_JSON" --config "$HW_CONFIG" --tape "${TAPE_COLOUR:-auto}"; then
-        "$TAPE_PY" "$TAPE_TOOL" --from-tracker "$TAPE_JSON" --config "$HW_CONFIG" --tracker-log-dir "$PWD/logs" \
+        "$TAPE_PY" "$TAPE_TOOL" --from-tracker "$TAPE_JSON" --config "$HW_CONFIG" --tracker-log-dir "$TRACKER_LOG_DIR" \
             --wait-s 120 2>&1 | sed -u 's/^/[tape-cal] /' &
     else
         echo "!!! TAPE CALIBRATION FAILED (tape not seen): keeping the previous mount_x_m / mount_y_m / mount_yaw_deg !!!" >&2

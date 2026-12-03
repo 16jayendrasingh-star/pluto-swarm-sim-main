@@ -1,0 +1,107 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <world name="d455f_mirror">
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <scene><ambient>.8 .8 .8 1</ambient><shadows>false</shadows></scene>
+    <light name="sun" type="directional">
+      <diffuse>.8 .8 .8 1</diffuse><direction>0.2 0.3 -1</direction>
+    </light>
+    <model name="arena">
+      <static>true</static>
+      <link name="floor">
+        <visual name="floor">
+          <pose>0 0 -0.01 0 0 0</pose>
+          <geometry><box><size>4 4 0.02</size></box></geometry>
+          <material><ambient>.32 .37 .43 1</ambient><diffuse>.32 .37 .43 1</diffuse></material>
+        </visual>
+        <visual name="positive_x">
+          <pose>.5 0 .001 0 0 0</pose>
+          <geometry><box><size>1 .012 .002</size></box></geometry>
+          <material><ambient>.95 .18 .18 1</ambient><diffuse>.95 .18 .18 1</diffuse></material>
+        </visual>
+        <visual name="positive_y">
+          <pose>0 .5 .001 0 0 0</pose>
+          <geometry><box><size>.012 1 .002</size></box></geometry>
+          <material><ambient>.18 .85 .32 1</ambient><diffuse>.18 .85 .32 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <!-- Visual only. The selected plate moves above the floor on detection. -->
+    <model name="marker_id_0">
+      <static>true</static><pose>0 0 -2 0 0 0</pose>
+      <link name="plate">
+        <visual name="plate"><pose>0 0 -.003 0 0 0</pose><geometry><box><size>.14 .14 .004</size></box></geometry><material><ambient>.13 .47 .83 1</ambient><diffuse>.13 .47 .83 1</diffuse></material></visual>
+        <visual name="white_margin"><pose>0 0 -.0005 0 0 0</pose><geometry><box><size>.10 .10 .001</size></box></geometry><material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material></visual>
+        <visual name="black_0_0"><pose>0.000000000 0.033333333 .0001 0 0 0</pose><geometry><box><size>0.080000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_1_0"><pose>-0.033333333 0.020000000 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_1_2"><pose>-0.006666667 0.020000000 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_1_5"><pose>0.033333333 0.020000000 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_2_0"><pose>-0.026666667 0.006666667 .0001 0 0 0</pose><geometry><box><size>0.026666667 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_2_3"><pose>0.006666667 0.006666667 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_2_5"><pose>0.033333333 0.006666667 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_3_0"><pose>-0.020000000 -0.006666667 .0001 0 0 0</pose><geometry><box><size>0.040000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_3_5"><pose>0.033333333 -0.006666667 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_4_0"><pose>-0.020000000 -0.020000000 .0001 0 0 0</pose><geometry><box><size>0.040000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_4_4"><pose>0.026666667 -0.020000000 .0001 0 0 0</pose><geometry><box><size>0.026666667 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_5_0"><pose>0.000000000 -0.033333333 .0001 0 0 0</pose><geometry><box><size>0.080000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="marker_id_1">
+      <static>true</static><pose>0 0 -2 0 0 0</pose>
+      <link name="plate">
+        <visual name="plate"><pose>0 0 -.003 0 0 0</pose><geometry><box><size>.14 .14 .004</size></box></geometry><material><ambient>.13 .47 .83 1</ambient><diffuse>.13 .47 .83 1</diffuse></material></visual>
+        <visual name="white_margin"><pose>0 0 -.0005 0 0 0</pose><geometry><box><size>.10 .10 .001</size></box></geometry><material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material></visual>
+        <visual name="black_0_0"><pose>0.000000000 0.033333333 .0001 0 0 0</pose><geometry><box><size>0.080000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_1_0"><pose>0.000000000 0.020000000 .0001 0 0 0</pose><geometry><box><size>0.080000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_2_0"><pose>-0.033333333 0.006666667 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_2_5"><pose>0.033333333 0.006666667 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_3_0"><pose>-0.033333333 -0.006666667 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_3_2"><pose>0.000000000 -0.006666667 .0001 0 0 0</pose><geometry><box><size>0.026666667 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_3_5"><pose>0.033333333 -0.006666667 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_4_0"><pose>-0.033333333 -0.020000000 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_4_2"><pose>-0.006666667 -0.020000000 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_4_4"><pose>0.026666667 -0.020000000 .0001 0 0 0</pose><geometry><box><size>0.026666667 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_5_0"><pose>0.000000000 -0.033333333 .0001 0 0 0</pose><geometry><box><size>0.080000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="marker_id_2">
+      <static>true</static><pose>0 0 -2 0 0 0</pose>
+      <link name="plate">
+        <visual name="plate"><pose>0 0 -.003 0 0 0</pose><geometry><box><size>.14 .14 .004</size></box></geometry><material><ambient>.13 .47 .83 1</ambient><diffuse>.13 .47 .83 1</diffuse></material></visual>
+        <visual name="white_margin"><pose>0 0 -.0005 0 0 0</pose><geometry><box><size>.10 .10 .001</size></box></geometry><material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material></visual>
+        <visual name="black_0_0"><pose>0.000000000 0.033333333 .0001 0 0 0</pose><geometry><box><size>0.080000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_1_0"><pose>-0.020000000 0.020000000 .0001 0 0 0</pose><geometry><box><size>0.040000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_1_5"><pose>0.033333333 0.020000000 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_2_0"><pose>-0.020000000 0.006666667 .0001 0 0 0</pose><geometry><box><size>0.040000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_2_5"><pose>0.033333333 0.006666667 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_3_0"><pose>-0.020000000 -0.006666667 .0001 0 0 0</pose><geometry><box><size>0.040000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_3_4"><pose>0.026666667 -0.006666667 .0001 0 0 0</pose><geometry><box><size>0.026666667 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_4_0"><pose>-0.033333333 -0.020000000 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_4_3"><pose>0.006666667 -0.020000000 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_4_5"><pose>0.033333333 -0.020000000 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_5_0"><pose>0.000000000 -0.033333333 .0001 0 0 0</pose><geometry><box><size>0.080000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="marker_id_3">
+      <static>true</static><pose>0 0 -2 0 0 0</pose>
+      <link name="plate">
+        <visual name="plate"><pose>0 0 -.003 0 0 0</pose><geometry><box><size>.14 .14 .004</size></box></geometry><material><ambient>.13 .47 .83 1</ambient><diffuse>.13 .47 .83 1</diffuse></material></visual>
+        <visual name="white_margin"><pose>0 0 -.0005 0 0 0</pose><geometry><box><size>.10 .10 .001</size></box></geometry><material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material></visual>
+        <visual name="black_0_0"><pose>0.000000000 0.033333333 .0001 0 0 0</pose><geometry><box><size>0.080000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_1_0"><pose>-0.033333333 0.020000000 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_1_2"><pose>0.000000000 0.020000000 .0001 0 0 0</pose><geometry><box><size>0.026666667 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_1_5"><pose>0.033333333 0.020000000 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_2_0"><pose>-0.033333333 0.006666667 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_2_2"><pose>0.000000000 0.006666667 .0001 0 0 0</pose><geometry><box><size>0.026666667 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_2_5"><pose>0.033333333 0.006666667 .0001 0 0 0</pose><geometry><box><size>0.013333333 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_3_0"><pose>-0.026666667 -0.006666667 .0001 0 0 0</pose><geometry><box><size>0.026666667 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_3_3"><pose>0.020000000 -0.006666667 .0001 0 0 0</pose><geometry><box><size>0.040000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_4_0"><pose>-0.026666667 -0.020000000 .0001 0 0 0</pose><geometry><box><size>0.026666667 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_4_4"><pose>0.026666667 -0.020000000 .0001 0 0 0</pose><geometry><box><size>0.026666667 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+        <visual name="black_5_0"><pose>0.000000000 -0.033333333 .0001 0 0 0</pose><geometry><box><size>0.080000000 0.013333333 .0002</size></box></geometry><material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material></visual>
+      </link>
+    </model>
+  </world>
+</sdf>

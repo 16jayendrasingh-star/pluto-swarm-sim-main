@@ -283,7 +283,7 @@ def test_process_group_killed_without_survivors(script, grace):
 def test_hardware_control_off_by_default(served):
     app, port = served('hardware')
     assert app.hw is None
-    for path in ('/api/hw/launch', '/api/hw/land', '/api/hw/kill', '/api/hw/stop'):
+    for path in ('/api/hw/launch', '/api/hw/land', '/api/hw/kill', '/api/hw/stop', '/api/hw/battery'):
         code, data = request(port, 'POST', path, {'drones': 1, 'confirm': True})
         assert code == 403 and 'control:=true' in json.loads(data)['error'], path
     assert request(port, 'GET', '/api/hw/status')[0] == 403
@@ -322,12 +322,21 @@ def test_parse_hw_launch_and_command():
                    'hardware_config:=/cfg/hardware.yaml', 'params_file:=/cfg/drone_params_d1_1m.yaml']
     assert 'dry_run:=true' in dn.build_hw_launch_cmd(dn.parse_hw_launch({**ok, 'dry_run': True}, FAKE_CFGS), '')
     bad = [{**ok, 'confirm': False}, {k: v for k, v in ok.items() if k != 'confirm'}, {**ok, 'drones': 0},
-           {**ok, 'drones': 5}, {**ok, 'drones': 1.5}, {**ok, 'task': 'hover'}, {**ok, 'task': 'both'},
+           {**ok, 'drones': 5}, {**ok, 'drones': 1.5}, {**ok, 'task': 'both'},
            {**ok, 'config': 'nope.yaml'}, {**ok, 'config': 'hardware_m0_alone.yaml'}, {**ok, 'dry_run': 'yes'},
            {**ok, 'camera_mode': 'ir'}, {**ok, 'wave_seconds': 1}, {**ok, 'max_seconds': 1000}, []]
     for b in bad:
         with pytest.raises(dn.HwRequestError):
             dn.parse_hw_launch(b, FAKE_CFGS)
+    hv = dn.parse_hw_launch({**ok, 'task': 'hover'}, FAKE_CFGS)       # hover allowed since tag dashparams
+    assert hv['task'] == 'hover' and hv['params_path'] is None        # no params list -> caller's default file
+    pfs = [{'name': n, 'path': '/cfg/' + n} for n in set(dn.HW_TASK_PARAMS.values())]
+    assert dn.parse_hw_launch({**ok, 'task': 'hover'}, FAKE_CFGS, pfs)['params_path'] == '/cfg/drone_params_d1_1m.yaml'
+    assert dn.parse_hw_launch(ok, FAKE_CFGS, pfs)['params'] == 'drone_params_linex_1m.yaml'
+    assert dn.parse_hw_launch({**ok, 'params': 'drone_params_circle_1m.yaml'}, FAKE_CFGS, pfs)['params'] == \
+        'drone_params_circle_1m.yaml'
+    with pytest.raises(dn.HwRequestError):
+        dn.parse_hw_launch({**ok, 'params': 'x.yaml'}, FAKE_CFGS, pfs)
 
 
 @pytest.fixture
@@ -344,6 +353,33 @@ def hw_app(served, monkeypatch, tmp_path):
     return app, port, calls
 
 
+def test_hw_battery_check(hw_app, monkeypatch):
+    """CHECK BATTERY (tag dashbatt): every drone of the chosen config, verdicts as ./battery.sh, refused in a mission."""
+    app, port, _ = hw_app
+    seen = []
+    ips = sorted({str(d['ip']) for d in (__import__('yaml').safe_load(
+        (dn.find_dir('config') / 'hardware.yaml').read_text())['drones']).values()})
+    volts = dict(zip(ips, (4.12, 3.70, 3.55, None)))                 # threads: keyed by ip, not call order
+
+    def fake_read(ip):
+        seen.append(ip)
+        v = volts[ip]
+        return (v, False, 'ok') if v is not None else (None, None, 'not reachable (timeout)')
+    real = dn.read_batteries
+    monkeypatch.setattr(dn, 'read_batteries', lambda path: real(path, read_drone=fake_read))
+    code, data = request(port, 'POST', '/api/hw/battery', {'config': 'hardware.yaml'})
+    assert code == 200, data
+    j = json.loads(data)
+    assert [d['id'] for d in j['drones']] == ['D1', 'D2', 'D3', 'D4'] and [d['marker'] for d in j['drones']] == [2, 1, 3, 4]
+    assert sorted(d['verdict'] for d in j['drones']) == sorted(['OK', 'LOW', 'CHARGE', 'NO REPLY'])
+    assert all(d['ip'] for d in j['drones']) and len(seen) == 4
+    assert request(port, 'POST', '/api/hw/battery', {'config': 'nope.yaml'})[0] == 400
+    monkeypatch.setattr(dn, 'hardware_stack_running', lambda: ['123 pluto_bridge_node'])
+    assert request(port, 'POST', '/api/hw/battery', {'config': 'hardware.yaml'})[0] == 409
+    assert dn.battery_verdict(3.75) == 'OK' and dn.battery_verdict(3.6) == 'LOW' and dn.battery_verdict(3.59) == 'CHARGE'
+    assert callable(dn._battery_tool().read_drone)                    # the real ./battery.sh module loads
+
+
 def test_hw_launch_land_kill_stop(hw_app, monkeypatch):
     app, port, calls = hw_app
     cfg = json.loads(request(port, 'GET', '/api/config')[1])
@@ -353,7 +389,18 @@ def test_hw_launch_land_kill_stop(hw_app, monkeypatch):
     assert code == 200, data
     cmd = calls.pop()
     assert 'drones:=D1,D2,D3' in cmd and 'task:=circle' in cmd and 'dry_run:=false' in cmd
-    assert any(a.startswith('params_file:=') and a.endswith('.yaml') for a in cmd)
+    assert any(a.startswith('params_file:=') and a.endswith('drone_params_circle_1m.yaml') for a in cmd)  # auto
+    # params per launch (tag dashparams): auto follows the task, an explicit pick wins, unknown file -> 400
+    assert cfg['hw_tasks'] == ['circle', 'line', 'hover']
+    assert {p['name'] for p in cfg['hw_params_files']} >= set(dn.HW_TASK_PARAMS.values())
+    for task, name in dn.HW_TASK_PARAMS.items():
+        assert request(port, 'POST', '/api/hw/launch', {**body, 'task': task})[0] == 200
+        cmd = calls.pop()
+        assert f'task:={task}' in cmd and cmd[-1].startswith('params_file:=') and cmd[-1].endswith('/' + name)
+    assert request(port, 'POST', '/api/hw/launch', {**body, 'params': 'drone_params_d1_1m.yaml'})[0] == 200
+    assert calls.pop()[-1].endswith('/drone_params_d1_1m.yaml')
+    for bad_p in ('nope.yaml', 'drone_params.yaml', '../hardware.yaml'):
+        assert request(port, 'POST', '/api/hw/launch', {**body, 'params': bad_p})[0] == 400
     assert request(port, 'POST', '/api/hw/launch', {**body, 'confirm': False})[0] == 400
     assert request(port, 'POST', '/api/hw/launch', body, ctype='text/plain')[0] == 415
     # preflight refusals: tracker, flight domain (dry run allowed elsewhere), mission already running

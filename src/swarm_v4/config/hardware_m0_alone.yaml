@@ -20,6 +20,7 @@ arena:                           # world frame: origin = centre of the floor, x 
 
 drones:                          # one entry per drone, ids D1..Dn (n = number of entries)
   D1:   # *** the MARKER-0 drone (old D1, MAC 2c:f4:32:51:a9:69) flown alone (this file only). Same as D3 in hardware.yaml ***
+    # 2026-12-03 05:4x (tag ctune) gentle tune: roll_trim 10 -> 3 (controller added -12 circle / -15 line roll beyond trim in every flight; 50 %)
     # 2026-12-02 06:5x (tag m4p20) on request: 1612 -> 1632 (+20 lift-off margin over the fitted need; 065326 hopped 0.06-0.14 m for 4.5 s at 1578-1602 (resting 4.076 V, no full-pack +20) -> IDENTITY_MISMATCH)
     # 2026-12-02 05:5x (tag m4fit) on request after ONE motor was replaced: base 1650 -> 1612, slope 220 kept; fit of the 2 new-motor solo hovers 054331 + 054451 (3.88-4.11 V, 92 s, sd 7; 054146 hand-pushed, excluded); old line ran 33-43 over the need -> bobbing
     # 2026-12-01 on request (tag m0margin_150105): 1605 + 267 -> 1630 + 220 x (4.13 - V): ~+22 above the steady-hover need at 4.0 V like marker 3 (need ~1637 at 4.00 V; old line +3, -9 at 4.10); boost is 0 since 14h; slope from only 3 flights
@@ -53,7 +54,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     hover_ref_v_per_cell: 4.13
     hover_counts_per_volt: 220
     hover_comp_max_counts: 175
-    roll_trim: 10                  # the old -50 / -30 trims were fighting the heading error: back to 0
+    roll_trim: 3                  # the old -50 / -30 trims were fighting the heading error: back to 0
     pitch_trim: 0
   D2: {ip: null, port: 23, marker_id: 2}   # the usual D1 drone (.170), not flown with this file
   D3: {ip: null, port: 23, marker_id: 1}   # the usual D2 drone (.123), not flown with this file
@@ -151,10 +152,10 @@ camera:
   allow_nominal_intrinsics: false  # true = fly without a calibration on a nominal lens model (positions biased)
                                  # (or leave false and start with skip_calibration:=true / SKIP_CAMERA_CALIBRATION=true)
   nominal_hfov_deg: 90.0         # RealSense D455 RGB (Logitech C920: 70.4)
-  mount_x_m: -0.076   # 2026-12-03 01:28 show_centres.py (tracker floor aruco_swarm_raw_20261203_012827_163745.log): flight (0,0) = white tape centre, +x along the tape
-  mount_y_m: -0.077   # 2026-12-03 01:28 show_centres.py (tracker floor aruco_swarm_raw_20261203_012827_163745.log): flight (0,0) = white tape centre, +x along the tape
+  mount_x_m: -0.080   # 2026-12-03 15:21 show_centres.py (tracker floor aruco_swarm_raw_20261203_152136_564278.log): flight (0,0) = white tape centre, +x along the tape
+  mount_y_m: -0.079   # 2026-12-03 15:21 show_centres.py (tracker floor aruco_swarm_raw_20261203_152136_564278.log): flight (0,0) = white tape centre, +x along the tape
   mount_height_m: 2.922           # 2026-12-02 22:33 calibrate_d455.py: floor fit 2.922 m (was 2.94). MEASURED again 2026-11-30 (depth floor fit 2.804 m, axis 0.4 deg from vertical); was 2.768
-  mount_yaw_deg: 1.664   # 2026-12-03 01:28 show_centres.py (tracker floor aruco_swarm_raw_20261203_012827_163745.log): flight (0,0) = white tape centre, +x along the tape
+  mount_yaw_deg: 1.733   # 2026-12-03 15:21 show_centres.py (tracker floor aruco_swarm_raw_20261203_152136_564278.log): flight (0,0) = white tape centre, +x along the tape
   mount_tilt_deg: [-1.76, -5.25]   # 2026-12-02 22:33 calibrate_d455.py: axis 5.53 deg from straight down (was [9.72, 7.03] = 12.0 deg, before the camera move). MEASURED: optical axis 12.0 deg from straight down; was [0, 0]
   assumed_latency_s: 0.10        # capture -> arrival when the page cannot give a trustworthy capture time
   max_frame_age_s: 0.5           # older frames are dropped

@@ -39,7 +39,7 @@ SCHEMA = {
                   'acquisition_schedule', 'safety_early_margin_m', 'recovery_hold_height',
                   'line_angle_deg', 'line_center_xy', 'min_circle_radius_m', 'circle_radius_m',
                   'tracking_pause_m', 'settle_tol_m', 'settle_speed_m_s'},
-    'wave': {'amplitude_m', 'period_s', 'wavelengths_across_formation', 'ramp_s'},
+    'wave': {'amplitude_m', 'period_s', 'wavelengths_across_formation', 'ramp_s', 'z_lead_s'},
     'rotation': {'period_s', 'angular_velocity_radps', 'ramp_s'},
     'takeoff': {'climb_speed_mps', 'climb_accel_mps2', 'stagger_s', 'ground_effect_rc', 'command_smoothing_s',
                 'base_offset_rc', 'relift_push_rc', 'floor_row_free_below_m', 'floor_assist_rc'},
@@ -297,6 +297,7 @@ def planner_overrides(p: dict) -> dict:
     _put(out, wv, 'period_s', 'wave_period_s')
     _put(out, wv, 'wavelengths_across_formation', 'wave_cycles')
     _put(out, wv, 'ramp_s', 'wave_ramp_s')
+    _put(out, wv, 'z_lead_s', 'wave_z_lead_s')   # 2026-12-03 (tag wavelead): height-loop lag compensation
     _put(out, ro, 'period_s', 'rotation_period_s')
     if ro.get('angular_velocity_radps') is not None:  # angular velocity wins over the period
         w = float(ro['angular_velocity_radps'])

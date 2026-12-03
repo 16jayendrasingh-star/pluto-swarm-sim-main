@@ -53,6 +53,13 @@ def main(args=None):
             for d in self.ids:
                 self.create_subscription(Odometry, f'/swarm/{d}/estimated_state',
                                          lambda m, t=f'/swarm/{d}/estimated_state': self.on_odom(t, m), 10)
+            # 2026-12-03 (tag wave20): the controller's reference (p/v/a per drone), so wave tracking can be measured
+            try:
+                from trajectory_msgs.msg import MultiDOFJointTrajectory
+                self.create_subscription(MultiDOFJointTrajectory, '/swarm/desired_trajectory',
+                                         lambda m: self.on_traj('/swarm/desired_trajectory', m), 10)
+            except ImportError:
+                self.get_logger().warning('trajectory_msgs missing: /swarm/desired_trajectory not recorded')
             self.prev = {}
             self.create_timer(1.0, self.flush)
             self.get_logger().info(f'recording to {self.path}')
@@ -107,6 +114,21 @@ def main(args=None):
                                'p': [round(p.x, 4), round(p.y, 4), round(p.z, 4)],
                                'v': [round(v.x, 4), round(v.y, 4), round(v.z, 4)],
                                'var': [c[0], c[7], c[14]]})
+
+        def on_traj(self, topic, m):
+            if not self.due(topic) or not m.points:
+                return
+            pt = m.points[0]
+            r4 = lambda v: [round(v.x, 4), round(v.y, 4), round(v.z, 4)]
+            refs = {}
+            for i, d in enumerate(m.joint_names):
+                try:
+                    refs[d] = {'p': r4(pt.transforms[i].translation), 'v': r4(pt.velocities[i].linear),
+                               'a': r4(pt.accelerations[i].linear)}
+                except IndexError:
+                    break
+            self.write(topic, {'stamp': m.header.stamp.sec + 1e-9 * m.header.stamp.nanosec
+                               + pt.time_from_start.sec + 1e-9 * pt.time_from_start.nanosec, 'refs': refs})
 
         def flush(self):
             try:

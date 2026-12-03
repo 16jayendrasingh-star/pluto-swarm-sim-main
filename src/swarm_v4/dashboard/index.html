@@ -1100,7 +1100,23 @@ async function camLoop() {          // one request at a time (no pile-up on a sl
 }
 
 /* ================================================================================================ hardware control (control:=true) */
-const hwForm = {drones: 2, task: 'circle', camera_mode: 'rgbd', config: 'hardware.yaml', wave_seconds: 15, max_seconds: 110, dry_run: false};
+const hwForm = {drones: 2, task: 'circle', camera_mode: 'rgbd', config: 'hardware.yaml', wave_seconds: 15, max_seconds: 110, dry_run: false, params: 'auto'};
+// params file actually used: AUTO = the file that goes with the task (circle_1m / linex_1m / d1_1m), else the picked one
+function hwParamsName() { return hwForm.params === 'auto' ? (CFG.hw_task_params || {})[hwForm.task] : hwForm.params; }
+function hwParamsInfo() { return (CFG.hw_params_files || []).find((p) => p.name === hwParamsName()); }
+function hwFillParams() {
+  const sel = $('hw_params'), files = CFG.hw_params_files || [];
+  const lab = (p) => `${p.name.replace(/^drone_params_|\.yaml$/g, '')}${p.hover_m != null ? `  ·  hover ${p.hover_m.toFixed(2)} m` : ''}${p.tasks.length ? `  ·  ${p.tasks.join('/')}` : ''}`;
+  sel.innerHTML = `<option value="auto">AUTO (by task)</option>` + files.map((p) => `<option value="${p.name}">${lab(p)}</option>`).join('');
+  if (hwForm.params !== 'auto' && !files.find((p) => p.name === hwForm.params)) hwForm.params = 'auto';
+  sel.value = hwForm.params; hwParamsUsed();
+}
+function hwParamsUsed() {
+  const p = hwParamsInfo(), e = $('hwParamsUsed');
+  if (e) e.textContent = p ? `uses  ${p.name}${p.hover_m != null ? `  (hover ${p.hover_m.toFixed(2)} m)` : ''}` : `params file ${hwParamsName() || '?'} not found`;
+  const w = $('hwSliders') && $('hwSliders').querySelector('.lbl b');      // first slider = wave_seconds
+  if (w) w.textContent = hwForm.task === 'hover' ? 'HOVER DURATION' : 'WAVE DURATION';
+}
 let HW = null;                      // last hw status from the stream
 function hwConfigsFor(n) { return (CFG.hw_configs || []).filter((c) => c.n >= n); }
 function hwFillConfigs() {
@@ -1125,13 +1141,16 @@ function initHwDrawer() {
       <div class="seg" id="hw_drones">${[1, 2, 3, 4].slice(0, CFG.hw_max_drones || 4).map((n) => `<button data-v="${n}">${n}</button>`).join('')}</div></div>
     <div class="row"><div class="lbl"><b>HARDWARE CONFIG</b></div><select id="hw_config"></select><div id="hwFlies"></div></div>
     <div class="row"><div class="lbl"><b>TASK</b></div>
-      <div class="seg" id="hw_task"><button data-v="circle">CIRCLE</button><button data-v="line">LINE</button></div></div>
+      <div class="seg" id="hw_task"><button data-v="circle">CIRCLE</button><button data-v="line">LINE</button><button data-v="hover">HOVER</button></div></div>
+    <div class="row"><div class="lbl"><b>PARAMS FILE</b></div><select id="hw_params"></select><div id="hwParamsUsed"></div></div>
     <div class="row"><div class="lbl"><b>CAMERA</b><span class="tag" title="not wired yet: the tracker always uses RGB + depth">DISPLAY ONLY</span></div>
       <div class="seg" id="hw_camera"><button data-v="rgbd">RGB-D</button><button data-v="rgb">RGB</button></div></div>
     <div id="hwSliders"></div>
     <div class="row"><div class="lbl"><b>MODE</b></div>
       <div class="seg live" id="hw_mode"><button data-v="live">LIVE FLIGHT</button><button data-v="dry">DRY RUN</button></div></div>
   </div>
+  <div class="row"><div class="lbl"><b>BATTERY</b><span class="tag" title="resting reading of every drone in the chosen config, same as ./battery.sh; only between flights">READ-ONLY</span></div>
+    <button class="toggle" id="hwBattBtn">CHECK BATTERY</button><div id="hwBatt" class="num"></div></div>
   <div id="hwState">○ IDLE</div>
   <div id="hwKill"></div>
   <pre id="console"></pre>
@@ -1149,7 +1168,7 @@ function initHwDrawer() {
     return set;
   };
   seg('hw_drones', 'drones', (v) => parseInt(v, 10), hwFillConfigs)(hwForm.drones);
-  seg('hw_task', 'task', (v) => v)(hwForm.task);
+  seg('hw_task', 'task', (v) => v, hwParamsUsed)(hwForm.task);
   seg('hw_camera', 'camera_mode', (v) => v)(hwForm.camera_mode);
   seg('hw_mode', 'dry_run', (v) => v === 'dry')(hwForm.dry_run ? 'dry' : 'live');
   const box = $('hwSliders');
@@ -1159,7 +1178,10 @@ function initHwDrawer() {
   }
   $('hw_config').onchange = () => { hwForm.config = $('hw_config').value; hwFlies(); hwGate(); };
   hwFillConfigs();
+  $('hw_params').onchange = () => { hwForm.params = $('hw_params').value; hwParamsUsed(); hwGate(); };
+  hwFillParams();
   $('hwConfirm').onchange = hwGate;
+  $('hwBattBtn').onclick = hwBattery;
   $('hwLaunch').onclick = hwLaunch; $('hwStop').onclick = hwStop;
   $('logBtn').onclick = () => { const c = $('console'), on = c.style.display !== 'block'; c.style.display = on ? 'block' : 'none'; $('logBtn').textContent = on ? 'LAUNCH LOG ▴' : 'LAUNCH LOG ▾'; if (on) pollHwLog(); };
   setInterval(() => { if ($('console').style.display === 'block') pollHwLog(); }, 2000);
@@ -1176,6 +1198,7 @@ function hwBlockers() {           // why LAUNCH is disabled (empty = ready)
   if (!HW.tracker_running) out.push('tracker not running (./run_d455_tracker.sh)');
   if (!hwForm.dry_run && String(HW.domain_id) !== String(CFG.flight_domain_id)) out.push(`ROS_DOMAIN_ID ${HW.domain_id} ≠ ${CFG.flight_domain_id}`);
   if (!hwForm.config) out.push('no config with that many drones');
+  if (!hwParamsInfo()) out.push(`params file ${hwParamsName() || '?'} not found`);
   if (!$('hwConfirm').checked) out.push('tick the confirmation');
   return out;
 }
@@ -1195,7 +1218,7 @@ function renderHwState(s, hw) {
   const e = $('hwState'); if (!e) return;
   const c = hw.config;
   if (hw.running) e.innerHTML = `<span class="t-em">● RUNNING</span> <span class="num">pid ${hw.pid} · ${fmt(hw.uptime_s, 0)} s</span>` +
-    (c ? ` · ${c.drones}× ${c.task} · ${c.config}${c.dry_run ? ' · <span class="t-amb">DRY RUN</span>' : ''}` : '');
+    (c ? ` · ${c.drones}× ${c.task} · ${c.config}${c.params ? ' · ' + c.params : ''}${c.dry_run ? ' · <span class="t-amb">DRY RUN</span>' : ''}` : '');
   else if (hw.external_running) e.innerHTML = '<span class="t-amb">● MISSION RUNNING (started outside the dashboard)</span> · LAND / KILL still work';
   else if (hw.exit_code !== null && hw.exit_code !== undefined) e.innerHTML = `<span class="t-amb">■ EXITED</span> <span class="num">code ${hw.exit_code}</span>`;
   else e.innerHTML = '<span class="t-mut">○ IDLE</span>';
@@ -1223,7 +1246,7 @@ async function hwLaunch() {
   const c = (CFG.hw_configs || []).find((x) => x.name === hwForm.config);
   const who = c ? c.drones.slice(0, hwForm.drones).map((d) => `${d.id}=marker ${d.marker}`).join(', ') : '?';
   const what = hwForm.dry_run ? 'DRY RUN (nothing is armed)' : 'LIVE FLIGHT: the drones WILL be armed and flown';
-  if (!window.confirm(`${what}\n\n${hwForm.drones} drone(s): ${who}\nTask: ${hwForm.task.toUpperCase()} · wave ${hwForm.wave_seconds} s · limit ${hwForm.max_seconds} s\nConfig: ${hwForm.config}\n\nLaunch now?`)) return;
+  if (!window.confirm(`${what}\n\n${hwForm.drones} drone(s): ${who}\nTask: ${hwForm.task.toUpperCase()} · ${hwForm.task === 'hover' ? 'hover' : 'wave'} ${hwForm.wave_seconds} s · limit ${hwForm.max_seconds} s\nConfig: ${hwForm.config}\nParams: ${hwParamsName()}${hwForm.params === 'auto' ? ' (auto)' : ''}${hwParamsInfo() && hwParamsInfo().hover_m != null ? ` · hover ${hwParamsInfo().hover_m.toFixed(2)} m` : ''}\n\nLaunch now?`)) return;
   $('hwLaunch').disabled = true;
   const j = await hwPost('/api/hw/launch', {...hwForm, confirm: true}, null);
   $('hwConfirm').checked = false; hwGate();          // tick again for every launch
@@ -1232,6 +1255,19 @@ async function hwLaunch() {
     hist.length = 0;
     toast(`Mission launched · ${j.config.drones}× ${j.config.task} · ${j.config.config}${j.config.dry_run ? ' · DRY RUN' : ''}`, 'c-ok');
   }
+}
+async function hwBattery() {
+  const b = $('hwBattBtn'), out = $('hwBatt');
+  b.disabled = true; b.textContent = 'READING …'; out.innerHTML = '<span class="t-mut">asking every drone …</span>';
+  const j = await hwPost('/api/hw/battery', {config: hwForm.config || 'hardware.yaml'}, null);
+  b.disabled = false; b.textContent = 'CHECK BATTERY';
+  if (!j) { out.innerHTML = '<span class="t-red">check failed (see message)</span>'; return; }
+  const cls = {OK: 't-em', LOW: 't-amb', CHARGE: 't-red', 'NO REPLY': 't-red'};
+  const flies = new Set(j.drones.slice(0, hwForm.drones).map((d) => d.id));   // D1..Dn of this config fly
+  out.innerHTML = j.drones.map((d) => `<div${flies.has(d.id) ? ' style="font-weight:700"' : ' class="t-mut"'}>` +
+    `${d.id} m${d.marker}  <span class="${cls[d.verdict] || ''}">${d.v_per_cell != null ? d.v_per_cell.toFixed(2) + ' V' : '—'}  ${d.verdict}</span>` +
+    `${d.armed ? '  <span class="t-red">ARMED</span>' : ''}${d.v_per_cell == null ? `  <span class="t-mut">${d.note}</span>` : ''}</div>`).join('') +
+    `<div class="t-mut">${new Date(j.wall * 1000).toLocaleTimeString()} · bold = will fly · OK ≥ 3.75 V, fly marker 3 only ≥ 4.0 V</div>`;
 }
 async function hwStop() {
   if (!window.confirm('End the launched mission process (ros2 launch gets Ctrl+C)?')) return;
