@@ -86,6 +86,8 @@ def _validate_request(n: int, task: str, cfg: PlannerConfig, spacing: float, rad
     if radius is not None:
         if task != 'circle':
             raise ValueError('radius only applies to circle')
+        if not (math.isfinite(radius) and radius > 0):
+            raise ValueError(f'radius must be positive and finite, got {radius!r}')
         chord = 2 * radius * math.sin(math.pi / n) if n > 1 else math.inf     # one drone: no neighbour
         if chord < min_spacing:
             raise ValueError(f'radius {radius:.3f} m too small for N={n}: neighbour chord {chord:.3f} m; '
@@ -187,6 +189,8 @@ def choose_formation(starts: np.ndarray, task: str, cfg: PlannerConfig,
     user overrides; defaults are cfg.nominal_spacing and the auto-selected radius."""
     n = len(starts)
     spacing = cfg.nominal_spacing if spacing is None else float(spacing)
+    if radius is None and task == 'circle' and cfg.circle_radius_m is not None:
+        radius = float(cfg.circle_radius_m)
     _validate_request(n, task, cfg, spacing, radius)
 
     if task == 'line' and (cfg.line_angle_deg is not None or cfg.line_center_xy is not None):

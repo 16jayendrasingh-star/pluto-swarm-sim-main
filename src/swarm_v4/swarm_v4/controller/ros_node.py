@@ -71,6 +71,7 @@ def main():
             self.declare_parameter('outer_hz', 0.0)
             # PID gains / speed, accel, tilt limits: config/drone_params.yaml ('' = default file, see swarm_v4/params.py)
             self.declare_parameter('params_file', '')
+            self.declare_parameter('controller', 'pid')
             self.declare_parameter('max_inner_gap_s', 0.05)
             self.declare_parameter('max_outer_gap_s', 0.16)
             self.declare_parameter('max_xy_observation_age_s', 0.15)
@@ -130,7 +131,9 @@ def main():
             cfg.rc_per_mps2_thrust = float(self.get_parameter('rc_per_mps2_thrust').value)
             self.fallback_hover = bool(self.get_parameter('fallback_hover_on_block').value)
             cfg.__post_init__()  # validate the ROS parameter overrides, including integer rate ratio
-            self.core = SwarmController(cfg)
+            controller = self.get_parameter('controller').value
+            self.core = SwarmController(cfg, controller=controller)
+            self.get_logger().info(f'Nominal tracking controller: {controller}')
             self.timing = TimingMonitor()
             self.last_timing_snapshot = {}
             self.last_timing_snapshot_s = None

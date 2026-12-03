@@ -37,8 +37,8 @@ SCHEMA = {
                'max_position_sigma_m'},
     'formation': {'spacing_m', 'slot_margin_m', 'acquisition_speed_mps', 'acquisition_accel_mps2',
                   'acquisition_schedule', 'safety_early_margin_m', 'recovery_hold_height',
-                  'line_angle_deg', 'line_center_xy', 'min_circle_radius_m', 'tracking_pause_m',
-                  'settle_tol_m', 'settle_speed_m_s'},
+                  'line_angle_deg', 'line_center_xy', 'min_circle_radius_m', 'circle_radius_m',
+                  'tracking_pause_m', 'settle_tol_m', 'settle_speed_m_s'},
     'wave': {'amplitude_m', 'period_s', 'wavelengths_across_formation', 'ramp_s'},
     'rotation': {'period_s', 'angular_velocity_radps', 'ramp_s'},
     'takeoff': {'climb_speed_mps', 'climb_accel_mps2', 'stagger_s', 'ground_effect_rc', 'command_smoothing_s',
@@ -148,13 +148,17 @@ def validate(data: dict, where: str = 'params'):
             elif k == 'min_circle_radius_m':
                 if not (_num(v) and 0.0 <= float(v) <= 1.5):
                     raise ValueError(f'{where}: {sec}.{k} must be a number in 0..1.5 m, got {v!r}')
+            elif k == 'circle_radius_m' and v is not None:
+                if not (_num(v) and 0.05 <= float(v) <= 20.0):
+                    raise ValueError(f'{where}: {sec}.{k} must be a number in 0.05..20.0 m (or null), got {v!r}')
             elif k == 'line_center_xy':
                 if not (isinstance(v, (list, tuple)) and len(v) == 2 and all(_num(x) for x in v)):
                     raise ValueError(f'{where}: {sec}.{k} must be [x, y] in metres, got {v!r}')
             elif k == 'recovery_hold_height':
                 if not isinstance(v, bool):
                     raise ValueError(f'{where}: {sec}.{k} must be true or false, got {v!r}')
-            elif v is None and k in ('angular_velocity_radps', 'acquisition_speed_mps', 'acquisition_accel_mps2', 'min_flying'):
+            elif v is None and k in ('angular_velocity_radps', 'acquisition_speed_mps', 'acquisition_accel_mps2',
+                                     'min_flying', 'circle_radius_m'):
                 continue
             elif not _num(v):
                 raise ValueError(f'{where}: {sec}.{k} must be a number, got {v!r}')
@@ -274,6 +278,8 @@ def planner_overrides(p: dict) -> dict:
         out['line_angle_deg'] = float(fo['line_angle_deg'])
     if fo.get('min_circle_radius_m') is not None:   # 2026-12-01: lower bound for the auto circle radius
         out['min_circle_radius_m'] = float(fo['min_circle_radius_m'])
+    if fo.get('circle_radius_m') is not None:
+        out['circle_radius_m'] = float(fo['circle_radius_m'])
     for k in ('settle_tol_m', 'settle_speed_m_s'):   # 2026-12-02 (tag gate): ACQUIRE -> WAVE start condition (hardware)
         if fo.get(k) is not None:
             out[k] = float(fo[k])
@@ -418,7 +424,134 @@ WAVE_Z_ACCEL_SHARE = 0.8
 DEFAULT_MAX_ACCEL_Z = 0.55  # controller.core.Config.max_accel_z
 
 
-def check_mission(pcfg, tasks, p: dict | None = None) -> list[str]:
+def _circle_fit_bounds(pcfg, box: tuple[float, float, float, float]) -> float:
+    """Largest circle radius fitting inside `box` around arena center +/- CENTRE_OFFSETS_M."""
+    from swarm_v4.planner.geometry import CENTRE_OFFSETS_M
+
+    acx = 0.5 * (pcfg.x_min + pcfg.x_max)
+    acy = 0.5 * (pcfg.y_min + pcfg.y_max)
+    x0, x1, y0, y1 = box
+    best = 0.0
+    for dx, dy in CENTRE_OFFSETS_M:
+        cx, cy = acx + dx, acy + dy
+        fit = min(cx - x0, x1 - cx, cy - y0, y1 - cy)
+        if fit > best:
+            best = fit
+    return float(best)
+
+
+def _kinematic_max_circle_radius(pcfg, upper: float = 5.0) -> float:
+    """Largest circle radius <= max(upper, 5.0) whose nominal wave + rotation fits speed & accel limits."""
+    from swarm_v4.planner.mission import nominal_wave_peaks
+
+    v0, a0 = nominal_wave_peaks(pcfg, 'line')
+    if v0 > pcfg.velocity_max + 1e-9 or a0 > pcfg.accel_max + 1e-9:
+        return 0.0
+    hi = max(float(upper), 5.0)
+    v_hi, a_hi = nominal_wave_peaks(pcfg, 'circle', hi)
+    if v_hi <= pcfg.velocity_max + 1e-9 and a_hi <= pcfg.accel_max + 1e-9:
+        return hi
+    lo = 0.0
+    for _ in range(32):
+        mid = 0.5 * (lo + hi)
+        vm, am = nominal_wave_peaks(pcfg, 'circle', mid)
+        if vm <= pcfg.velocity_max + 1e-9 and am <= pcfg.accel_max + 1e-9:
+            lo = mid
+        else:
+            hi = mid
+    return float(lo)
+
+
+def circle_radius_limits(pcfg, n: int | None = None,
+                         camera_wave_bounds_xy: tuple[float, float, float, float] | None = None) -> dict:
+    """Compute geometric, FOV, spacing, and kinematic bounds on circle formation radius (metres)."""
+    from swarm_v4.planner.geometry import AUTO_RADIUS_PAD_M, MIN_SPACING_ABOVE_CLEARANCE_M, min_circle_radius
+
+    margin = pcfg.boundary_margin + pcfg.slot_margin_m
+    arena_box_xy = (pcfg.x_min + margin, pcfg.x_max - margin, pcfg.y_min + margin, pcfg.y_max - margin)
+    arena_max_r = _circle_fit_bounds(pcfg, arena_box_xy)
+    cam_bounds = camera_wave_bounds_xy if camera_wave_bounds_xy is not None else pcfg.camera_wave_bounds_xy
+    if cam_bounds is not None:
+        cam_max_r = _circle_fit_bounds(pcfg, cam_bounds)
+        inter_box = (
+            max(arena_box_xy[0], cam_bounds[0]), min(arena_box_xy[1], cam_bounds[1]),
+            max(arena_box_xy[2], cam_bounds[2]), min(arena_box_xy[3], cam_bounds[3]),
+        )
+        geo_max_r = _circle_fit_bounds(pcfg, inter_box)
+    else:
+        cam_max_r = None
+        geo_max_r = arena_max_r
+    kin_max_r = _kinematic_max_circle_radius(pcfg, max(geo_max_r, 5.0))
+    max_r = min(geo_max_r, kin_max_r)
+    if n is not None and n >= 1:
+        min_spacing = pcfg.planning_clearance_m + MIN_SPACING_ABOVE_CLEARANCE_M
+        min_r = float(min_circle_radius(n, min_spacing)) if n > 1 else 0.05
+        auto_r = max(float(min_circle_radius(n, pcfg.nominal_spacing)) + AUTO_RADIUS_PAD_M,
+                     float(pcfg.min_circle_radius_m))
+    else:
+        min_r = 0.05
+        auto_r = None
+    return {
+        'min_m': min_r,
+        'max_m': max_r,
+        'arena_max_m': arena_max_r,
+        'camera_max_m': cam_max_r,
+        'kinematic_max_m': kin_max_r,
+        'auto_m': auto_r,
+    }
+
+
+def check_circle_radius(pcfg, n: int | None, radius: float,
+                        camera_wave_bounds_xy: tuple[float, float, float, float] | None = None) -> dict:
+    """Validate whether a circle radius (m) is geometrically, optically, and kinematically feasible."""
+    from swarm_v4.planner.geometry import MIN_SPACING_ABOVE_CLEARANCE_M, min_circle_radius
+    from swarm_v4.planner.mission import nominal_wave_peaks
+
+    r = float(radius)
+    if not (math.isfinite(r) and r > 0):
+        raise ValueError(f'circle radius must be positive and finite, got {radius!r}')
+    if n is not None and n > 1:
+        min_spacing = pcfg.planning_clearance_m + MIN_SPACING_ABOVE_CLEARANCE_M
+        chord = 2.0 * r * math.sin(math.pi / n)
+        if chord < min_spacing:
+            need = min_circle_radius(n, min_spacing)
+            raise ValueError(
+                f'circle radius {r:.3f} m too small for N={n}: neighbour chord {chord:.3f} m < '
+                f'{min_spacing:.3f} m (need >= {need:.3f} m)'
+            )
+    margin = pcfg.boundary_margin + pcfg.slot_margin_m
+    arena_box_xy = (pcfg.x_min + margin, pcfg.x_max - margin, pcfg.y_min + margin, pcfg.y_max - margin)
+    arena_max_r = _circle_fit_bounds(pcfg, arena_box_xy)
+    if r > arena_max_r:
+        raise ValueError(
+            f'circle radius {r:.3f} m leaves the arena (max {arena_max_r:.3f} m with {margin:.2f} m margin)'
+        )
+    cam_bounds = camera_wave_bounds_xy if camera_wave_bounds_xy is not None else pcfg.camera_wave_bounds_xy
+    if cam_bounds is not None:
+        inter_box = (
+            max(arena_box_xy[0], cam_bounds[0]), min(arena_box_xy[1], cam_bounds[1]),
+            max(arena_box_xy[2], cam_bounds[2]), min(arena_box_xy[3], cam_bounds[3]),
+        )
+        geo_max_r = _circle_fit_bounds(pcfg, inter_box)
+        if r > geo_max_r:
+            z_top = pcfg.hover_z + pcfg.wave_amplitude
+            raise ValueError(
+                f'circle radius {r:.3f} m leaves the simulation camera view at wave top z={z_top:.2f} m '
+                f'(max {geo_max_r:.3f} m)'
+            )
+    v, a = nominal_wave_peaks(pcfg, 'circle', r)
+    if v > pcfg.velocity_max + 1e-9 or a > pcfg.accel_max + 1e-9:
+        kin_max_r = _kinematic_max_circle_radius(pcfg, max(r, 5.0))
+        raise ValueError(
+            f'circle radius {r:.3f} m exceeds speed/accel limits with rotation T={pcfg.rotation_period_s:g} s '
+            f'and wave A={pcfg.wave_amplitude:g} m: peak {v:.3f} m/s (limit {pcfg.velocity_max:g}), '
+            f'{a:.3f} m/s^2 (limit {pcfg.accel_max:g}); max {kin_max_r:.3f} m'
+        )
+    return {'radius_m': r, 'peak_speed_mps': v, 'peak_accel_mps2': a}
+
+
+def check_mission(pcfg, tasks, p: dict | None = None, n: int | None = None,
+                  camera_wave_bounds_xy: tuple[float, float, float, float] | None = None) -> list[str]:
     """Start-up check of the wave (not mid-mission, when the planner would refuse to start it).
 
     Uses the TRUE peak speed/acceleration of the reference (planner.mission.nominal_wave_peaks). If only the
@@ -456,6 +589,15 @@ def check_mission(pcfg, tasks, p: dict | None = None) -> list[str]:
     if pcfg.wave_ramp_s != ramp0:
         notes.append(f'wave.ramp_s {ramp0:g} s -> {pcfg.wave_ramp_s:g} s so the amplitude ramp-up stays within '
                      f'{a_budget:.3f} m/s^2 vertical (peak now {a:.3f} m/s^2, {v:.3f} m/s)')
+    if 'circle' in tasks:
+        if pcfg.circle_radius_m is not None:
+            check_circle_radius(pcfg, n, pcfg.circle_radius_m, camera_wave_bounds_xy)
+        elif n is not None:
+            from swarm_v4.planner.geometry import AUTO_RADIUS_PAD_M, min_circle_radius
+
+            auto_r = max(float(min_circle_radius(n, pcfg.nominal_spacing)) + AUTO_RADIUS_PAD_M,
+                         float(pcfg.min_circle_radius_m))
+            check_circle_radius(pcfg, n, auto_r, camera_wave_bounds_xy)
     pcfg.check()
     return notes
 

@@ -35,8 +35,8 @@ from swarm_v4.planner.models import DroneState, PlannerConfig
 from swarm_v4.planner.geometry import choose_formation
 from swarm_v4.state_layer import rgbd_perception as P
 from swarm_v4.simulation.marker_vision import CameraConfig
-from swarm_v4.params import load_params, mission_planner_kwargs, check_mission, takeoff as params_takeoff, \
-    summary as params_summary
+from swarm_v4.params import load_params, mission_planner_kwargs, check_mission, check_circle_radius, \
+    takeoff as params_takeoff, summary as params_summary
 from .v4_common import EstimateCache, make_traj_msg, json_msg, parse_faults
 from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
 
@@ -139,9 +139,12 @@ def main(args=None):
                          # which position-sigma axes the planner's separation margins use: 'xyz' (default, unchanged)
                          # or 'xy' (RGB-only camera: height is baro-anchored and noisier than x/y, but pair separation
                          # is a horizontal quantity)
-                         ('planner_sigma_axes', 'xyz')]:
+                         ('planner_sigma_axes', 'xyz'),
+                         # simulation-only circle radius override (m); NaN = unset / use YAML or auto
+                         ('circle_radius_m', float('nan'))]:
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
+            self.sim_mode = bool(g('use_sim_time'))
             self.ids = sorted(g('drone_ids'))
             self.n = check_drone_count(len(self.ids), 'v4_executive_node')
             self.tasks = [str(t) for t in g('tasks')]
@@ -166,6 +169,17 @@ def main(args=None):
             self.clock_sync = {}                     # latest /swarm/time_sync/status
             # planner configuration exactly as in executive.Mission.run
             pc = PlannerConfig(**mission_planner_kwargs(self.params, control_lead_s=self.lead))
+            req_radius = float(g('circle_radius_m'))
+            if not self.sim_mode:
+                if not math.isnan(req_radius):
+                    raise ValueError('circle_radius_m is only supported in simulation mode')
+                pc.circle_radius_m = None
+            elif not math.isnan(req_radius):
+                if not (math.isfinite(req_radius) and req_radius > 0):
+                    raise ValueError(f'circle_radius_m must be positive and finite (got {req_radius!r})')
+                if 'circle' not in self.tasks:
+                    raise ValueError(f'circle_radius_m={req_radius:g} m only applies when tasks includes circle')
+                pc.circle_radius_m = req_radius
             self.param_notes = check_mission(pc, self.tasks, self.params)
             for note in self.param_notes:
                 self.get_logger().warn(note)
@@ -178,6 +192,9 @@ def main(args=None):
                                height=int(g('image_height')))
             pc.camera_wave_bounds_xy = cam.visible_bounds(pc.hover_z + pc.wave_amplitude,
                                                           buffer_m=float(g('marker_side_m')) * .7)
+            if self.sim_mode and 'circle' in self.tasks and pc.circle_radius_m is not None:
+                check_circle_radius(pc, self.n, pc.circle_radius_m, pc.camera_wave_bounds_xy)
+                self.get_logger().info(f'Simulation circle radius override: {pc.circle_radius_m:.3f} m')
             self.pf_max_sigma = float(g('preflight_max_sigma_m'))
             self.planner_sigma_axes = str(g('planner_sigma_axes'))
             if self.planner_sigma_axes not in ('xyz', 'xy'):
@@ -402,7 +419,8 @@ def main(args=None):
 
         # ------------------------------------------------------------------ worker jobs (planner owned by worker)
         def _job_plan(self, task, now, ids):
-            self.planner.request(task, ids=ids)
+            radius = self.pcfg.circle_radius_m if (self.sim_mode and task == 'circle') else None
+            self.planner.request(task, ids=ids, radius=radius)
             return self.planner.plan_now(now)
 
         # ------------------------------------------------------------------ tick

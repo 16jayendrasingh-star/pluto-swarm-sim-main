@@ -56,8 +56,8 @@ from swarm_v4.simulation.rigid_body import (
 from swarm_v4.simulation.ground_vision_audit import scattered_starts
 from swarm_v4.simulation.marker_vision import CameraConfig
 from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
-from swarm_v4.params import (load_params, mission_planner_kwargs, check_mission, controller_overrides,
-                             supervisor_overrides, takeoff as params_takeoff)
+from swarm_v4.params import (load_params, mission_planner_kwargs, check_mission, check_circle_radius,
+                             controller_overrides, supervisor_overrides, takeoff as params_takeoff)
 
 START_T = 100.0
 FLOOR_TAGS = [(-2.6, -2.2), (2.6, -2.2), (-2.6, 2.2), (2.6, 2.2), (0.0, -2.7), (0.0, 2.7), (-2.7, 0.0), (2.7, 0.0)]
@@ -284,6 +284,8 @@ class Mission:
         pcfg.camera_wave_bounds_xy = cam_cfg.visible_bounds(
             pcfg.hover_z + pcfg.wave_amplitude, buffer_m=P.MARKER_SIDE_M * 0.7
         )
+        if 'circle' in cfg.tasks and pcfg.circle_radius_m is not None:
+            check_circle_radius(pcfg, cfg.n, pcfg.circle_radius_m, pcfg.camera_wave_bounds_xy)
         self.pcfg = pcfg
         planner = SwarmPlanner(pcfg)
         ctl = SwarmController(
@@ -521,7 +523,8 @@ class Mission:
                 if phase == 'PLAN':
                     for d in ids:
                         self._feed_planner(planner, fused[d])
-                    planner.request(cfg.tasks[task_i], ids=ids)
+                    planner.request(cfg.tasks[task_i], ids=ids,
+                                    radius=pcfg.circle_radius_m if cfg.tasks[task_i] == 'circle' else None)
                     res = planner.plan_now(now)
                     if res.status != 'ACQUIRE':
                         sup.request_land(now, fused, 'PLAN_FAILED ' + str(res.info))
@@ -575,7 +578,8 @@ class Mission:
                             wave_t0 = None
                             if task_i < len(cfg.tasks):
                                 self.events.append((rel, 'FORMATION_TRANSITION', cfg.tasks[task_i]))
-                                planner.request(cfg.tasks[task_i], ids=planner.ids)
+                                planner.request(cfg.tasks[task_i], ids=planner.ids,
+                                                radius=pcfg.circle_radius_m if cfg.tasks[task_i] == 'circle' else None)
                                 res = planner.plan_now(now)
                                 if res.status != 'ACQUIRE':
                                     sup.request_land(now, fused, 'TRANSITION_PLAN_FAILED ' + str(res.info))

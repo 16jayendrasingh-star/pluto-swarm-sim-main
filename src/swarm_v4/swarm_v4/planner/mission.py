@@ -155,14 +155,20 @@ class SwarmPlanner:
             raise ValueError('Require 4 to 10 drones')
         if len(set(self.ids)) != len(self.ids):
             raise ValueError('Duplicate drone ID')
+        if radius is None and task == 'circle' and self.cfg.circle_radius_m is not None:
+            radius = self.cfg.circle_radius_m
         if radius is not None:
             import math as _m
 
             if task != 'circle':
                 raise ValueError('radius only applies to circle')
-            chord = 2 * float(radius) * _m.sin(_m.pi / len(self.ids))
-            if chord < self.cfg.planning_clearance_m + 0.02:
-                raise ValueError(f'radius {radius} m too small for N={len(self.ids)} (chord {chord:.3f} m)')
+            r = float(radius)
+            if not (_m.isfinite(r) and r > 0):
+                raise ValueError(f'radius must be positive and finite, got {radius!r}')
+            if len(self.ids) > 1:
+                chord = 2 * r * _m.sin(_m.pi / len(self.ids))
+                if chord < self.cfg.planning_clearance_m + 0.02:
+                    raise ValueError(f'radius {radius} m too small for N={len(self.ids)} (chord {chord:.3f} m)')
         self.req_radius = None if radius is None else float(radius)
         self.req_spacing = None if spacing is None else float(spacing)
         self.prev_hold = self.hold_xy

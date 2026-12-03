@@ -246,6 +246,16 @@ def parse_sim_request(body: dict, base_params: dict, sdir: Path | None) -> dict:
     rot = _num(body, 'rotation_period_s', ro.get('period_s', 18.0), 4.0, 600.0)
     if amp <= 0:
         raise SimRequestError('amplitude_m must be > 0')
+    raw_radius = body.get('circle_radius_m')
+    if isinstance(raw_radius, str) and not raw_radius.strip():
+        raw_radius = None
+    circle_radius = None
+    if raw_radius is not None:
+        if isinstance(raw_radius, bool):
+            raise SimRequestError('circle_radius_m must be a number')
+        if task != 'circle':
+            raise SimRequestError('circle_radius_m only applies to circle task')
+        circle_radius = _num(body, 'circle_radius_m', None, 0.05, 20.0)
     info = arena_info(base_params)
     zb = (info['geofence_min'][2], info['geofence_max'][2])
     peak = check_wave(amp, period, info['hover_z'], wave_accel_limit(base_params), zb)
@@ -254,6 +264,7 @@ def parse_sim_request(body: dict, base_params: dict, sdir: Path | None) -> dict:
         'wind_x': _num(body, 'wind_x', 0.0, -3.0, 3.0), 'wind_y': _num(body, 'wind_y', 0.0, -3.0, 3.0),
         'gust_sd_mps': _num(body, 'gust_sd_mps', 0.0, 0.0, 2.0),
         'amplitude_m': amp, 'period_s': period, 'wavelengths_across_formation': k, 'rotation_period_s': rot,
+        'circle_radius_m': circle_radius,
         'wave_seconds': _num(body, 'wave_seconds', (sc or {}).get('wave_seconds', 20.0), 3.0, 600.0),
         'max_seconds': _num(body, 'max_seconds', 180.0, 20.0, 1800.0),
         'seed': int((sc or {}).get('seed', _num(body, 'seed', 3, 0, 1e9, integer=True))),
@@ -273,7 +284,30 @@ def parse_sim_request(body: dict, base_params: dict, sdir: Path | None) -> dict:
     return cfg
 
 
-def build_params_override(base: dict, cfg: dict) -> dict:
+def _sim_camera_bounds(camera: dict | None, hover_z: float,
+                       amplitude_m: float) -> tuple[float, float, float, float] | None:
+    """Horizontal camera FOV bounds at wave top in simulation mode."""
+    if not camera:
+        return None
+    from swarm_v4.simulation.marker_vision import CameraConfig
+    from swarm_v4.state_layer import rgbd_perception as P
+
+    aspect = float(camera.get('aspect', 4.0 / 3.0))
+    width = 1280
+    height = max(1, round(width / aspect))
+    cam = CameraConfig(
+        width=width,
+        height=height,
+        camera_z_m=float(camera.get('height_m', 5.01)),
+        horizontal_fov_deg=float(camera.get('hfov_deg', 100.0)),
+        center_x_m=float(camera.get('x', 0.0)),
+        center_y_m=float(camera.get('y', 0.0)),
+        marker_side_m=float(P.MARKER_SIDE_M),
+    )
+    return cam.visible_bounds(float(hover_z) + float(amplitude_m), buffer_m=float(P.MARKER_SIDE_M) * 0.7)
+
+
+def build_params_override(base: dict, cfg: dict, camera: dict | None = None) -> dict:
     """drone_params dict = base YAML with the sandbox's wave / rotation values (validated, mission-checked)."""
     from swarm_v4.params import validate, mission_planner_kwargs, check_mission
     from swarm_v4.planner.models import PlannerConfig
@@ -288,9 +322,26 @@ def build_params_override(base: dict, cfg: dict) -> dict:
     rot['period_s'] = float(cfg['rotation_period_s'])
     rot['angular_velocity_radps'] = None          # the period wins (params.planner_overrides)
     p['rotation'] = rot
+    if cfg.get('circle_radius_m') is not None:
+        fo = dict(p.get('formation') or {})
+        fo['circle_radius_m'] = float(cfg['circle_radius_m'])
+        p['formation'] = fo
+    elif 'circle_radius_m' in cfg and p.get('formation') and 'circle_radius_m' in p['formation']:
+        fo = dict(p['formation'])
+        fo['circle_radius_m'] = None
+        p['formation'] = fo
     validate(p, 'dashboard sandbox params')
+    eff_cam = dict(camera) if camera else None
+    if eff_cam is not None:
+        la = cfg.get('launch_args') or {}
+        if 'camera_height_m' in la:
+            eff_cam['height_m'] = float(la['camera_height_m'])
+        if 'hfov_deg' in la:
+            eff_cam['hfov_deg'] = float(la['hfov_deg'])
+    pc = PlannerConfig(**mission_planner_kwargs(p, control_lead_s=0.03))
+    cam_bounds = _sim_camera_bounds(eff_cam, pc.hover_z, pc.wave_amplitude)
     try:   # exactly the executive's start-up check: a value it would reject fails HERE, visible in the browser
-        check_mission(PlannerConfig(**mission_planner_kwargs(p, control_lead_s=0.03)), cfg['tasks'], p)
+        check_mission(pc, cfg['tasks'], p, n=cfg.get('drones'), camera_wave_bounds_xy=cam_bounds)
     except (ValueError, AssertionError) as e:
         raise SimRequestError(f'mission check rejected these values: {e or "planner limits"}') from None
     return p
@@ -315,6 +366,8 @@ def build_launch_cmd(cfg: dict, params_path: str) -> list[str]:
            f'camera_mode:={cfg["camera_mode"]}', f'wind_x:={cfg["wind_x"]:g}', f'wind_y:={cfg["wind_y"]:g}',
            f'gust_sd_mps:={cfg["gust_sd_mps"]:g}', f'wave_seconds:={cfg["wave_seconds"]:g}',
            f'max_seconds:={cfg["max_seconds"]:g}', f'seed:={cfg["seed"]}']
+    if cfg.get('circle_radius_m') is not None:
+        cmd.append(f'circle_radius:={cfg["circle_radius_m"]:g}')
     if cfg.get('faults'):
         cmd.append('faults_json:=' + json.dumps(cfg['faults'], separators=(',', ':')))
     for k, v in sorted((cfg.get('launch_args') or {}).items()):
@@ -962,13 +1015,48 @@ class DashboardApp:
             cfg['hw_max_drones'] = HW_MAX_DRONES
             cfg['flight_domain_id'] = FLIGHT_DOMAIN_ID
         if self.mode == 'sim':
+            from swarm_v4.params import (DEFAULT_MAX_ACCEL_Z, WAVE_Z_ACCEL_SHARE,
+                                         circle_radius_limits, mission_planner_kwargs)
+            from swarm_v4.planner.geometry import (AUTO_RADIUS_PAD_M, CENTRE_OFFSETS_M,
+                                                   MIN_SPACING_ABOVE_CLEARANCE_M)
+            from swarm_v4.planner.models import PlannerConfig
+            from swarm_v4.state_layer import rgbd_perception as P
+
+            pc = PlannerConfig(**mission_planner_kwargs(self.base_params, control_lead_s=0.03))
+            fo = self.base_params.get('formation') or {}
+            fl = self.base_params.get('flight') or {}
+            amp0 = float(wv.get('amplitude_m', 0.22))
+            cam_bounds = _sim_camera_bounds(self.camera, pc.hover_z, amp0)
             cfg['sim_defaults'] = {
                 'drones': 4, 'task': 'circle', 'camera_mode': 'rgbd', 'wind_x': 0.0, 'wind_y': 0.0,
-                'gust_sd_mps': 0.0, 'amplitude_m': float(wv.get('amplitude_m', 0.22)),
+                'gust_sd_mps': 0.0, 'amplitude_m': amp0,
                 'period_s': float(wv.get('period_s', 6.0)),
                 'wavelengths_across_formation': float(wv.get('wavelengths_across_formation', 1)),
-                'rotation_period_s': float(ro.get('period_s', 18.0)), 'wave_seconds': 20.0, 'max_seconds': 180.0}
+                'rotation_period_s': float(ro.get('period_s', 18.0)), 'wave_seconds': 20.0, 'max_seconds': 180.0,
+                'circle_radius_m': (None if fo.get('circle_radius_m') is None else float(fo['circle_radius_m'])),
+            }
             cfg['wave_accel_limit_mps2'] = round(wave_accel_limit(self.base_params), 4)
+            cfg['sim_circle_limits'] = {
+                'spacing_m': pc.nominal_spacing,
+                'planning_clearance_m': pc.planning_clearance_m,
+                'min_spacing_above_clearance_m': MIN_SPACING_ABOVE_CLEARANCE_M,
+                'auto_radius_pad_m': AUTO_RADIUS_PAD_M,
+                'min_circle_radius_m': pc.min_circle_radius_m,
+                'boundary_margin_m': pc.boundary_margin,
+                'slot_margin_m': pc.slot_margin_m,
+                'arena_x': [pc.x_min, pc.x_max],
+                'arena_y': [pc.y_min, pc.y_max],
+                'centre_offsets': [[float(dx), float(dy)] for dx, dy in CENTRE_OFFSETS_M],
+                'velocity_max': pc.velocity_max,
+                'accel_max': pc.accel_max,
+                'hover_z': pc.hover_z,
+                'wave_ramp_s': pc.wave_ramp_s,
+                'rotation_ramp_s': pc.rotation_ramp_s,
+                'max_accel_z_mps2': float(fl.get('max_accel_z_mps2', DEFAULT_MAX_ACCEL_Z)),
+                'wave_z_accel_share': WAVE_Z_ACCEL_SHARE,
+                'marker_buffer_m': float(P.MARKER_SIDE_M) * 0.7,
+                'default_bounds': circle_radius_limits(pc, 4, cam_bounds),
+            }
         return cfg
 
     def snapshot(self) -> dict:
@@ -1034,7 +1122,7 @@ class DashboardApp:
                                   'before starting a simulation', 'processes': hw[:5]}
         try:
             cfg = parse_sim_request(body, self.base_params, self.scenarios_dir)
-            params = build_params_override(self.base_params, cfg)
+            params = build_params_override(self.base_params, cfg, camera=self.camera)
         except SimRequestError as e:
             return 400, {'error': str(e)}
         path = write_params_yaml(params, self.sim.tmpdir)

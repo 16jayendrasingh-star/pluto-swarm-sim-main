@@ -43,6 +43,7 @@ def _start(context):
         raise ValueError('task must be hover, circle, line, both, or a comma list such as line,circle')
     ids = [f'D{i+1}' for i in range(n)]
     seed = int(L('seed'))
+    controller = L('controller')
     faults = L('faults_json')
     if faults.strip():
         json.loads(faults)          # fail fast on malformed JSON
@@ -65,8 +66,35 @@ def _start(context):
     common = {'drone_ids': ids, 'use_sim_time': True}
     # drone / mission parameters (speeds, wave, rotation, takeoff, landing, PID): one YAML for executive, supervisor
     # and controller. '' = src/swarm_v4/config/drone_params.yaml (resolved and validated here so a typo fails now)
-    from swarm_v4.params import load_params
-    params_file = load_params(L('params_file').strip()).get('_path', '')   # absolute path ('' = built-in defaults)
+    import math
+    from swarm_v4.params import check_circle_radius, check_mission, load_params, mission_planner_kwargs
+    from swarm_v4.planner.models import PlannerConfig
+    from swarm_v4.simulation.marker_vision import CameraConfig
+    from swarm_v4.state_layer import rgbd_perception as P
+
+    params = load_params(L('params_file').strip())
+    params_file = params.get('_path', '')   # absolute path ('' = built-in defaults)
+    radius_txt = L('circle_radius').strip()
+    cli_radius: float | None = None
+    if radius_txt:
+        try:
+            cli_radius = float(radius_txt)
+        except ValueError:
+            raise ValueError(f'circle_radius must be a number in metres (got {radius_txt!r})') from None
+        if not (math.isfinite(cli_radius) and cli_radius > 0):
+            raise ValueError(f'circle_radius must be positive and finite (got {radius_txt!r})')
+        if 'circle' not in tasks:
+            raise ValueError(f'circle_radius={cli_radius:g} m only applies when task includes circle (got {tasks})')
+    yaml_radius = (params.get('formation') or {}).get('circle_radius_m')
+    eff_radius = cli_radius if cli_radius is not None else (float(yaml_radius) if yaml_radius is not None else None)
+    if eff_radius is not None and 'circle' in tasks:
+        pc = PlannerConfig(**mission_planner_kwargs(params, control_lead_s=lead))
+        pc.circle_radius_m = eff_radius
+        check_mission(pc, tasks, params)
+        cam = CameraConfig(camera_z_m=cam_h, horizontal_fov_deg=hfov,
+                           marker_side_m=float(P.MARKER_SIDE_M), width=1280, height=960)
+        cam_bounds = cam.visible_bounds(pc.hover_z + pc.wave_amplitude, buffer_m=float(P.MARKER_SIDE_M) * 0.7)
+        check_circle_radius(pc, n, eff_radius, cam_bounds)
 
     nodes = [
         Node(package='swarm_v4', executable='v4_plant_node', name='swarm_v4_plant', output='screen',
@@ -109,6 +137,7 @@ def _start(context):
              parameters=[{**common, 'tasks': tasks, 'wave_seconds': wave, 'max_seconds': max_s, 'command_delay_s': lead,
                           'camera_height_m': cam_h, 'hfov_deg': hfov, 'report_dir': run_dir,
                           'faults_json': faults, 'params_file': params_file,
+                          **({'circle_radius_m': cli_radius} if cli_radius is not None else {}),
                           **({'preflight_max_sigma_m': 0.04, 'planner_sigma_axes': 'xy'} if rgb else {})}]),
         Node(package='swarm_v4', executable='v4_supervisor_node', name='swarm_v4_supervisor', output='screen',
              parameters=[{**common, 'command_delay_s': lead, 'params_file': params_file}]),
@@ -121,6 +150,7 @@ def _start(context):
                           'max_z_observation_age_s': 2.5, 'max_estimator_age_s': 0.15, 'max_reference_age_s': 0.12,
                           'max_heading_age_s': 0.15, 'hover_rc_preflight_placeholder': 1500.0, 'rc_per_rad': 350.0,
                           'rc_per_mps2_thrust': 75.0, 'fallback_hover_on_block': True, 'params_file': params_file,
+                          'controller': controller,
                           'tick_on_estimate': _b(L('tick_on_estimate')),
                           'compute_deadline_s': float(L('compute_deadline_s')),
                           **({'max_sigma_m': 0.05, 'sigma_axes': 'xy'} if rgb else {})}]),
@@ -132,7 +162,7 @@ def _start(context):
                    faults=faults, starts=starts, hide_camera=_b(L('hide_camera')), camera_hz=float(L('camera_hz')),
                    link_delay_s=float(L('link_delay_s')), link_jitter_s=float(L('link_jitter_s')),
                    link_loss_prob=float(L('link_loss_prob')), simulator='v4_rigid_body', viewer=viewer, camera_mode=camera_mode,
-                   command_delay_s=lead, params_file=params_file)
+                   command_delay_s=lead, params_file=params_file, controller=controller)
         nodes.insert(0, Node(package='swarm_v4', executable='logger_node', name='swarm_sim_logger',
                              output='screen', parameters=[{**common, 'run_dir': run_dir,
                                                            'config_json': json.dumps(cfg)}]))
@@ -186,6 +216,8 @@ def generate_launch_description():
           description='publish /swarm/viz/paths (desired vs actual) for RViz. Empty = on when rviz:=true'),
         A('task', default_value='circle', description='circle | line | both (circle then line) | comma list'),
         A('wave_seconds', default_value='10.0', description='travelling-wave duration per formation'),
+        A('circle_radius', default_value='',
+          description='simulation-only circle radius override in metres (empty = auto from N and spacing)'),
         A('params_file', default_value='',
           description='drone/mission parameter YAML (speeds, wave amplitude/period/wavelength, rotation, takeoff, '
                       'landing, PID). Empty = src/swarm_v4/config/drone_params.yaml'),
@@ -217,6 +249,8 @@ def generate_launch_description():
         A('drone_clock_offset_s', default_value='0.0',
           description='simulated drone clock offset(s) in seconds, e.g. "0.5" or "0.5,-0.2,1.0,0.0": tests that the GCS '
                       'synchronises its clock with the drones before take-off'),
+        A('controller', default_value='pid', choices=['pid', 'mpc'],
+          description='nominal tracking controller for simulation'),
         A('tick_on_estimate', default_value='true',
           description='controller steps when the estimator batch arrives (v4: estimate->command in one tick)'),
         A('wind_x', default_value='0.0'), A('wind_y', default_value='0.0'), A('gust_sd_mps', default_value='0.0'),

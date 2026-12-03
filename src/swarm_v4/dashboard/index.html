@@ -243,6 +243,19 @@ select option,select optgroup{background:#0b1220}
       <div id="presetDesc"></div></div>
     <div class="row"><div class="lbl"><b>TASK</b></div>
       <div class="seg" id="task"><button data-v="circle" class="on">CIRCLE</button><button data-v="line">LINE</button></div></div>
+    <div class="row" id="circleRadiusRow">
+      <div class="lbl"><b>CIRCLE RADIUS</b><span class="vbadge" id="circleRadiusBadge">AUTO</span></div>
+      <div class="seg" id="circleRadiusMode" style="margin-bottom:8px">
+        <button data-v="auto" class="on" type="button">AUTO</button><button data-v="custom" type="button">CUSTOM</button>
+      </div>
+      <div id="circleRadiusCustom" style="display:none">
+        <div style="display:flex;align-items:center;gap:8px">
+          <input type="range" id="circleRadiusSlider" min="0.05" max="3.00" step="0.01" style="flex:1">
+          <input type="number" id="circleRadiusInput" min="0.05" max="20.0" step="0.01" class="num" style="width:74px;background:rgba(8,13,23,.75);border:1px solid var(--line);border-radius:6px;color:var(--txt);padding:4px 6px;font-size:11.5px;text-align:right">
+        </div>
+      </div>
+      <div id="circleRadiusInfo" class="t-mut" style="font-size:10.5px;margin-top:6px;line-height:1.35"></div>
+    </div>
     <div class="row"><div class="lbl"><b>CAMERA</b></div>
       <div class="seg" id="camera_mode"><button data-v="rgbd" class="on">RGB-D</button><button data-v="rgb">RGB</button></div></div>
     <div id="sliders"></div>
@@ -791,7 +804,8 @@ const SLIDERS = [
   ['wind_y', 'WIND Y', -1.5, 1.5, 0.05, (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + ' m/s'],
   ['gust_sd_mps', 'GUST σ', 0, 1, 0.05, (v) => v.toFixed(2) + ' m/s'],
 ];
-const form = {task: 'circle', camera_mode: 'rgbd', preset: 'Nominal'};
+const form = {task: 'circle', camera_mode: 'rgbd', preset: 'Nominal', circle_radius_m: null};
+let circleMode = 'auto', circleCustomVal = null;
 let SCEN = [];
 function sliderRow([key, label, min, max, step, f], target = form) {
   const row = document.createElement('div'); row.className = 'row';
@@ -806,6 +820,32 @@ function initDrawer() {
   $('domain').textContent = `DOMAIN ${CFG.domain_id}`;
   const box = $('sliders'), D = CFG.sim_defaults;
   for (const s of SLIDERS) { const r = sliderRow(s); rows[s[0]] = r; box.appendChild(r); r._set(D[s[0]]); }
+  $('circleRadiusMode').querySelectorAll('button').forEach((b) => b.onclick = () => {
+    circleMode = b.dataset.v;
+    $('circleRadiusMode').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    updateGauge();
+  });
+  $('circleRadiusSlider').oninput = () => {
+    circleCustomVal = parseFloat($('circleRadiusSlider').value);
+    $('circleRadiusInput').value = isFinite(circleCustomVal) ? circleCustomVal.toFixed(2) : '';
+    updateGauge();
+  };
+  $('circleRadiusInput').oninput = () => {
+    const v = parseFloat($('circleRadiusInput').value);
+    circleCustomVal = isFinite(v) ? v : NaN;
+    if (isFinite(v)) {
+      const sMin = parseFloat($('circleRadiusSlider').min), sMax = parseFloat($('circleRadiusSlider').max);
+      $('circleRadiusSlider').value = clamp(v, sMin, sMax);
+    }
+    updateGauge();
+  };
+  if (D.circle_radius_m !== null && D.circle_radius_m !== undefined) {
+    circleMode = 'custom';
+    circleCustomVal = Number(D.circle_radius_m);
+    $('circleRadiusMode').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === 'custom'));
+    $('circleRadiusSlider').value = circleCustomVal;
+    $('circleRadiusInput').value = circleCustomVal.toFixed(2);
+  }
   for (const id of ['task', 'camera_mode']) {
     $(id).querySelectorAll('button').forEach((b) => b.onclick = () => {
       form[id] = b.dataset.v; $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); updateGauge(); });
@@ -836,6 +876,140 @@ function initDrawer() {
   updateGauge();
 }
 function pollLog() { fetch('/api/sim/log').then((r) => r.json()).then((j) => { const c = $('console'); const atEnd = c.scrollTop + c.clientHeight >= c.scrollHeight - 4; c.textContent = (j.lines || []).join('\n') || '(no output yet)'; if (atEnd) c.scrollTop = c.scrollHeight; }); }
+function simWaveRamp(A, T, Tw0) {
+  const L = CFG.sim_circle_limits;
+  if (!L) return Tw0;
+  const aBudget = Math.min(L.accel_max, L.wave_z_accel_share * L.max_accel_z_mps2);
+  let Tw = Tw0;
+  for (let step = 0; step < 30; step++) {
+    const [v, a] = simWavePeaks(A, T, L.rotation_ramp_s || 5.0, 18.0, Tw, 0, 18, 0.02);
+    if (v <= L.velocity_max + 1e-9 && a <= aBudget + 1e-9) return Tw;
+    if (Tw > 6 * T) return Tw;
+    Tw = Math.round((Tw * 1.15 + 0.05) * 100) / 100;
+  }
+  return Tw;
+}
+function simWavePeaks(A, T, Tr, Trot, Tw, radius, phases = 36, dt = 0.01) {
+  const w = 2 * Math.PI / T, rot = radius > 0, TrEff = rot ? Tr : 0.0, omega = rot ? 2 * Math.PI / Trot : 0.0;
+  const tMax = Math.max(Tw, TrEff) + T + 0.02;
+  let vmax = 0.0, amax = 0.0;
+  for (let t = 0; t <= tMax; t += dt) {
+    const x = clamp(t / Tw, 0, 1), inside = t > 0 && t < Tw;
+    const r = 10 * x ** 3 - 15 * x ** 4 + 6 * x ** 5;
+    const rd = inside ? (30 * x ** 2 - 60 * x ** 3 + 30 * x ** 4) / Tw : 0.0;
+    const rdd = inside ? (60 * x - 180 * x ** 2 + 120 * x ** 3) / (Tw * Tw) : 0.0;
+    let vxy = 0.0, axy = 0.0;
+    if (rot) {
+      const u = clamp(t / TrEff, 0, 1), inR = t > 0 && t < TrEff;
+      const wrot = omega * (10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5);
+      const arot = inR ? omega * (30 * u ** 2 - 60 * u ** 3 + 30 * u ** 4) / TrEff : 0.0;
+      vxy = radius * wrot; axy = radius * Math.hypot(wrot * wrot, arot);
+    }
+    for (let k = 0; k < phases; k++) {
+      const phi = 2 * Math.PI * k / phases, ang = w * t - phi, sa = Math.sin(ang), ca = Math.cos(ang);
+      const vz = A * (rd * sa + r * ca * w), az = A * (rdd * sa + 2 * rd * ca * w - r * sa * w * w);
+      const v = Math.hypot(vz, vxy), a = Math.hypot(az, axy);
+      if (v > vmax) vmax = v;
+      if (a > amax) amax = a;
+    }
+  }
+  return [vmax, amax];
+}
+function checkSimCircleRadius() {
+  const row = $('circleRadiusRow'), info = $('circleRadiusInfo'), badge = $('circleRadiusBadge'), cust = $('circleRadiusCustom');
+  if (!row || !CFG || !CFG.sim_circle_limits) return {ok: true, err: ''};
+  if (form.task !== 'circle') {
+    row.style.display = 'none';
+    form.circle_radius_m = null;
+    return {ok: true, err: ''};
+  }
+  row.style.display = '';
+  cust.style.display = circleMode === 'custom' ? '' : 'none';
+  const L = CFG.sim_circle_limits, D = CFG.sim_defaults || {};
+  const n = Math.round(isFinite(form.drones) ? form.drones : (D.drones || 4));
+  const A = form.amplitude_m, T = form.period_s;
+  const Trot = isFinite(form.rotation_period_s) && form.rotation_period_s > 0 ? form.rotation_period_s : (D.rotation_period_s || 18.0);
+  const minSpacing = L.planning_clearance_m + L.min_spacing_above_clearance_m;
+  const minR = n > 1 ? minSpacing / (2 * Math.sin(Math.PI / n)) : 0.05;
+  const autoSlot = n > 1 ? L.spacing_m / (2 * Math.sin(Math.PI / n)) : L.spacing_m / 2;
+  const autoR = Math.max(autoSlot + L.auto_radius_pad_m, L.min_circle_radius_m);
+  const margin = L.boundary_margin_m + L.slot_margin_m;
+  const ax0 = L.arena_x[0] + margin, ax1 = L.arena_x[1] - margin, ay0 = L.arena_y[0] + margin, ay1 = L.arena_y[1] - margin;
+  const acx = 0.5 * (L.arena_x[0] + L.arena_x[1]), acy = 0.5 * (L.arena_y[0] + L.arena_y[1]);
+  const fitBox = (x0, x1, y0, y1) => {
+    let best = 0.0;
+    for (const [dx, dy] of L.centre_offsets) {
+      const cx = acx + dx, cy = acy + dy, f = Math.min(cx - x0, x1 - cx, cy - y0, y1 - cy);
+      if (f > best) best = f;
+    }
+    return best;
+  };
+  const arenaMaxR = fitBox(ax0, ax1, ay0, ay1);
+  let geoMaxR = arenaMaxR, zTop = L.hover_z + A;
+  if (CFG.camera) {
+    const cam = CFG.camera, hAbove = cam.height_m - zTop;
+    if (hAbove <= 0) { geoMaxR = 0.0; }
+    else {
+      const halfW = hAbove * Math.tan(cam.hfov_deg * Math.PI / 360) - L.marker_buffer_m;
+      const halfH = hAbove * Math.tan(cam.hfov_deg * Math.PI / 360) / (cam.aspect || 4 / 3) - L.marker_buffer_m;
+      const cx0 = (cam.x || 0) - halfW, cx1 = (cam.x || 0) + halfW, cy0 = (cam.y || 0) - halfH, cy1 = (cam.y || 0) + halfH;
+      geoMaxR = fitBox(Math.max(ax0, cx0), Math.min(ax1, cx1), Math.max(ay0, cy0), Math.min(ay1, cy1));
+    }
+  }
+  const Tw = simWaveRamp(A, T, L.wave_ramp_s);
+  const [vHi, aHi] = simWavePeaks(A, T, L.rotation_ramp_s, Trot, Tw, geoMaxR, 18, 0.02);
+  let kinMaxR = geoMaxR;
+  if (vHi > L.velocity_max + 1e-9 || aHi > L.accel_max + 1e-9) {
+    const [v0, a0] = simWavePeaks(A, T, L.rotation_ramp_s, Trot, Tw, 0, 18, 0.02);
+    if (v0 > L.velocity_max + 1e-9 || a0 > L.accel_max + 1e-9) kinMaxR = 0.0;
+    else {
+      let lo = 0.0, hi = geoMaxR;
+      for (let i = 0; i < 24; i++) {
+        const mid = 0.5 * (lo + hi);
+        const [vm, am] = simWavePeaks(A, T, L.rotation_ramp_s, Trot, Tw, mid, 18, 0.02);
+        if (vm <= L.velocity_max + 1e-9 && am <= L.accel_max + 1e-9) lo = mid; else hi = mid;
+      }
+      kinMaxR = lo;
+    }
+  }
+  const maxR = Math.min(geoMaxR, kinMaxR);
+  const s = $('circleRadiusSlider'), sMin = Number(Math.max(0.05, minR).toFixed(2)), sMax = Number(Math.max(arenaMaxR, sMin + 0.1).toFixed(2));
+  s.min = sMin; s.max = sMax;
+  if (circleMode === 'custom' && circleCustomVal === null) {
+    circleCustomVal = Number(clamp(autoR, sMin, maxR >= sMin ? maxR : sMin).toFixed(2));
+    $('circleRadiusInput').value = circleCustomVal.toFixed(2);
+  }
+  const r = circleMode === 'custom' ? circleCustomVal : autoR;
+  form.circle_radius_m = circleMode === 'custom' && isFinite(r) ? r : null;
+  if (circleMode === 'custom') {
+    s.value = isFinite(r) ? clamp(r, sMin, sMax) : sMin;
+    const p = isFinite(r) ? clamp((r - sMin) / Math.max(0.01, sMax - sMin), 0, 1) * 100 : 0;
+    s.style.setProperty('--p', p + '%');
+    badge.textContent = isFinite(r) ? r.toFixed(2) + ' m' : 'INVALID';
+  } else {
+    badge.textContent = 'AUTO · ' + autoR.toFixed(2) + ' m';
+  }
+  let err = '';
+  if (!isFinite(r) || r <= 0) err = 'Enter a positive radius';
+  else if (n > 1 && 2 * r * Math.sin(Math.PI / n) < minSpacing) err = `Too small for N=${n} (need >= ${minR.toFixed(2)} m)`;
+  else if (r > arenaMaxR) err = `Exceeds arena inset (${arenaMaxR.toFixed(2)} m max)`;
+  else if (r > geoMaxR) err = `Leaves camera FOV at z=${zTop.toFixed(2)} m (${geoMaxR.toFixed(2)} m max)`;
+  else {
+    const [vP, aP] = simWavePeaks(A, T, L.rotation_ramp_s, Trot, Tw, r, 36, 0.01);
+    if (vP > L.velocity_max + 1e-9 || aP > L.accel_max + 1e-9) {
+      err = `Too fast for rotation/wave (${vP.toFixed(2)}/${L.velocity_max} m/s, ${aP.toFixed(2)}/${L.accel_max} m/s² · max ${maxR.toFixed(2)} m)`;
+    } else {
+      info.className = 't-mut';
+      info.textContent = `Feasible [${minR.toFixed(2)}–${maxR.toFixed(2)} m] · peak ${vP.toFixed(2)} m/s, ${aP.toFixed(2)} m/s²`;
+      badge.style.color = '';
+      return {ok: true, err: ''};
+    }
+  }
+  info.className = 't-red';
+  info.textContent = err + (maxR >= minR ? ` · feasible ${minR.toFixed(2)}–${maxR.toFixed(2)} m` : '');
+  badge.style.color = '#EF4444';
+  return {ok: false, err};
+}
 function updateGauge() {
   if (!CFG || !CFG.sim_defaults) return;
   if (!(isFinite(form.amplitude_m) && isFinite(form.period_s) && form.period_s > 0)) return;   // sliders still initialising
@@ -857,8 +1031,9 @@ function updateGauge() {
   $('gSpeed').textContent = `= ${v.toFixed(3)} m/s`;
   $('gAcc').innerHTML = `<span class="${okA ? '' : 't-red'}">a ${acc.toFixed(2)} / ${accLim.toFixed(2)} m/s²</span>`;
   $('gZ').innerHTML = `<span class="${zOk ? '' : 't-red'}">z ${(hz - A).toFixed(2)}–${(hz + A).toFixed(2)} m</span>` + (kOk ? '' : ' <span class="t-red">k must be whole</span>');
-  const ok = okV && okA && zOk && kOk;
-  $('launch').disabled = !ok; $('launch').title = ok ? '' : 'wave outside limits';
+  const rCheck = checkSimCircleRadius();
+  const ok = okV && okA && zOk && kOk && rCheck.ok;
+  $('launch').disabled = !ok; $('launch').title = ok ? '' : (rCheck.err || 'wave outside limits');
 }
 async function launch() {
   $('launch').disabled = true;

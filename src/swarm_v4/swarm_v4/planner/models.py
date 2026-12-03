@@ -97,6 +97,8 @@ class PlannerConfig:
     # spacing/(2 sin(pi/n)) + 0.03 = 0.405 m for 2 drones at 0.75 m spacing -> slots 0.81 m apart, too close to the
     # runtime hard separation (~0.55-0.61 m): ACTUAL_SEPARATION_EMERGENCY, landed (live_20261201_132555).
     min_circle_radius_m: float = 0.0
+    # Optional explicit simulation circle radius override (m); None = auto radius from N and spacing.
+    circle_radius_m: float | None = None
     # v4: extra inset applied ONLY to formation slots / orbit (not to start positions). The controller geofence is
     # +-2.78 m, equal to this arena minus boundary_margin, so a slot on the arena edge sits ON the geofence and the
     # tier-1 gate cannot be satisfied (found by the 9-drone LINE failure). Default 0 keeps legacy behaviour.
@@ -193,6 +195,7 @@ class PlannerConfig:
         assert self.boundary_margin_xy is None or self.boundary_margin_xy >= 0
         assert self.line_angle_deg is None or math.isfinite(self.line_angle_deg)
         assert math.isfinite(self.min_circle_radius_m) and self.min_circle_radius_m >= 0
+        assert self.circle_radius_m is None or (math.isfinite(self.circle_radius_m) and self.circle_radius_m > 0)
         assert self.line_center_xy is None or (len(self.line_center_xy) == 2
                                                and all(math.isfinite(float(v)) for v in self.line_center_xy))
         assert self.velocity_max > 0 and self.accel_max > 0

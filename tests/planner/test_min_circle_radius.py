@@ -58,3 +58,32 @@ def test_bad_value_rejected(tmp_path):
     f.write_text('formation:\n  min_circle_radius_m: 3.0\n')
     with pytest.raises(ValueError):
         P.load_params(str(f))
+
+
+def test_explicit_circle_radius_cfg_and_single_drone():
+    from swarm_v4.planner.geometry import choose_formation as cf
+    from swarm_v4.planner.mission import SwarmPlanner
+    from swarm_v4.planner.phase_sync import LocalPhaseCoordinator
+
+    cfg = flight_cfg(circle_radius_m=0.95)
+    f, _ = cf(np.array(HOMES[4], float), 'circle', cfg)
+    assert f.radius == pytest.approx(0.95)
+
+    # Line task ignores cfg.circle_radius_m cleanly
+    fl, _ = cf(np.array(HOMES[4], float), 'line', cfg)
+    assert fl.task == 'line'
+
+    # Too-small cfg.circle_radius_m is rejected directly by choose_formation
+    with pytest.raises(ValueError, match='too small'):
+        cf(np.array(HOMES[4], float), 'circle', flight_cfg(circle_radius_m=0.30))
+
+    # Single-drone circle with custom small radius works in planner and phase sync
+    import math
+    cfg1 = flight_cfg(n_min=1, min_circle_radius_m=0.0, circle_radius_m=0.20)
+    pl = SwarmPlanner(cfg1)
+    pl.request('circle', ids=['D1'])
+    assert pl.req_radius == pytest.approx(0.20)
+    sync = LocalPhaseCoordinator(['D1'])
+    res = sync.update({'D1': 0.0}, 0.05, circle_radius=0.20,
+                      rotation_omega=2 * math.pi / cfg1.rotation_period_s, horizontal_clearance=0.5)
+    assert res.rates['D1'] == pytest.approx(1.0)

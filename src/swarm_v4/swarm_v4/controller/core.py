@@ -757,8 +757,15 @@ class CoupledSafety:
 
 
 class SwarmController:
-    def __init__(self, cfg: Optional[Config] = None):
+    def __init__(self, cfg: Optional[Config] = None, *, controller: str = 'pid'):
         self.cfg = cfg or Config()
+        if controller not in ('pid', 'mpc'):
+            raise ValueError("controller must be 'pid' or 'mpc'")
+        self.mpc = None
+        if controller == 'mpc':
+            from .mpc import LinearMPC
+
+            self.mpc = LinearMPC(self.cfg.inner_hz)
         self.safety = CoupledSafety(self.cfg)
         self.int_p: Dict[str, np.ndarray] = {}
         self.int_v: Dict[str, np.ndarray] = {}
@@ -1158,7 +1165,7 @@ class SwarmController:
                     self.next_outer_due += 1 / c.outer_hz
             self.outer_update_count += 1
         self.inner_update_count += 1
-        # ---- nominal PID per drone ----------------------------------------------------------------------------------
+        # ---- nominal tracking per drone ----------------------------------------------------------------------------------
         nom = {}
         ep = {}
         ev = {}
@@ -1175,25 +1182,27 @@ class SwarmController:
             pt = r.p + r.v * tau + 0.5 * r.a * tau * tau
             vt = r.v + r.a * tau
             position_error = pt - p
-            # The setpoint correction is held between outer updates, but the planner's 50 Hz velocity
-            # feedforward is never held: this keeps the traveling-wave reference live. A drone that joins (or
-            # returns) between outer updates gets its correction now (was POSITION_HOLD_UNINITIALIZED, which
-            # blocked every drone for ~0.2 s each time one drone joined during take-off).
-            if outer_due or d not in self.held_position_correction:
-                if not outer_due:
-                    fresh_outer.add(d)
-                self.held_position_correction[d] = c.pos_kp * position_error + c.pos_ki * self.int_p.get(
-                    d, np.zeros(3)
-                )
-            vp = vt + self.held_position_correction[d]
+            if self.mpc is None:
+                # The setpoint correction is held between outer updates, but the planner's 50 Hz velocity
+                # feedforward is never held: this keeps the traveling-wave reference live. A drone that joins (or
+                # returns) between outer updates gets its correction now (was POSITION_HOLD_UNINITIALIZED, which
+                # blocked every drone for ~0.2 s each time one drone joined during take-off).
+                if outer_due or d not in self.held_position_correction:
+                    if not outer_due:
+                        fresh_outer.add(d)
+                    self.held_position_correction[d] = c.pos_kp * position_error + c.pos_ki * self.int_p.get(
+                        d, np.zeros(3)
+                    )
+                vp = vt + self.held_position_correction[d]
+            else:
+                vp = self.mpc.target_velocity(position_error, vt)
             if phase == 'TAKEOFF':
                 # F3: never climb faster than the take-off profile + margin, whatever the position error says
                 vp[2] = min(vp[2], vt[2] + c.takeoff_vz_margin_mps)
             sat_v = bool(np.linalg.norm(vp) > c.max_vel)
             vp = limit_norm(vp, c.max_vel)
             velocity_error = vp - v
-            # Optional D on MEASURED velocity, filtered. No derivative kick from reference steps.
-            # With D gain at zero (default), this term is disabled in noisy vision tests.
+            # Filtered acceleration damping and bounded hover trim compensate for the shared plant dynamics.
             prev = self.last_velocity.get(d)
             prev_da = self.filtered_measured_accel.get(d, np.zeros(3))
             if prev is None or dt == 0:
@@ -1203,7 +1212,8 @@ class SwarmController:
                 acc_meas_f = alpha * prev_da + (1 - alpha) * (v - prev) / dt
             self.filtered_measured_accel[d] = acc_meas_f
             self.last_velocity[d] = v.copy()
-            aa = r.a + c.vel_kp * velocity_error + c.vel_ki * self.int_v.get(d, np.zeros(3)) - c.vel_kd * acc_meas_f
+            velocity_gain = c.vel_kp if self.mpc is None else self.mpc.velocity_gain
+            aa = r.a + velocity_gain * velocity_error + c.vel_ki * self.int_v.get(d, np.zeros(3)) - c.vel_kd * acc_meas_f
             if (c.sink_catch_kv > 0 and phase != 'LAND' and position_error[2] > c.sink_catch_below_m
                     and -float(v[2]) > c.sink_catch_min_mps):
                 aa[2] += c.sink_catch_kv * (-float(v[2]) - c.sink_catch_min_mps)   # sink catch (see Config)
@@ -1299,7 +1309,7 @@ class SwarmController:
                 self.int_v[d] = new_v
                 continue
             if can_integrate:
-                if outer_due and dt_outer > 0:
+                if self.mpc is None and outer_due and dt_outer > 0:
                     self.int_p[d] = np.clip(
                         self.int_p.get(d, np.zeros(3)) + ep[d] * dt_outer, -c.integral_limit, c.integral_limit
                     )

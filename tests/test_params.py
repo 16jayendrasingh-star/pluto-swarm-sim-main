@@ -156,3 +156,53 @@ def test_large_amplitude_wave_is_made_flyable_by_a_longer_ramp():
     p0 = yaml.safe_load(ORIGINAL)
     pc0 = PlannerConfig(**P.mission_planner_kwargs(p0))
     assert P.check_mission(pc0, ['circle', 'line'], p0) == [] and pc0.wave_ramp_s == 3.0
+
+
+def test_circle_radius_param_and_feasibility_checks(tmp_path):
+    from swarm_v4.simulation.marker_vision import CameraConfig
+
+    f = tmp_path / 'circle.yaml'
+    f.write_text('formation:\n  circle_radius_m: 0.90\n')
+    p = P.load_params(str(f))
+    pc = PlannerConfig(**P.mission_planner_kwargs(p))
+    assert pc.circle_radius_m == pytest.approx(0.90)
+    assert P.check_mission(pc, ['circle'], p, n=4) == []
+
+    # Invalid YAML values rejected
+    for bad in ('0.01', '25.0'):
+        f.write_text(f'formation:\n  circle_radius_m: {bad}\n')
+        with pytest.raises(ValueError):
+            P.load_params(str(f))
+
+    # Too small for N=4 chord (needs ~0.368 m at clearance 0.50 + 0.02)
+    with pytest.raises(ValueError, match='too small'):
+        P.check_circle_radius(pc, 4, 0.30)
+
+    # N=1 has no neighbour chord limit so small radius works
+    assert P.check_circle_radius(pc, 1, 0.20)['radius_m'] == pytest.approx(0.20)
+
+    # Exceeds arena inset
+    lim = P.circle_radius_limits(pc, 4)
+    assert lim['arena_max_m'] == pytest.approx(2.53, abs=1e-3)
+    with pytest.raises(ValueError, match='arena'):
+        P.check_circle_radius(pc, 4, 2.60)
+
+    # Leaves tighter camera FOV at wave top
+    tight_cam = CameraConfig(camera_z_m=2.5, horizontal_fov_deg=70.0, marker_side_m=0.16, width=1280, height=960)
+    cam_bounds = tight_cam.visible_bounds(pc.hover_z + pc.wave_amplitude, buffer_m=0.16 * 0.7)
+    with pytest.raises(ValueError, match='camera'):
+        P.check_circle_radius(pc, 4, 1.20, cam_bounds)
+
+    # Exceeds combined rotation + wave speed/accel limit (inside arena, too fast at T_rot=18 s)
+    with pytest.raises(ValueError, match='speed/accel'):
+        P.check_circle_radius(pc, 4, 2.00)
+
+    # Slowing rotation makes 2.00 m feasible
+    pc_slow = PlannerConfig(**P.mission_planner_kwargs({'rotation': {'period_s': 40.0}}))
+    assert P.check_circle_radius(pc_slow, 4, 2.00)['radius_m'] == pytest.approx(2.00)
+
+    # check_mission skips circle check on line-only missions
+    pc.circle_radius_m = 2.60
+    assert P.check_mission(pc, ['line'], p, n=4) == []
+    with pytest.raises(ValueError, match='arena'):
+        P.check_mission(pc, ['circle'], p, n=4)

@@ -444,3 +444,71 @@ def test_node_entry_point_registered():
     setup = open(os.path.join(here, '..', '..', 'src', 'swarm_v4', 'setup.py')).read()
     assert "'dashboard_node = swarm_v4.nodes.dashboard_node:main'" in setup
     assert "dashboard/vendor/*" in setup
+
+
+def test_sim_circle_radius_validation_and_hw_isolation(served, monkeypatch):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '77')
+    monkeypatch.setattr(dn, 'hardware_stack_running', lambda: [])
+    base = load_params('')
+    cam = {'x': 0.0, 'y': 0.0, 'height_m': 5.01, 'hfov_deg': 100.0, 'aspect': 4 / 3}
+
+    # parse_sim_request validation & YAML/cmd propagation
+    cfg_auto = dn.parse_sim_request({'drones': 4, 'task': 'circle', 'circle_radius_m': ''}, base, None)
+    assert cfg_auto['circle_radius_m'] is None
+    assert not any(a.startswith('circle_radius:=') for a in dn.build_launch_cmd(cfg_auto, '/tmp/p.yaml'))
+
+    cfg_ok = dn.parse_sim_request({'drones': 4, 'task': 'circle', 'circle_radius_m': 0.95}, base, None)
+    assert cfg_ok['circle_radius_m'] == pytest.approx(0.95)
+    params_ok = dn.build_params_override(base, cfg_ok, camera=cam)
+    assert params_ok['formation']['circle_radius_m'] == pytest.approx(0.95)
+    assert 'circle_radius:=0.95' in dn.build_launch_cmd(cfg_ok, '/tmp/p.yaml')
+
+    with pytest.raises(dn.SimRequestError, match='circle'):
+        dn.parse_sim_request({'task': 'line', 'circle_radius_m': 0.95}, base, None)
+
+    for bad_r in (0.0, -0.5, 25.0, True, 'bad'):
+        with pytest.raises(dn.SimRequestError):
+            dn.parse_sim_request({'task': 'circle', 'circle_radius_m': bad_r}, base, None)
+
+    # Feasibility checks through /api/sim/start
+    app, port = served('sim')
+    seen = {}
+    monkeypatch.setattr(app.sim, 'start', lambda cmd, cfg=None, env=None: seen.update(cmd=cmd) or 5151)
+
+    sim_cfg = json.loads(request(port, 'GET', '/api/config')[1])
+    assert sim_cfg['sim_defaults']['circle_radius_m'] is None
+    assert 'default_bounds' in sim_cfg['sim_circle_limits']
+
+    code, data = request(port, 'POST', '/api/sim/start',
+                         {'drones': 4, 'task': 'circle', 'circle_radius_m': 0.95})
+    assert code == 200, data
+    assert 'circle_radius:=0.95' in seen['cmd']
+
+    # Too small for N=4 chord
+    code, data = request(port, 'POST', '/api/sim/start',
+                         {'drones': 4, 'task': 'circle', 'circle_radius_m': 0.25})
+    assert code == 400 and 'too small' in json.loads(data)['error']
+
+    # Outside arena
+    code, data = request(port, 'POST', '/api/sim/start',
+                         {'drones': 4, 'task': 'circle', 'circle_radius_m': 2.70})
+    assert code == 400 and 'arena' in json.loads(data)['error']
+
+    # Exceeds rotation+wave kinematics (faster rotation makes 1.2 m impossible unless radius is smaller)
+    code, data = request(port, 'POST', '/api/sim/start',
+                         {'drones': 4, 'task': 'circle', 'rotation_period_s': 8.0, 'circle_radius_m': 1.20})
+    assert code == 400 and 'speed/accel' in json.loads(data)['error']
+
+    # Hardware mode must NOT expose sim circle radius controls or launch args
+    hw_app, hw_port = served('hardware', control=True)
+    hw_cfg = json.loads(request(hw_port, 'GET', '/api/config')[1])
+    assert 'sim_circle_limits' not in hw_cfg and 'sim_defaults' not in hw_cfg
+    hw_launch = (dn.package_root() / 'launch' / 'hardware_mission.launch.py').read_text()
+    assert 'circle_radius' not in hw_launch
+    hw_ok = dn.parse_hw_launch({'drones': 2, 'task': 'circle', 'config': hw_cfg['hw_configs'][0]['name'],
+                                'confirm': True, 'circle_radius_m': 1.2}, hw_app.hw.configs())
+    assert 'circle_radius_m' not in hw_ok
+    assert not any('circle_radius' in a for a in dn.build_hw_launch_cmd(hw_ok, ''))
+    html = (dn.package_root() / 'dashboard' / 'index.html').read_text()
+    assert 'id="circleRadiusRow"' in html
+    assert 'circleRadius' not in html.split('function initHwDrawer()', 1)[1].split('function boot()', 1)[0]

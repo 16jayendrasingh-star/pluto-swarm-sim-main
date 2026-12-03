@@ -80,6 +80,9 @@ ros2 run swarm_v4 dashboard_node --ros-args -p mode:=hardware -p control:=true  
   flight, e.g. `drone_params_linex_1m.yaml` / `drone_params_circle_1m.yaml`); `-p overlay_url:=http://localhost:8080/overlay.jpg` shows the browser-webcam overlay. Tests: `tests/viz/test_dashboard.py`.
   Sim task: circle | line only ('both' removed 2026-12-02). Cards hide the nominal CLOSED_LOOP pill; show CAM ms (camera-fix
   age, VISION STALE > 200 / LOST > 500 ms). Top bar: TASK chip, 'In formation k/N' (error ≤ 8 cm).
+  Sim circle radius (`formation.circle_radius_m`, `v4_mission.launch.py circle_radius:=`, dashboard SIM drawer AUTO | CUSTOM,
+  2026-12-02): simulation-only (`use_sim_time:=false` & hardware drawer/launch untouched); `params.check_circle_radius` validates
+  N>=2 chord clearance, inset arena, sim camera FOV at wave top, and `nominal_wave_peaks` speed/accel limits before launch.
 - Dashboard control (2026-12-02, `-p control:=true`, hardware only, binds 127.0.0.1): LAUNCH 1–4 drones = D1..Dn of the
   chosen hardware*.yaml (all files list 4; order decides), circle|line, LIVE/DRY; needs confirm tick, tracker running, no
   mission running, domain 42 (dry run: any). Mission survives dashboard exit (log `~/swarm_hw_logs/dashboard_launch_*.log`).

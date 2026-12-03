@@ -177,32 +177,35 @@ class LocalPhaseCoordinator:
             raise CoordinationInfeasible('Offset/slew bounds cannot be satisfied')
         linear = [LinearConstraint(np.ones((1, n)), 0.0, 0.0)]
         if circle_radius is not None:
-            if circle_radius <= horizontal_clearance / 2 or rotation_omega <= 0:
+            if circle_radius <= 0 or rotation_omega <= 0:
                 raise CoordinationInfeasible('Invalid circle geometry/speed')
-            base_gap = 2 * math.pi / n
-            min_gap = 2 * math.asin(horizontal_clearance / (2 * circle_radius))
-            # Enforce cyclic order for all pairs of consecutive slots.
-            # Explicit wrap includes the final-to-first angular gap.
-            rows = []
-            limits = []
-            for k in range(n):
-                i = ring[k]
-                j = ring[(k + 1) % n]
-                row = np.zeros(n)
-                row[j] += rotation_omega * dt
-                row[i] -= rotation_omega * dt
-                rows.append(row)
-                current_gap = base_gap + rotation_omega * (self.offset[j] - self.offset[i])
-                room = max(0.0, (current_gap - min_gap) / rotation_omega)
-                # A purely next-step collision constraint can select a rate
-                # that cannot be braked before the FOLLOWING update. Reserve
-                # stopping room for the closing adjacent pair. The relative
-                # braking bound is deliberately one drone's slew authority,
-                # not the (often unavailable) sum of both drones' authority.
-                a = q.speed_slew_per_s
-                minimum_relative_rate = a * dt - math.sqrt((a * dt) ** 2 + 2 * a * room)
-                limits.append(max(min_gap - current_gap, rotation_omega * dt * minimum_relative_rate))
-            linear.append(LinearConstraint(np.asarray(rows), np.asarray(limits), np.inf))
+            if n > 1:
+                if circle_radius <= horizontal_clearance / 2:
+                    raise CoordinationInfeasible('Invalid circle geometry/speed')
+                base_gap = 2 * math.pi / n
+                min_gap = 2 * math.asin(horizontal_clearance / (2 * circle_radius))
+                # Enforce cyclic order for all pairs of consecutive slots.
+                # Explicit wrap includes the final-to-first angular gap.
+                rows = []
+                limits = []
+                for k in range(n):
+                    i = ring[k]
+                    j = ring[(k + 1) % n]
+                    row = np.zeros(n)
+                    row[j] += rotation_omega * dt
+                    row[i] -= rotation_omega * dt
+                    rows.append(row)
+                    current_gap = base_gap + rotation_omega * (self.offset[j] - self.offset[i])
+                    room = max(0.0, (current_gap - min_gap) / rotation_omega)
+                    # A purely next-step collision constraint can select a rate
+                    # that cannot be braked before the FOLLOWING update. Reserve
+                    # stopping room for the closing adjacent pair. The relative
+                    # braking bound is deliberately one drone's slew authority,
+                    # not the (often unavailable) sum of both drones' authority.
+                    a = q.speed_slew_per_s
+                    minimum_relative_rate = a * dt - math.sqrt((a * dt) ** 2 + 2 * a * room)
+                    limits.append(max(min_gap - current_gap, rotation_omega * dt * minimum_relative_rate))
+                linear.append(LinearConstraint(np.asarray(rows), np.asarray(limits), np.inf))
 
         neighbor = np.zeros((n, n))
         for k in range(n):
@@ -247,7 +250,7 @@ class LocalPhaseCoordinator:
         d = np.asarray(result.x, dtype=float)
         if not result.success or abs(float(d.sum())) > 1e-5 or np.any(d < lower - 1e-6) or np.any(d > upper + 1e-6):
             raise CoordinationInfeasible('Central phase QP failed: ' + str(result.message))
-        if circle_radius is not None:
+        if circle_radius is not None and n > 1:
             future = self.offset + dt * d
             ordered = future[ring]
             gaps = 2 * math.pi / n + rotation_omega * (np.roll(ordered, -1) - ordered)
