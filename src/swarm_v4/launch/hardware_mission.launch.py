@@ -39,19 +39,18 @@ HEADING_MAX_AGE_S = 0.30
 
 
 def _hardware_params_file():
-    """config/drone_params_hardware.yaml next to the hardware config: source tree first, then the install."""
+    """config/mission.yaml next to the hardware config: source tree first, then the install."""
     here = os.path.dirname(os.path.abspath(__file__))
-    candidates = [os.path.normpath(os.path.join(here, '..', 'config', 'drone_params_hardware.yaml'))]
+    candidates = [os.path.normpath(os.path.join(here, '..', 'config', 'mission.yaml'))]
     try:
         from ament_index_python.packages import get_package_share_directory
-        candidates.append(os.path.join(get_package_share_directory('swarm_v4'), 'config',
-                                       'drone_params_hardware.yaml'))
+        candidates.append(os.path.join(get_package_share_directory('swarm_v4'), 'config', 'mission.yaml'))
     except Exception:
         pass
     for c in candidates:
         if os.path.isfile(c):
             return c
-    raise FileNotFoundError('drone_params_hardware.yaml not found; pass params_file:=/path')
+    raise FileNotFoundError('mission.yaml not found; pass params_file:=/path')
 
 
 def _start(context):
@@ -236,7 +235,7 @@ def generate_launch_description():
         A('wave_seconds', default_value='10.0', description='travelling-wave duration per formation'),
         A('max_seconds', default_value='120.0', description='mission time limit after MISSION_START (then land)'),
         A('params_file', default_value='',
-          description='drone / mission parameter YAML. Empty = config/drone_params_hardware.yaml (small arena)'),
+          description='drone / mission parameter YAML. Empty = config/mission.yaml (line and circle, 3 x 3 m floor, 1.0 m hover)'),
         A('autostart', default_value='true', description='start the mission as soon as every component is ready'),
         A('command_delay_s', default_value='0.06',
           description='assumed controller -> actuator delay the estimator predicts ahead by (MEASURE on the link)'),

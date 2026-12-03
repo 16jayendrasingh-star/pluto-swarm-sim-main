@@ -19,8 +19,8 @@
 # =====================================================================================================================
 
 arena:
-  size_x_m: 4.0                  # 2026-12-01 22:4x ON REQUEST (linex file only): fence x +-2.0 m (was 3.0 = +-1.5). y unchanged +-1.5.
-  size_y_m: 3.0                  # geofence = +-1.28 m (arena - 0.22); start area +-1.20 m (was 2.1336 = 7 ft)
+  size_x_m: 3.0                  # taped floor, along x
+  size_y_m: 3.0                  # taped floor, along y
   max_height_m: 2.22             # 2026-11-30: 1.60 -> 2.22 on request: z geofence 1.38 -> 2.00 m (controller = this - 0.22,
                                  # supervisor GEOFENCE = this - 0.20 = 2.02 m). Planner ceiling = this.
 
@@ -57,6 +57,14 @@ separation:
   controller_hard_base_m: 0.36   # STRONGER repulsion at 0.36 + 0.004 + 1 sigma_pair ~= 0.39-0.41 m.
   supervisor_hold_xy_m: 0.35     # SEPARATION_BREACH -> HOLD below 0.35 m horizontally (vertical radius stays 0.50 m:
                                  # stacked drones still hold, because of downwash).
+
+geofence:
+  half_x_m: 2.0                  # flight limit in x: 0.5 m beyond the tape on each side
+  half_y_m: 1.5                  # flight limit in y: the tape edge
+
+preflight:
+  start_inset_x_m: 0.0           # start anywhere along x on the tape
+  start_inset_y_m: 0.30          # start at least 0.30 m inside the tape in y
 
 formation:
   spacing_m: 0.75                # 1.00 -> 0.75 (2026-11-30 later): a 4-drone line at 1.0 m (3.0 m long) did not fit the camera view (PREFLIGHT_FORMATION_FOV); in-flight repulsion now starts ~0.45 m. Was 0.90 -> 1.00 (min separation 0.42 -> 0.50 m).

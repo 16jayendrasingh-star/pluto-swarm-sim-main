@@ -30,15 +30,20 @@ ENV_VAR = 'SWARM_PARAMS_FILE'
 
 # section -> allowed keys (None = value may be null)
 SCHEMA = {
-    # optional: flight volume of the test site (origin = centre of the floor). Absent = the built-in 6 m arena.
+    # optional: the (taped) floor of the test site (origin = its centre) and the height limit. Absent = the built-in 6 m
+    # arena. Without a `geofence` section the x/y flight limits are the arena edge.
     'arena': {'size_x_m', 'size_y_m', 'max_height_m'},
+    # optional: x/y flight limits +-half_x_m / +-half_y_m (planner, controller, supervisor) instead of the arena edge.
+    # Needs `arena`, which keeps setting the z limits and the preflight start area.
+    'geofence': {'half_x_m', 'half_y_m'},
     'flight': {'max_speed_mps', 'max_accel_xy_mps2', 'max_accel_z_mps2', 'max_accel_z_down_mps2', 'max_tilt_deg',
                'hover_height_m',
                'max_position_sigma_m'},
     'formation': {'spacing_m', 'slot_margin_m', 'acquisition_speed_mps', 'acquisition_accel_mps2',
                   'acquisition_schedule', 'safety_early_margin_m', 'recovery_hold_height',
                   'line_angle_deg', 'line_center_xy', 'min_circle_radius_m', 'tracking_pause_m',
-                  'settle_tol_m', 'settle_speed_m_s'},
+                  'settle_tol_m', 'settle_speed_m_s',
+                  'line', 'circle'},      # per-task sub-sections, see FORMATION_SUB
     'wave': {'amplitude_m', 'period_s', 'wavelengths_across_formation', 'ramp_s', 'z_lead_s'},
     'rotation': {'period_s', 'angular_velocity_radps', 'ramp_s'},
     'takeoff': {'climb_speed_mps', 'climb_accel_mps2', 'stagger_s', 'ground_effect_rc', 'command_smoothing_s',
@@ -57,12 +62,29 @@ SCHEMA = {
     #   controller_hard_base_m     tier-1 base: stronger repulsion at base + 1 sigma_pair
     #   supervisor_hold_xy_m       SEPARATION_BREACH HOLD below this horizontal distance (vertical radius unchanged)
     'separation': {'min_separation_m', 'controller_comfort_base_m', 'controller_hard_base_m', 'supervisor_hold_xy_m'},
+    # optional: how far inside the arena edge every drone must stand before take-off (start area = arena half size - inset)
+    'preflight': {'start_inset_x_m', 'start_inset_y_m'},
     # v5 supervisor failsafes (names = SupervisorConfig field names; see the YAML comments)
     'failsafe': {'link_loss_hold_s', 'link_loss_land_s', 'keepout_base_m', 'land_column_min_xy_m', 'block_hold_s',
                  'block_land_s', 'open_loop_max_s', 'thrust_margin_mps2', 'alt_deficit_m', 'batt_warn_v',
                  'batt_land_v', 'rtt_hold_s', 'rtt_land_s', 'acquire_timeout_s', 'max_airborne_s', 'min_flying',
                  'jump_m', 'max_sigma_m'},
 }
+
+
+# formation.line / formation.circle: sub-section key -> PlannerConfig field (line.axis: x = 0, y = 90 or an angle in deg;
+# circle.radius_m: nominal radius, grows automatically only if N drones need more room). start_gate = how close to its
+# slot (tol_m) and how slow (speed_m_s) every drone must be before the wave starts.
+FORMATION_SUB = {
+    'line': {'axis': 'line_angle_deg', 'center_xy': 'line_center_xy',
+             'start_gate': {'tol_m': 'settle_tol_m', 'speed_m_s': 'settle_speed_m_s'}},
+    'circle': {'radius_m': 'min_circle_radius_m', 'center_xy': 'circle_center_xy',
+               'start_gate': {'tol_m': 'circle_settle_tol_m', 'speed_m_s': 'circle_settle_speed_m_s'}},
+}
+LINE_AXIS_DEG = {'x': 0.0, 'y': 90.0}
+
+PREFLIGHT_START_INSET_M = 0.30      # default of both preflight.start_inset_*_m keys
+PREFLIGHT_START_INSET_MAX_M = 0.60
 
 
 def default_path() -> Path | None:
@@ -113,7 +135,9 @@ def validate(data: dict, where: str = 'params'):
         for k, v in body.items():
             if k not in SCHEMA[sec]:
                 raise ValueError(f'{where}: unknown key {sec}.{k} (allowed: {", ".join(sorted(SCHEMA[sec]))})')
-            if k in ('pos_kp', 'pos_ki', 'vel_kp', 'vel_ki', 'vel_kd'):
+            if sec == 'formation' and k in FORMATION_SUB:
+                formation_task_overrides(body, k, f'{where}: ')
+            elif k in ('pos_kp', 'pos_ki', 'vel_kp', 'vel_ki', 'vel_kd'):
                 if not (isinstance(v, (list, tuple)) and len(v) == 3 and all(_num(x) for x in v)):
                     raise ValueError(f'{where}: {sec}.{k} must be a list [x, y, z] of numbers, got {v!r}')
             elif k == 'ground_effect_rc':
@@ -133,6 +157,10 @@ def validate(data: dict, where: str = 'params'):
             elif sec == 'takeoff' and k == 'floor_row_free_below_m':
                 if not (_num(v) and 0.0 <= float(v) <= 0.60):
                     raise ValueError(f'{where}: takeoff.floor_row_free_below_m must be a number in 0..0.60 m, got {v!r}')
+            elif sec == 'preflight':
+                _check_start_inset(k, v, f'{where}: ')
+            elif sec == 'geofence':
+                _check_geofence_half(k, v, f'{where}: ')
             elif k == 'acquisition_schedule':
                 if v not in ('parallel', 'sequential'):
                     raise ValueError(f'{where}: {sec}.{k} must be parallel or sequential')
@@ -177,6 +205,58 @@ def _check_ground_effect(v, where):
                          f'the last count 0, got {v!r}')
 
 
+def formation_task_overrides(fo: dict, task: str, where: str = '') -> dict:
+    """PlannerConfig fields from formation.<task> ('line' or 'circle'), validated. A setting given both here and as an old
+    flat formation key is an error (it would be unclear which one wins)."""
+    def mapping(v, path, allowed):
+        if not isinstance(v, dict):
+            raise ValueError(f'{where}{path} must be a mapping, got {v!r}')
+        for key in v:
+            if key not in allowed:
+                raise ValueError(f'{where}unknown key {path}.{key} (allowed: {", ".join(sorted(allowed))})')
+
+    def number(v, path, lo, hi, unit):
+        if not (_num(v) and lo <= float(v) <= hi):
+            raise ValueError(f'{where}{path} must be a number in {lo:g}..{hi:g} {unit}, got {v!r}')
+        return float(v)
+
+    sub, names, path = fo.get(task), FORMATION_SUB[task], f'formation.{task}'
+    if sub is None:
+        return {}
+    mapping(sub, path, names)
+    out = {}
+    for k, v in sub.items():
+        if k == 'axis':
+            if not (isinstance(v, str) and v in LINE_AXIS_DEG or _num(v)):
+                raise ValueError(f'{where}{path}.axis must be x, y or an angle in degrees, got {v!r}')
+            out[names[k]] = LINE_AXIS_DEG[v] if isinstance(v, str) else float(v)
+        elif k == 'center_xy':
+            if not (isinstance(v, (list, tuple)) and len(v) == 2 and all(_num(x) for x in v)):
+                raise ValueError(f'{where}{path}.center_xy must be [x, y] in metres, got {v!r}')
+            out[names[k]] = tuple(float(x) for x in v)
+        elif k == 'radius_m':
+            out[names[k]] = number(v, f'{path}.radius_m', 0.0, 1.5, 'm')
+        else:                                       # start_gate: same ranges as the flat settle_* keys
+            mapping(v, f'{path}.start_gate', names[k])
+            for g, x in v.items():
+                hi, unit = (0.30, 'm') if g == 'tol_m' else (0.40, 'm/s')
+                out[names[k][g]] = number(x, f'{path}.start_gate.{g}', 0.05, hi, unit)
+    both = sorted(f for f in out if fo.get(f) is not None)
+    if both:
+        raise ValueError(f'{where}{path} and the flat key formation.{both[0]} set the same value; keep only one')
+    return out
+
+
+def _check_start_inset(k, v, where=''):
+    if not (_num(v) and 0.0 <= float(v) <= PREFLIGHT_START_INSET_MAX_M):
+        raise ValueError(f'{where}preflight.{k} must be a number in 0.0..{PREFLIGHT_START_INSET_MAX_M:.2f} m, got {v!r}')
+
+
+def _check_geofence_half(k, v, where=''):
+    if not (_num(v) and 0.5 <= float(v) <= 5.0):
+        raise ValueError(f'{where}geofence.{k} must be a number in 0.5..5.0 m, got {v!r}')
+
+
 def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
@@ -207,6 +287,22 @@ def arena_box(p: dict):
     if min(sx, sy) < 1.0 or not 0.8 <= zmax <= 20.0:
         raise ValueError('arena: size_x_m / size_y_m must be >= 1 m and max_height_m within 0.8..20 m')
     return sx / 2.0, sy / 2.0, zmax
+
+
+def flight_box(p: dict):
+    """(half x, half y, max height) of the flight limits: x/y from `geofence` when present, else the arena edge; the height
+    always from `arena`. None when neither section is present."""
+    box = arena_box(p)
+    g = p.get('geofence') or {}
+    if not g:
+        return box
+    if box is None:
+        raise ValueError('geofence: needs an arena section (it sets the height limits and the start area)')
+    half = []
+    for k in ('half_x_m', 'half_y_m'):
+        _check_geofence_half(k, g.get(k))
+        half.append(float(g[k]))
+    return half[0], half[1], box[2]
 
 
 SEP_COMFORT_PAD_M = 0.0    # controller tier-0 uses the same base distance; its 3-sigma term (~0.19 m on hardware) is the comfort
@@ -255,10 +351,10 @@ def planner_overrides(p: dict) -> dict:
     sep = min_separation(p)
     if sep is not None:
         out.update(physical_sep_m=sep, planning_clearance_m=max(0.50, sep + SEP_PLANNING_PAD_M))
-    box = arena_box(p)
+    box = flight_box(p)
     if box is not None:
         hx, hy, zmax = box
-        # 2026-12-01: x/y limit = the arena edge itself (fixed 3 x 3 m fence); z keeps boundary_margin (0.42..2.00 m).
+        # x/y limit = the geofence (default: the arena edge itself), not inset; z keeps boundary_margin (0.42..2.00 m).
         # Formation slots stay inset (geometry: boundary_margin + slot_margin_m).
         out.update(x_min=-hx, x_max=hx, y_min=-hy, y_max=hy, z_max=zmax, boundary_margin_xy=ARENA_FENCE_XY_INSET_M)
     fl, fo, wv, ro = (p.get(s, {}) for s in ('flight', 'formation', 'wave', 'rotation'))
@@ -270,9 +366,11 @@ def planner_overrides(p: dict) -> dict:
     _put(out, fo, 'slot_margin_m', 'slot_margin_m')
     _put(out, fo, 'safety_early_margin_m', 'safety_early_margin_m')
     _put(out, fo, 'acquisition_schedule', 'acquisition_schedule', str)
-    if fo.get('line_angle_deg') is not None:   # 2026-12-01: fixed line pose (hardware): no angle / centre search
+    for task in FORMATION_SUB:                 # formation.line / formation.circle (the flat keys below still work)
+        out.update(formation_task_overrides(fo, task))
+    if fo.get('line_angle_deg') is not None:   # fixed line pose, 0 = along world x, 90 = along y: no angle / centre search
         out['line_angle_deg'] = float(fo['line_angle_deg'])
-    if fo.get('min_circle_radius_m') is not None:   # 2026-12-01: lower bound for the auto circle radius
+    if fo.get('min_circle_radius_m') is not None:   # nominal circle radius (lower bound for the auto radius)
         out['min_circle_radius_m'] = float(fo['min_circle_radius_m'])
     for k in ('settle_tol_m', 'settle_speed_m_s'):   # 2026-12-02 (tag gate): ACQUIRE -> WAVE start condition (hardware)
         if fo.get(k) is not None:
@@ -307,8 +405,8 @@ def controller_overrides(p: dict) -> dict:
     import numpy as np
 
     out = {}
-    box = arena_box(p)
-    if box is not None:      # 2026-12-01: x/y fence = arena edge (+-1.5 m on the 3 x 3 m floor); z = arena shrunk by the margin
+    box = flight_box(p)
+    if box is not None:      # x/y fence = geofence (default: arena edge); z = arena shrunk by the margin
         hx, hy, zmax = box
         m = ARENA_BOUNDARY_MARGIN_M
         f = ARENA_FENCE_XY_INSET_M
@@ -364,10 +462,10 @@ def controller_overrides(p: dict) -> dict:
 def supervisor_overrides(p: dict) -> dict:
     """controller.supervisor.SupervisorConfig keyword overrides."""
     out = {}
-    box = arena_box(p)
+    box = flight_box(p)
     if box is not None:
         hx, hy, zmax = box
-        f = ARENA_FENCE_XY_INSET_M      # 2026-12-01: operating area = the arena edge (was inset by 0.22 m)
+        f = ARENA_FENCE_XY_INSET_M      # operating area = geofence (default: arena edge)
         out['area'] = (-hx + f, hx - f, -hy + f, hy - f)
         out['z_range'] = (-0.10, zmax - 0.20)
     la, pl = p.get('landing', {}), p.get('perception_loss', {})
@@ -402,6 +500,30 @@ def takeoff(p: dict, speed=0.30, accel=0.40, stagger=0.60) -> tuple[float, float
     if v <= 0 or a <= 0 or s < 0:
         raise ValueError('takeoff: climb_speed_mps and climb_accel_mps2 must be > 0, stagger_s >= 0')
     return v, a, s
+
+
+def preflight_start_insets(p: dict) -> tuple[float, float]:
+    """(x, y) distance in metres from the arena edge to the preflight start area; 0.30 m for an absent key."""
+    s = p.get('preflight') or {}
+    out = []
+    for k in ('start_inset_x_m', 'start_inset_y_m'):
+        v = s.get(k, PREFLIGHT_START_INSET_M)
+        _check_start_inset(k, v)
+        out.append(float(v))
+    return out[0], out[1]
+
+
+def start_area(p: dict) -> tuple[float, float, float, float]:
+    """(x0, x1, y0, y1) where the drones may stand at preflight: the ARENA (not the geofence) shrunk by the insets."""
+    from swarm_v4.planner.models import PlannerConfig
+
+    ix, iy = preflight_start_insets(p)
+    box = arena_box(p)
+    if box is None:       # no arena section: the planner's built-in arena
+        x0, x1, y0, y1 = PlannerConfig.x_min, PlannerConfig.x_max, PlannerConfig.y_min, PlannerConfig.y_max
+    else:
+        x0, x1, y0, y1 = -box[0], box[0], -box[1], box[1]
+    return x0 + ix, x1 - ix, y0 + iy, y1 - iy
 
 
 # The mission's fixed planner choices that used to be hard-coded in both executives; the YAML overrides them.

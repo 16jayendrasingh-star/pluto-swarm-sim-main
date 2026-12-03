@@ -1,0 +1,116 @@
+# Mission parameters: how the swarm flies. Default file for the real drones (the simulation uses drone_params.yaml).
+# One file for task:=line, task:=circle and task:=line,circle (per-task values: formation.line / formation.circle).
+# Loader and allowed keys: swarm_v4/params.py. A misspelled key is an error at start-up.
+# Frame: origin = centre of the taped floor, x along the tape, z up.
+
+arena:
+  size_x_m: 3.0                  # taped floor along x [m]
+  size_y_m: 3.0                  # taped floor along y [m]
+  max_height_m: 2.22             # planner ceiling [m]; controller limit 0.22 m lower, supervisor limit 0.20 m lower
+
+geofence:
+  half_x_m: 2.0                  # flight limit +-x from the centre [m]
+  half_y_m: 1.5                  # flight limit +-y from the centre [m]
+
+preflight:
+  start_inset_x_m: 0.0           # start area: distance inside the taped floor in x [m]
+  start_inset_y_m: 0.30          # start area: distance inside the taped floor in y [m]
+
+flight:
+  max_speed_mps: 0.35            # maximum drone speed [m/s]
+  max_accel_xy_mps2: 1.20        # maximum horizontal acceleration [m/s^2]
+  max_accel_z_mps2: 1.00         # maximum upward acceleration command [m/s^2]
+  max_accel_z_down_mps2: 1.60    # maximum downward acceleration command [m/s^2]
+  max_tilt_deg: 10.0             # maximum commanded roll / pitch [deg]
+  max_position_sigma_m: 0.13     # planner refuses to plan above this position uncertainty [m]
+  hover_height_m: 1.00           # hover height and centre of the wave [m]
+
+separation:                      # distances between drone centres
+  min_separation_m: 0.40         # planner: minimum separation [m]
+  controller_comfort_base_m: 0.36  # controller: soft repulsion base distance, 3 sigma is added [m]
+  controller_hard_base_m: 0.36   # controller: strong repulsion base distance, 1 sigma is added [m]
+  supervisor_hold_xy_m: 0.35     # supervisor: HOLD below this horizontal distance [m]
+
+formation:
+  spacing_m: 0.75                # distance between neighbours [m]
+  slot_margin_m: 0.10            # extra distance of the slots from the flight limits [m]
+  acquisition_speed_mps: 0.18    # speed while flying to the slots [m/s]
+  acquisition_accel_mps2: 0.30   # acceleration while flying to the slots [m/s^2]
+  acquisition_schedule: parallel # parallel = all move together, sequential = one at a time
+  safety_early_margin_m: 0.10    # extra clearance at which drones start to yield [m]
+  tracking_pause_m: 0.30         # pause the formation flight when a drone is this far from its reference [m]
+  recovery_hold_height: true     # true = a paused drone returns to its planned height
+  line:
+    axis: x                      # line direction: x, y or an angle from x [deg]
+    center_xy: [0.0, -0.05]      # line centre [m]; y = camera position
+    start_gate:                  # the wave starts when every drone is
+      tol_m: 0.09                # this close to its slot [m]
+      speed_m_s: 0.10            # and slower than this [m/s]
+  circle:
+    radius_m: 0.85               # nominal radius [m]; grows automatically only if N drones need more room
+    center_xy: [0.0, 0.0]        # preferred circle centre [m]
+    start_gate:                  # the wave starts when every drone is
+      tol_m: 0.15                # this close to its slot [m]
+      speed_m_s: 0.20            # and slower than this [m/s]
+
+wave:
+  amplitude_m: 0.20              # height of a crest above hover [m]
+  period_s: 6.0                  # one up-down cycle [s]
+  wavelengths_across_formation: 1  # number of waves over the formation [-]; whole number for a circle
+  ramp_s: 3.0                    # smooth start / stop of the amplitude [s]
+  z_lead_s: 0.0                  # height reference sampled this far ahead [s]; 0 = off
+
+rotation:                        # circle only
+  period_s: 24.0                 # one revolution [s]
+  angular_velocity_radps: null   # used instead of period_s when set [rad/s]
+  ramp_s: 5.0                    # smooth start / stop of the rotation [s]
+
+takeoff:
+  climb_speed_mps: 0.20          # climb speed [m/s]
+  climb_accel_mps2: 0.12         # climb acceleration [m/s^2]
+  stagger_s: 2.00                # delay between two drones [s]
+  command_smoothing_s: 0.20      # low-pass on the height command in TAKEOFF / SETTLE [s]; 0 = off
+  base_offset_rc: -20.0          # throttle offset during the climb [RC counts]
+  floor_assist_rc: 20.0          # extra throttle until the drone has left the floor [RC counts]
+  relift_push_rc: 40.0           # extra throttle for a drone that sank to the floor [RC counts]
+  floor_row_free_below_m: 0.30   # no controller floor limit below this height during take-off [m]
+  ground_effect_rc: [[0.10, -30], [0.25, -15], [0.40, 0]]   # throttle offset near the floor [height m, RC counts]
+
+landing:
+  sink_mps: 0.22                 # descent rate high above the floor [m/s]
+  touchdown_sink_mps: 0.08       # descent rate at the floor [m/s]
+  slowdown_height_m: 0.25        # height scale of the slow-down [m]
+  start_ramp_s: 0.8              # the descent fades in over this time [s]
+  max_lead_m: 0.12               # the reference stays at most this far below the drone [m]
+  touchdown_height_m: 0.08       # on the floor below this height [m]
+  touchdown_speed_mps: 0.05      # and slower than this [m/s]
+  touchdown_dwell_s: 0.40        # for this long [s]
+
+pid:                             # gains per axis [x, y, z]
+  pos_kp: [2.0, 2.0, 0.80]       # position error to velocity [1/s]
+  pos_ki: [0.0, 0.0, 0.0]        # position integral [1/s^2]
+  vel_kp: [1.25, 1.25, 1.2]      # velocity error to acceleration [1/s]
+  vel_ki: [0.30, 0.30, 0.50]     # velocity integral [1/s^2]
+  vel_kd: [0.2, 0.2, 0.4]        # damping on the measured acceleration [s]
+  sink_catch_kv: 0.8             # extra upward push when sinking below the target [1/s]; 0 = off
+  derivative_filter_tau_s: 0.06  # low-pass of the damping term [s]
+  outer_hz: 25.0                 # position loop rate [Hz]
+  int_accel_limit_xy: 0.60       # maximum horizontal integrator output [m/s^2]
+  int_accel_limit_z: 0.80        # maximum vertical integrator output [m/s^2]
+  yaw_kp: 1.7                    # heading gain [1/s]
+  yaw_rate_max_radps: 0.7        # maximum yaw rate command [rad/s]
+
+perception_loss:                 # time without a camera fix
+  coast_s: 0.40                  # estimator keeps predicting [s]
+  hold_gap_s: 0.90               # swarm HOLDs after this [s]
+  lost_gap_s: 1.50               # drone counts as lost and lands after this [s]
+  hold_timeout_s: 6.0            # everyone lands when a HOLD lasts longer [s]
+
+failsafe:
+  link_loss_hold_s: 0.30         # HOLD after this long without a drone link [s]
+  link_loss_land_s: 1.00         # land after this long without a drone link [s]
+  batt_warn_v: 3.60              # battery warning [V per cell, loaded]
+  batt_land_v: 3.50              # battery landing limit [V per cell, loaded]
+  thrust_margin_mps2: 0.45       # land when the vertical trim rises by this much [m/s^2]
+  max_sigma_m: 0.15              # HOLD above this position uncertainty [m]
+  jump_m: 0.60                   # HOLD when the position estimate jumps by this much [m]

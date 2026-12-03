@@ -442,7 +442,8 @@ than `touchdown_speed_mps`, then disarm.
 | File | Used by | Contents |
 |:---|:---|:---|
 | `src/swarm_v4/config/drone_params.yaml` | simulation (default) | flight limits, formation, wave, rotation, take-off, landing, PID, failsafe |
-| `src/swarm_v4/config/drone_params_hardware.yaml` | hardware (default) | same schema, small-arena values |
+| `src/swarm_v4/config/mission.yaml` | hardware (default) | line + circle in one file, 3 × 3 m floor, hover 1.0 m |
+| `src/swarm_v4/config/drone_params_hardware.yaml` | hardware (old default) | same schema, small-arena values |
 | `src/swarm_v4/config/drone_params_d1_1m.yaml` | hardware (current flights) | 3 × 3 m arena, hover 1.0 m, z ceiling 2.0 m, soft z gains, take-off smoothing |
 | `src/swarm_v4/config/hardware*.yaml` | hardware | drone IPs/markers/yaw offsets/trims/hover-throttle lines, camera, arena, RC maps |
 | `src/swarm_v4/config/controller.yaml` | both | controller defaults |
@@ -939,7 +940,7 @@ Known pre-existing failure: `tests/hardware/test_bridge_core_and_web_camera.py::
 | Parameter | Default | Description |
 |:---|:---|:---|
 | `hardware_config` | `""` → `SWARM_HARDWARE_CONFIG` → packaged `hardware.yaml` | Drones, camera, arena, RC maps |
-| `params_file` | `""` → `drone_params_hardware.yaml` | Mission/controller parameters |
+| `params_file` | `""` → `mission.yaml` | Mission/controller parameters |
 | `drones` | all in the config (`SWARM_HARDWARE_DRONES`) | Consecutive subset, e.g. `D1,D2` |
 | `dry_run` | **true** | `false` = arm and fly |
 | `vision` | `browser` | `browser` (webcam page :8080) or `d455` |

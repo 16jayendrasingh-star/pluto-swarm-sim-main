@@ -28,7 +28,8 @@ analysis finds something new — update this file in the same turn:
 
 ## Environment
 - ROS 2 Jazzy. Live flights: `ROS_DOMAIN_ID=42`. Tests: `ROS_DOMAIN_ID=77`.
-- `build/swarm_v4/swarm_v4` is a symlink to `src/` → code/config edits apply on the next launch, no rebuild.
+- `build/swarm_v4/swarm_v4` is a symlink to `src/` → code/config edits apply on the next launch, no rebuild. **NOT on the PC `kridega`
+  (checked 2026-12-03): install/ is a COPY there → rebuild after every code edit, else launches run old code** (`ls -l install/swarm_v4/lib/python3.12/site-packages`).
   (New machine: `colcon build --symlink-install --base-paths src` once.)
 - **Portable paths (2026-12-03):** no user-specific absolute paths in code/configs. `calibration_file: d455_rgb_1280x720.yaml`
   is relative (config.py resolves it next to the hardware yaml). Keep it that way: never commit `/home/<user>/...` paths.
@@ -45,6 +46,8 @@ analysis finds something new — update this file in the same turn:
 - Tests: `ROS_DOMAIN_ID=77 python3 -m pytest -q -p no:cacheprovider tests/hardware tests/mission tests/controller tests/supervisor tests/planner`
   All pass (the old `test_page_config_time_and_status` failure was a stale test, fixed 2026-12-02: `/config` has `device_label`).
   mission/supervisor/planner take ~13 min; controller+hardware ~35 s.
+- **Cleanup baseline** (branch `submission-cleanup`): `python3 tools/dump_effective_params.py <params.yaml> line|circle` prints the effective
+  planner/controller/supervisor values; compare with `tools/baseline/linex.json` / `circle.json` after every cleanup step (`diff`, must be empty).
 
 ## Commands (give these to the user)
 ```bash
@@ -59,11 +62,11 @@ ros2 launch swarm_v4 hardware_mission.launch.py drones:=D1,D2 vision:=d455 d455_
 ./battery.sh              # battery of all drones, parallel, ~0.2 s (only when no mission runs; --scan = old subnet scan)
 ```
 - **Pitfall:** if only the first line of the launch command runs (lost `\` continuation), the defaults are used:
-  `task:=circle`, wave 10 s, `config/hardware.yaml`, and `drone_params_hardware.yaml` (0.85 m hover, OLD soft z gains,
-  no take-off fixes) → leap to ~1.1 m and dip to ~0.4 m (live_20261201_122623). Give users one-line commands.
+  `task:=circle`, wave 10 s, `config/hardware.yaml`, dry_run true. Params default since 2026-12-03 = `config/mission.yaml` (hover 1.0 m, current gains and take-off fixes);
+  before it was `drone_params_hardware.yaml` (0.85 m, OLD soft z gains) → leap to ~1.1 m, dip to ~0.4 m (live_20261201_122623). Give users one-line commands.
 - **Downwash tests (2026-12-01):** `params_file:=$PWD/src/swarm_v4/config/drone_params_linex_1m.yaml` = same as d1_1m but
-  hover 1.00 m and LINE along world x (centre (0, −0.05), spacing 0.75; edit `spacing_m` there), **arena x 4.0 m → fence x ±2.0,
-  preflight start area x ±1.70** (y unchanged ±1.5 / ±1.20). Camera sees x only ≈ −1.56…+2.04 at 1.0 m. Separation unchanged.
+  hover 1.00 m and LINE along world x (centre (0, −0.05), spacing 0.75; edit `spacing_m` there), **fence x ±2.0 / y ±1.5 (`geofence` section), arena = taped 3 × 3 m,
+  preflight start area x ±1.50 / y ±1.20** (2026-12-03; was arena x 4.0 → start x ±1.70). Camera sees x only ≈ −1.56…+2.04 at 1.0 m. Separation unchanged.
   **Wave (linex + circle files, 2026-12-03 04:0x tag wave20): amplitude 0.20 m (planned 0.80–1.20), period 6 s, `wave.z_lead_s: 0`**
   (8 s + lead 0.25 (tag wavelead) gave no gain; the lead code stays, `PlannerConfig.wave_z_lead_s`, default 0). Camera check passes
   (line; circle r 0.85 has ~8 cm margin at 1.20 m). `wave_seconds:=18` = 3 cycles. **Flown 041437 (line, measured vs the recorded
@@ -80,6 +83,11 @@ ros2 launch swarm_v4 hardware_mission.launch.py drones:=D1,D2 vision:=d455 d455_
   circle side: +y worst (|z| 7.8 cm), −y best (5.4) = the known −y→+y airflow (issue 8). Marker only ~0.08 m inside the camera y edge at the wave top.
   **Wave start gate loosened here only** (06:4x, tag gate): `formation.settle_tol_m 0.15`, `settle_speed_m_s 0.20` (new params keys;
   default 0.09 / 0.10, dwell 0.5 s). 063443 never started the circle with the default (all 4 inside together 0 %; 0.15/0.20 → 45 %).
+- **`config/mission.yaml` (2026-12-03) = linex + circle files merged** for task line / circle / line,circle; DEFAULT of `hardware_mission.launch.py`
+  (on PC `kridega` the default is the INSTALLED copy → rebuild after editing, or pass `params_file:=$PWD/src/...`); the simulation stays on `drone_params.yaml` (user decision 2026-12-03); the two old files still exist. Same values; `formation.line` (axis, center_xy, start_gate 0.09 m / 0.10 m/s) and
+  `formation.circle` (radius_m 0.85, center_xy, start_gate 0.15 / 0.20) → PlannerConfig `circle_settle_*`, `circle_center_xy`, `start_gate(task)`. Old flat keys
+  still work (same value in both = error). `_fixed_line` without an angle is now along x (was y). Offline sim: all 3 task settings COMPLETED.
+  **Flown: 213417 4-drone LINE + WAVE 18 s COMPLETED** (no in-flight faults; take-off 25 s, SLOW_LIFTOFF logged). Circle with this file not flown yet.
 - `drones:=` must be consecutive from D1 → to fly a subset, use a config that puts those drones in D1..Dn:
   **Files named `m0` now fly marker 4** (tag 0 replaced by 4 on the same drone, 2026-12-02; names kept).
   solo: `hardware_m0_alone` (marker 4), `hardware_d2_alone` (marker 1), `hardware_d3_alone` (marker 3);
@@ -107,7 +115,9 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
 - Arena 3×3 m. **Fixed fence: x/y ±1.50 m** (controller, supervisor area, planner `inside()`; `params.ARENA_FENCE_XY_INSET_M
   = 0`), never shrunk by sigma (core.py no longer subtracts 3σ). z unchanged: 0.42…2.00 controller/planner, −0.10…2.02
   supervisor (`max_height_m: 2.22`). Supervisor lands a drone > 0.10 m outside (±1.60), disarms > 0.80 m (±2.30);
-  controller drops it > 0.15 m outside (±1.65). Preflight start area stays ±1.20. Formation slots stay inset (0.32 m).
+  controller drops it > 0.15 m outside (±1.65). Preflight start area = arena edge − `preflight.start_inset_x_m / _y_m`
+  (`params.start_area`, 0…0.60, default 0.30 → ±1.20 here; linex + circle files x 0.0 / y 0.30 → ±1.50 / ±1.20; the limits are in the PREFLIGHT_GROUND_GEOFENCE reason).
+  Optional `geofence.half_x_m / half_y_m` (0.5…5.0, needs `arena`) sets the x/y flight limits of planner/controller/supervisor; absent = arena edge. z always from `arena`. Formation slots stay inset (0.32 m).
 - LINE fixed along world y (`formation.line_angle_deg: 90`, `line_center_xy: [0, -0.05]` = camera y), no search;
   fails with `Fixed line ... does not fit` otherwise. Circle unchanged. Simulator defaults keep the old search/margins.
 - Hover **0.70 m** (2026-12-01; wave 0.55–0.85 m); wave amplitude 0.15 m, period 6 s; formation spacing 0.75 m (separation
@@ -229,7 +239,12 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
    = 150 Wi-Fi beacon intervals of 102.4 ms), often several drones at the same instant, phase kept across launches → laptop/router periodic
    event, not the drones. Laptop: iwlwifi, NetworkManager `wifi.powersave = 3` (ON, /etc/NetworkManager/conf.d/default-wifi-powersave-on.conf).
    **Laptop is WIRED to the router since 2026-12-03 05:07 (eno1 10.10.60.11; wlo1 on another network)** and the cycle persists (8/8 onsets after
-   05:07 on it; 070003 m1 at −1.1 s) → laptop Wi-Fi power save is NOT the cause; router-side periodic event (or drone Wi-Fi sleep on beacons) remains.
+   05:07 on it; 070003 m1 at −1.1 s) → laptop Wi-Fi power save is NOT the cause; it is on the AP's wireless side.
+   **20:0x ping test (2nd machine, WIRED enp2s0 .15, 50 Hz, 9 min, only m4 connected, idle):** router .1 and AP .11 (MAC e4:d1:24:f3:0e:ff) 0 lost, max 0.9 / 3.8 ms;
+   m4 0 lost but 52–105 ms stall in 33 of 37 cycles of 15.36 s (85 of 86 replies > 20 ms on the cycle). Campus Wi-Fi (other Arista AP, NO drones) shows the
+   same period, 132–163 ms → not Linux, cable or drones; most likely AP **off-channel background scanning** (CV-CUE Device Settings). Not confirmed until it is turned
+   off and retested. **Phone test (same evening, phone .12 on the drone network, 5 min; m2/m3/m4 also powered, so not drone-free):** phone stalls 142–239 ms in 20 of 20
+   cycles, m4 52–74 ms in 16 of 20, at the SAME instants; AP .11 wired max 4.4 ms → non-drone clients are hit too. Stalls only delay packets ~60 ms idle; the 0.3–1.3 s in-flight drops are longer and not yet explained by this alone.
    062011 circle: m3 + m4 silent together at 6.90 s (on the cycle) → m4 down 1.00 s → SWARM_LAND.
    070003 circle: ended NOT by the link but by m2 (3.85 V) sinking 1.07 → 0.41 m in 1.2 s (roll +9°, throttle up to +75 over line, no occlusion)
    → camera lost it at 0.5–0.6 m → PERCEPTION_LOST → SWARM_LAND = issue 2 low-pack collapse.
@@ -361,5 +376,13 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
 17. **Circle + 0.20 m wave over the planner speed limit** (060528) and again 062052 (m1 v 0.352 at 27.5 s → hold → RECOVERY, run stopped by the user): rotation 24 s at r 0.85 = 0.22 m/s + wave peak vz 0.21 m/s (A 0.20, 6 s)
    = 0.31 m/s nominal; the phase catch-up pushed D3 to 0.351 > `flight.max_speed_mps 0.35` → PLANNER_FAULT_HOLD in WAVE → resume → m3 (3.88 V)
    ALTITUDE_DEFICIT → land. Came with wave20 (A 0.15 gave 0.27). Proposed, not applied: circle file `max_speed_mps` 0.40 or `rotation.period_s` 28.
+19. **212359 (2026-12-03, PC kridega, linex file with arena/geofence split, full packs 4.15–4.19 V): 4-drone LINE + WAVE 18 s COMPLETED**, marker 4 included; 4 min later
+   its I2C errors were 12 and steady → the 210236 refusal was cleared by a power cycle (cause unknown, recheck the count if it refuses again).
+   **Give launch commands with `dry_run:=false` LAST** (a pasted command that gets split then stays a dry run) and hardware_config via `SWARM_HARDWARE_CONFIG`.
+18. **Marker 4 refused to arm** (live_20261203_210236, 4-drone linex, 3.84 V): `ARM_REJECTED_BY_FIRMWARE` 2 s after the ARM request → never rose →
+   IDENTITY_MISMATCH ['D4'] 21.1 s → LAND of all (m2/m1/m3 had taken off). Its roll/pitch were frozen at exactly +0.30/0.00 from connect to 23.9 s (ACC_CAL
+   'DONE' is judged on that frozen value → false pass), MSP replies 26/s vs 61–65 (RTT 62 vs 23 ms). Read-only MSP_STATUS afterwards: **I2C errors 36563 vs 10–25
+   on the others** → sensor bus/IMU fault on that board (wiring, crash damage, board); fix/inspect or fly without it. Proposed, not applied: preflight check on
+   I2C error count and on a frozen attitude; land/abort at once on ARM_REJECTED instead of after 15 s.
 7. 0.45 m spacing would need planner separation changes (formula floor, sigma factor); planner separation lowered to 0.40
    on 2026-12-02 (spacing still 0.75). Offline sim `mission/executive.py` now takes `image_size` and `floor_tags` for the real D455 setup.

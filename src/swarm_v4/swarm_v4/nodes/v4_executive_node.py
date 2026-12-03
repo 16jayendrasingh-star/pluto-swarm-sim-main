@@ -36,7 +36,7 @@ from swarm_v4.planner.geometry import choose_formation
 from swarm_v4.state_layer import rgbd_perception as P
 from swarm_v4.simulation.marker_vision import CameraConfig
 from swarm_v4.params import load_params, mission_planner_kwargs, check_mission, takeoff as params_takeoff, \
-    summary as params_summary
+    start_area, summary as params_summary
 from .v4_common import EstimateCache, make_traj_msg, json_msg, parse_faults
 from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
 
@@ -157,6 +157,7 @@ def main(args=None):
             self.params = load_params(g('params_file'))
             self.climb, self.climb_accel, self.stagger = params_takeoff(
                 self.params, speed=float(g('takeoff_speed_mps')), stagger=float(g('takeoff_stagger_s')))
+            self.start_area = start_area(self.params)      # (x0, x1, y0, y1); checked here so a bad file fails at start-up
             self.min_sep = float(g('min_start_sep_m'))
             self.pf_timeout = float(g('preflight_timeout_s'))
             self.pf_frames = int(g('preflight_frames'))
@@ -539,13 +540,14 @@ def main(args=None):
                 pc = self.pcfg
                 obs = {d: fused[d].position.copy() for d in self.ids}
                 mind = min_pairwise_distance([obs[d][:2] for d in self.ids], default=math.inf)   # inf for one drone
-                within = all(pc.x_min + .30 < p[0] < pc.x_max - .30 and pc.y_min + .30 < p[1] < pc.y_max - .30 for p in obs.values())
+                x0, x1, y0, y1 = self.start_area
+                within = all(x0 < p[0] < x1 and y0 < p[1] < y1 for p in obs.values())
                 grounded = all(abs(p[2]) < self.pf_ground_tol for p in obs.values())
                 why = None
                 if mind < self.min_sep - 0.05:
                     why = f'PREFLIGHT_START_SPACING {mind:.3f}'
                 elif not within:
-                    why = 'PREFLIGHT_GROUND_GEOFENCE'
+                    why = f'PREFLIGHT_GROUND_GEOFENCE start x {x0:+.2f}..{x1:+.2f} y {y0:+.2f}..{y1:+.2f}'
                 elif not grounded:
                     why = 'PREFLIGHT_NOT_ON_GROUND'
                 elif self.tasks[0] != 'hover':

@@ -57,7 +57,7 @@ from swarm_v4.simulation.ground_vision_audit import scattered_starts
 from swarm_v4.simulation.marker_vision import CameraConfig
 from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
 from swarm_v4.params import (load_params, mission_planner_kwargs, check_mission, controller_overrides,
-                             supervisor_overrides, takeoff as params_takeoff)
+                             supervisor_overrides, start_area, takeoff as params_takeoff)
 
 START_T = 100.0
 FLOOR_TAGS = [(-2.6, -2.2), (2.6, -2.2), (-2.6, 2.2), (2.6, 2.2), (0.0, -2.7), (0.0, 2.7), (-2.7, 0.0), (2.7, 0.0)]
@@ -274,6 +274,7 @@ class Mission:
         self.params = params
         climb, climb_accel, stagger = params_takeoff(params, speed=cfg.takeoff_speed_mps,
                                                      stagger=cfg.takeoff_stagger_s)
+        x0, x1, y0, y1 = start_area(params)
         pcfg = PlannerConfig(**mission_planner_kwargs(params))
         for note in check_mission(pcfg, cfg.tasks, params):
             self.events.append((0.0, 'WAVE_RAMP_ADJUSTED', note))
@@ -454,17 +455,13 @@ class Mission:
                     ):
                         obs = {d: fused[d].position.copy() for d in ids}
                         mind = min_pairwise_distance([obs[d][:2] for d in ids], default=math.inf)
-                        within = all(
-                            pcfg.x_min + 0.30 < p[0] < pcfg.x_max - 0.30
-                            and pcfg.y_min + 0.30 < p[1] < pcfg.y_max - 0.30
-                            for p in obs.values()
-                        )
+                        within = all(x0 < p[0] < x1 and y0 < p[1] < y1 for p in obs.values())
                         grounded = all(abs(p[2]) < 0.08 for p in obs.values())
                         why = None
                         if mind < cfg.min_start_sep_m - 0.05:
                             why = f'PREFLIGHT_START_SPACING {mind:.3f}'
                         elif not within:
-                            why = 'PREFLIGHT_GROUND_GEOFENCE'
+                            why = f'PREFLIGHT_GROUND_GEOFENCE start x {x0:+.2f}..{x1:+.2f} y {y0:+.2f}..{y1:+.2f}'
                         elif not grounded:
                             why = 'PREFLIGHT_NOT_ON_GROUND'
                         else:
