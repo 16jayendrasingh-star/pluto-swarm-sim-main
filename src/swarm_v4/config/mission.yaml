@@ -61,7 +61,7 @@ wave:
   z_lead_s: 0.0                  # height reference sampled this far ahead [s]; 0 = off
 
 rotation:                        # circle only
-  period_s: 24.0                 # one revolution [s]
+  period_s: 28.0                 # one revolution [s]; 24 -> 28 (2026-12-04): 24 s + 0.20 m wave hit the 0.35 m/s limit
   angular_velocity_radps: null   # used instead of period_s when set [rad/s]
   ramp_s: 5.0                    # smooth start / stop of the rotation [s]
 

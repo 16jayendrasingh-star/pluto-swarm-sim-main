@@ -61,8 +61,11 @@ ros2 launch swarm_v4 hardware_mission.launch.py drones:=D1,D2 vision:=d455 d455_
 ./operator.sh land        # gentle land of all drones (needs ROS_DOMAIN_ID=42 exported)
 ./battery.sh              # battery of all drones, parallel, ~0.2 s (only when no mission runs; --scan = old subnet scan)
 ```
-- **Pitfall:** if only the first line of the launch command runs (lost `\` continuation), the defaults are used:
-  `task:=circle`, wave 10 s, `config/hardware.yaml`, dry_run true. Params default since 2026-12-03 = `config/mission.yaml` (hover 1.0 m, current gains and take-off fixes);
+- **Launch defaults (2026-12-04, tag launchdef):** no arguments = `vision:=d455 d455_port:=0` (tracker on this PC, estimator legacy), `task:=line`,
+  wave 18 s, `mission.yaml`, `hardware.yaml`, link schedule free, **dry_run true** → a live flight needs only `... hardware_mission.launch.py drones:=4 dry_run:=false`.
+  Prints a START-UP SUMMARY block; refuses > 4 drones, tasks other than line/circle/hover/line,circle/circle,line (`both` gone), and an arena in hardware.yaml
+  differing > 1 cm from the params file. `vision:=browser` still uses the rgb estimator (`estimator:=auto`).
+  Old pitfall (before 2026-12-04): a lost `\` continuation ran `task:=circle`, wave 10 s, browser camera, dry_run true. Params default since 2026-12-03 = `config/mission.yaml` (hover 1.0 m, current gains and take-off fixes);
   before it was `drone_params_hardware.yaml` (0.85 m, OLD soft z gains) → leap to ~1.1 m, dip to ~0.4 m (live_20261201_122623). Give users one-line commands.
 - **Downwash tests (2026-12-01):** `params_file:=$PWD/src/swarm_v4/config/drone_params_linex_1m.yaml` = same as d1_1m but
   hover 1.00 m and LINE along world x (centre (0, −0.05), spacing 0.75; edit `spacing_m` there), **fence x ±2.0 / y ±1.5 (`geofence` section), arena = taped 3 × 3 m,
@@ -185,6 +188,9 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
   down 1.6. **Sink catch** `pid.sink_catch_kv: 0.8` (core.py): > 3 cm below target and falling > 0.05 m/s (not LAND) →
   +0.8 × (fall speed − 0.05) m/s². 0.25 m low at −0.3 m/s: +60 counts (was +35). Not flown yet. (vel_kp z 1.9 swung in WAVE 2026-11.)
 - Failsafe: `batt_land_v 3.50`, `batt_warn_v 3.60` (too low — see open issues).
+- **ALTITUDE_DEFICIT (supervisor.py, tag altdef 2026-12-04):** > 0.15 m below its reference for 1.5 s → LAND, but now only counted while the drone is short of thrust
+  (commanded az ≥ 0.80 m/s² or vz < 0.05 m/s; without a controller command: always); timer drains 1× (was 0.5×, leaky) and clears within 0.08 m. 003100 (D3 lagging
+  a wave crest while climbing, az −0.1…−0.6) would not have landed. Untested in flight. Undo: `./tools/revert_backup.sh altdef_003755 --apply` + rebuild.
 - Camera: D455 at **2.94 m** (moved 2026-12-02, was 2.80; calibrate_d455.py 22:33: floor fit 2.922 m, axis 5.53° from vertical,
   `mount_tilt_deg [-1.76, -5.25]` (was [9.72, 7.03]); **re-aimed 23:07 by the user: tracker floor fit 2.24° (was 5.66°), floor 2.925 m →
   configs' tilt now STALE until calibrate_d455.py is rerun**; mount x/y/yaw set 2026-12-03 by `tools/show_centres.py --write` to −0.086 / −0.067 / +1.63° so flight (0,0) = tape-square centre, +x along the tape; **since 2026-12-03 `run_d455_tracker.sh` redoes this on EVERY start** (measures the tape corners before the tracker opens the camera, then places them in the tracker's own saved floor frame and rewrites the 3 values in all hardware*.yaml if > 0.5 cm / 0.2° off); wait for `=== TAPE ORIGIN SET ===` before launching; `TAPE_CAL=0` skips, `TAPE_CAL_STRICT=1` refuses to start without the tape), ~90° HFOV. Markers
@@ -361,6 +367,10 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
    041925 (4-drone linex LINE, 4.0 V, σ 0.017–0.022 so NOT sigma): drones reached the slots (x −1.09/−0.38/+0.38/+1.11) but
    neighbours wobbling to 0.65–0.72 m with closing +0.02…+0.11 m/s re-triggered RECOVERY 13× (D1/D4, D2/D3) → never 0.5 s all within
    0.09 m → NO_PROGRESS livelock land after 45 s. Started scattered (y −0.60…+0.86) vs 041536 (all near the line, ACQUIRE 6 s, waved).
+22. **SETTLE gate too tight for 4 drones** (live_20261204_010101, circle, packs 4.04–4.10 V): SETTLE → PLAN needs ALL drones within 0.13 m (3-D) of home at
+   hover and < 0.14 m/s for 0.5 s together (executive node, hard-coded). D1/D4/D3 bobbed ±0.1–0.25 m in z (D1 xy up to 0.19, tilt sd 1.8°) → all four inside together
+   7 % of the time, longest 0.4 s → SETTLE_TIMEOUT after 27 s (no fault, no drone problem). Earlier runs passed SETTLE in 1.8–6.3 s. Proposed, not applied: gate
+   0.20 m / 0.20 m/s (like the circle wave gate) or go to PLAN after ~8 s if all are within 0.25 m.
 14. **Wave never starts after the formation is reached** (circle bench: gate loosened 2026-12-02, see Commands) (193336 circle r 0.75): planner ACQUIRE → WAVE gate (planner/models.py
    defaults, not in the yaml) needs ALL drones within `settle_tol_m` 0.09 m (3D) of their slot AND < `settle_speed_m_s` 0.10 m/s
    for `settle_dwell_s` 0.5 s at once. Real hover: m2 (+y slot) median error 0.089 m / speed 0.13 m/s, m0 0.093 / 0.14 → all
@@ -385,7 +395,12 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
    062205 (circle, ctune, 3.92–4.07 V, 8 s of WAVE): m4 best (wave 78 %, z RMS 7 cm), m2 2nd (53 %, best xy/tilt), m3 30 %, **m1 worst: wave 2 %,
    xy 23 cm behind on the circle, z flat at ~0.95 while the ref went 0.80→1.20 → ALTITUDE_DEFICIT 0.18 m → SWARM_LAND** (throttle stayed AT/below its line:
    commanded az −0.2…−0.56 m/s² at the crest = wound-down integrator after its 1.34 m overshoot, not a thrust limit).
-17. **Circle + 0.20 m wave over the planner speed limit** (060528) and again 062052 (m1 v 0.352 at 27.5 s → hold → RECOVERY, run stopped by the user): rotation 24 s at r 0.85 = 0.22 m/s + wave peak vz 0.21 m/s (A 0.20, 6 s)
+21. **Synchronous resume freezes the executive → false 'state stale' → TOO_MANY_RESUMES** (live_20261204_005429, circle, full packs 4.15–4.19 V): after a
+   speed-limit hold (issue 17) `resume()` runs `planner.resume_after_hold` synchronously; the replan blocked the executive 1.28 s / 2.70 s (mission_status
+   silent), and its first tick afterwards fed 1.0 / 2.4 s old states → planner `D1 state stale/future: 1.019s / 2.441s` (D1 = first id checked, not its fault)
+   → hold → resume → land. Proposed, not applied: re-read fresh states / skip a planner step until states are < 0.15 s old after a resume (or plan the resume
+   in the worker thread like the other plans); plus issue 17 (circle max_speed 0.40 or rotation 28 s) to remove the trigger.
+17. **[FIXED 2026-12-04 tag rot28: mission.yaml `rotation.period_s` 24 → 28 s, nominal peak 0.306 → 0.283 m/s vs limit 0.35; untested in flight] Circle + 0.20 m wave over the planner speed limit** (060528) and again 062052 (m1 v 0.352 at 27.5 s → hold → RECOVERY, run stopped by the user): rotation 24 s at r 0.85 = 0.22 m/s + wave peak vz 0.21 m/s (A 0.20, 6 s)
    = 0.31 m/s nominal; the phase catch-up pushed D3 to 0.351 > `flight.max_speed_mps 0.35` → PLANNER_FAULT_HOLD in WAVE → resume → m3 (3.88 V)
    ALTITUDE_DEFICIT → land. Came with wave20 (A 0.15 gave 0.27). Proposed, not applied: circle file `max_speed_mps` 0.40 or `rotation.period_s` 28.
 19. **212359 (2026-12-03, PC kridega, linex file with arena/geofence split, full packs 4.15–4.19 V): 4-drone LINE + WAVE 18 s COMPLETED**, marker 4 included; 4 min later

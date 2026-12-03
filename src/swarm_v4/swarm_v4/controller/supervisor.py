@@ -160,6 +160,15 @@ class SupervisorConfig:
     thrust_dwell_s: float = 1.0
     alt_deficit_m: float = 0.15
     alt_deficit_dwell_s: float = 1.5
+    # 2026-12-04 (tag altdef, on request; live_20261204_003100: D3 0.16-0.24 m below a rising wave crest for ~1.8 s while
+    # climbing at 0.15 m/s with throttle 20-42 counts UNDER its line -> landed the swarm, no thrust problem at all):
+    # (1) the deficit only counts while the drone is really short of thrust: its commanded vertical acceleration is
+    #     >= alt_deficit_cmd_az_mps2 (near the controller's +max_accel_z cap) OR it is not rising (vz < alt_deficit_rise_mps).
+    #     Without a controller command the old rule applies (counts).
+    # (2) fair timer: drains at the rate it fills (was 0.5x) and is cleared once the drone is within alt_deficit_clear_m.
+    alt_deficit_cmd_az_mps2: float = 0.80
+    alt_deficit_rise_mps: float = 0.05
+    alt_deficit_clear_m: float = 0.08
     # ---- other telemetry -----------------------------------------------------------------------------------------
     batt_warn_v: float = 3.45  # per cell, loaded (Pluto is 1S)
     batt_land_v: float = 3.30
@@ -1254,8 +1263,22 @@ class FaultSupervisor:
                     deficit = float(np.asarray(inp.refs[d], float)[2]) - float(est[d].position[2])
                 except (TypeError, ValueError, IndexError):
                     deficit = 0.0
+                short = True                                   # (1) really short of thrust? (tag altdef)
+                try:
+                    vz = float(est[d].velocity[2])
+                    az_cmd = (float(np.asarray(inp.commands[d], float)[2])
+                              if inp.controller_ok and inp.commands and d in inp.commands else math.nan)
+                    if math.isfinite(az_cmd) and math.isfinite(vz):
+                        short = az_cmd >= c.alt_deficit_cmd_az_mps2 or vz < c.alt_deficit_rise_mps
+                except (TypeError, ValueError, IndexError, AttributeError):
+                    short = True
                 acc = self._deficit_acc.get(d, 0.0)
-                acc = acc + dt if deficit > c.alt_deficit_m else max(0.0, acc - 0.5 * dt)
+                if deficit > c.alt_deficit_m and short:
+                    acc += dt
+                elif deficit < c.alt_deficit_clear_m:
+                    acc = 0.0                                  # (2) back near the reference: cleared
+                else:
+                    acc = max(0.0, acc - dt)                   # (2) drains as fast as it fills
                 self._deficit_acc[d] = acc
                 if acc >= c.alt_deficit_dwell_s:
                     land_trigger.append(d)

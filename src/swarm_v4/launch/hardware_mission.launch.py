@@ -1,6 +1,12 @@
-"""v4 mission on REAL Pluto drones with a browser-fed overhead webcam.
+"""v4 mission on REAL Pluto drones seen by an overhead camera.
 
-  browser (webcam) ──HTTP JPEG──> hw_vision_node ──detections──> estimator_node(v4) ──estimated_state──┐
+With no arguments (except dry_run) it flies the usual setup: D455 tracker on this machine, task line, 18 s of wave,
+config/mission.yaml and config/hardware.yaml. Camera inputs (all supported):
+  vision:=d455 d455_port:=0     Intel RealSense D455 tracker on this machine (default; ./run_d455_tracker.sh)
+  vision:=d455 d455_port:=8091  D455 tracker running on another host (e.g. Windows) streaming over TCP
+  vision:=browser               any webcam through the browser capture page on port 8080 (RGB estimator by default)
+
+  camera ──detections──> estimator ──estimated_state──┐
   Pluto drones <──MSP/TCP──> pluto_bridge_node ──baro / imu_heading / telemetry──────────────┘         v
         ^ rc_candidates (controller + supervisor)                                  v4_executive_node (mission)
   controller_node <──desired_trajectory / formation_status── v4_supervisor_node <──mission_trajectory──┘
@@ -38,6 +44,60 @@ from swarm_v4.swarm_size import check_drone_count
 # controller with HEADING_TIME_MISMATCH right after take-off. A hovering drone's heading barely changes in 0.3 s.
 HEADING_MAX_AGE_S = 0.30
 
+HARDWARE_MAX_DRONES = 4
+TASKS_ALLOWED = ('line', 'circle', 'hover', 'line,circle', 'circle,line')
+ARENA_MATCH_TOL_M = 0.01
+
+
+def check_hardware_drone_count(n: int):
+    """Real flights: 1-4 drones (the simulator handles 5-10)."""
+    if n > HARDWARE_MAX_DRONES:
+        raise ValueError(f'hardware supports 1-{HARDWARE_MAX_DRONES} drones (got {n}); '
+                         'use ./run_v4_mission.sh -n N for 5-10 in simulation')
+
+
+def parse_task(task: str) -> list:
+    """'line' / 'circle' / 'hover' / 'line,circle' / 'circle,line' -> list of tasks; anything else is refused."""
+    t = ','.join(x.strip() for x in str(task).strip().lower().split(',') if x.strip())
+    if t not in TASKS_ALLOWED:
+        raise ValueError(f'task {task!r} is not allowed; use one of: {", ".join(TASKS_ALLOWED)}')
+    return t.split(',')
+
+
+def check_arena_match(cfg: dict, params: dict):
+    """The arena perception uses (hardware config) must be the arena the mission plans in (params file), +-1 cm."""
+    a_hw, a_p = cfg.get('arena') or {}, params.get('arena') or {}
+    hw = (float(a_hw['size_x_m']), float(a_hw['size_y_m']))
+    if not a_p:
+        raise ValueError(f'params file {params.get("_path")} has no arena section; hardware config arena is '
+                         f'{hw[0]:.3f} x {hw[1]:.3f} m')
+    pm = (float(a_p['size_x_m']), float(a_p['size_y_m']))
+    if any(abs(a - b) > ARENA_MATCH_TOL_M for a, b in zip(hw, pm)):
+        raise ValueError(f'arena mismatch: hardware config {cfg.get("_path")} {hw[0]:.3f} x {hw[1]:.3f} m vs params '
+                         f'{params.get("_path")} {pm[0]:.3f} x {pm[1]:.3f} m (must agree within 1 cm)')
+
+
+def startup_summary(cfg: dict, params: dict, tasks: list, wave_s: float, camera: str, estimator: str,
+                    dry_run: bool) -> str:
+    """One block for the operator: what will fly, where, with which camera."""
+    from swarm_v4.params import flight_box, start_area
+    fl, fo, ar = (params.get(k) or {} for k in ('flight', 'formation', 'arena'))
+    circle = fo.get('circle') or {}
+    radius = circle.get('radius_m', fo.get('circle_radius_m'))
+    box = flight_box(params)
+    x0, x1, y0, y1 = start_area(params)
+    fmt = lambda v, f='{:.2f}': '-' if v is None else f.format(float(v))
+    lines = [
+        f"mission : {os.path.basename(params.get('_path', '?'))}  task {','.join(tasks)}  wave {wave_s:g} s  "
+        f"hover {fmt(fl.get('hover_height_m'))} m  spacing {fmt(fo.get('spacing_m'))} m  circle r {fmt(radius)} m",
+        f"arena   : {fmt(ar.get('size_x_m'), '{:.1f}')} x {fmt(ar.get('size_y_m'), '{:.1f}')} m   "
+        + (f'geofence x +-{box[0]:.2f} y +-{box[1]:.2f}' if box else 'geofence -')
+        + f'   start area x {x0:+.2f}..{x1:+.2f} y {y0:+.2f}..{y1:+.2f}',
+        'drones  : ' + '  '.join(f'{d}=marker {e["marker_id"]} ({e["ip"] or "no ip"})' for d, e in cfg['drones'].items()),
+        f'camera  : {camera}   estimator {estimator}   dry_run {str(dry_run).lower()}',
+    ]
+    return '\n'.join(lines)
+
 
 def _hardware_params_file():
     """config/mission.yaml next to the hardware config: source tree first, then the install."""
@@ -70,7 +130,10 @@ def _start(context):
     use_d455 = vision == 'd455'
     if use_d455:
         skip_cal = True        # the D455f tracker uses the camera's factory intrinsics; no webcam calibration file
-    selection = ','.join(selected_drones(L('drones')))
+    sel = selected_drones(L('drones'))
+    check_hardware_drone_count(len(sel))
+    tasks = parse_task(L('task'))
+    selection = ','.join(sel)
     # same pattern as skip_calibration: this process and every node load the config with the same selection
     os.environ[DRONES_ENV] = selection
     pre = [SetEnvironmentVariable(DRONES_ENV, selection)]
@@ -81,11 +144,11 @@ def _start(context):
     cfg = load_hardware_config(L('hardware_config').strip(), require_complete=True)     # raises with every problem
     if use_d455:
         port = int(L('d455_port'))
-        pre.append(LogInfo(msg='VISION: external D455f ArUco tracker -> ' + (
-            f'TCP :{port}. On WINDOWS run:  powershell -File '
-            r'<repo>\tools\run_d455_windows.ps1' if port > 0 else
-            'ROS topics (run ./run_d455_tracker.sh in another Ubuntu terminal)') +
-            '; estimator forced to legacy (3-D camera points); drone barometer IGNORED by estimator and supervisor'))
+        pre.append(LogInfo(msg='VISION: D455 ArUco tracker -> ' + (
+            f'TCP :{port} (tracker on another host; on Windows: powershell -File '
+            r'<repo>\tools\run_d455_windows.ps1)' if port > 0 else
+            'ROS topics (run ./run_d455_tracker.sh in another terminal)') +
+            '; drone barometer IGNORED by estimator and supervisor'))
     elif cfg.get('_calibration_bypassed'):
         pre.append(LogInfo(msg='*** CAMERA CALIBRATION BYPASSED (skip_calibration): nominal '
                                f'{cfg["camera"]["nominal_hfov_deg"]} deg lens, no distortion; depth = marker-size '
@@ -93,16 +156,26 @@ def _start(context):
     config_path = cfg['_path']
     ids = list(cfg['drones'])
     check_drone_count(len(ids), 'hardware config drones')
-    task = L('task').strip().lower()
-    tasks = ['circle', 'line'] if task == 'both' else [t.strip() for t in task.split(',') if t.strip()]
-    if tasks != ['hover'] and (not tasks or any(t not in ('circle', 'line') for t in tasks)):
-        raise ValueError('task must be hover, circle, line, both, or a comma list such as line,circle')
+    check_hardware_drone_count(len(ids))
     lead = float(L('command_delay_s'))
     estimator_choice = L('estimator').strip().lower()
-    if estimator_choice not in ('rgb', 'legacy'):
-        raise ValueError(f"estimator must be 'rgb' or 'legacy' (got {estimator_choice!r})")
-    use_rgb_estimator = estimator_choice == 'rgb' and not use_d455
-    params_file = load_params(L('params_file').strip() or _hardware_params_file()).get('_path', '')
+    if estimator_choice not in ('auto', 'rgb', 'legacy'):
+        raise ValueError(f"estimator must be 'auto', 'rgb' or 'legacy' (got {estimator_choice!r})")
+    if use_d455:
+        # the D455 tracker sends 3-D camera points: only the legacy estimator takes them
+        pre.append(LogInfo(msg='ESTIMATOR: legacy (required by vision:=d455'
+                               + ('; estimator:=rgb ignored)' if estimator_choice == 'rgb' else ')')))
+        use_rgb_estimator = False
+    else:
+        use_rgb_estimator = estimator_choice in ('auto', 'rgb')       # browser path: rgb unless legacy is asked for
+    params = load_params(L('params_file').strip() or _hardware_params_file())
+    params_file = params.get('_path', '')
+    check_arena_match(cfg, params)
+    port = int(L('d455_port'))
+    camera = ((f'd455 (tcp :{port})' if port > 0 else 'd455 (local)') if use_d455
+              else 'browser (http://localhost:8080)')
+    summary = startup_summary(cfg, params, tasks, float(L('wave_seconds')), camera,
+                              'rgb' if use_rgb_estimator else 'legacy', dry_run)
     run_dir = L('log_dir') or os.path.expanduser('~/swarm_hw_logs/' + ('dry_' if dry_run else 'live_')
                                                 + time.strftime('%Y%m%d_%H%M%S'))
 
@@ -126,6 +199,7 @@ def _start(context):
         LogInfo(msg=f'HARDWARE mission: {len(ids)} drones {ids}, config {config_path}, params {params_file}, '
                     f'logs {run_dir}' + (f' (selected with drones:={selection})' if selection else '')),
         LogInfo(msg=drone_summary(cfg)),
+        LogInfo(msg='START-UP SUMMARY\n' + summary),
         LogInfo(msg='DRY RUN: drones will NOT be armed (dry_run:=false to fly)' if dry_run else
                     '*** LIVE: drones WILL be armed and flown ***'),
         Node(package='swarm_v4', executable='pluto_bridge_node', name='swarm_pluto_bridge', output='screen',
@@ -212,17 +286,20 @@ def generate_launch_description():
         A('hardware_config', default_value='',
           description='hardware.yaml (drone IPs, camera, arena, RC maps). Empty = env SWARM_HARDWARE_CONFIG, then '
                       'the packaged config/hardware.yaml'),
-        A('link_schedule', default_value='', choices=['', 'free', 'williams'],
-          description='RC send schedule for the drone links: empty = link.schedule from the hardware config (free by '
-                      'default); williams = balanced Latin square send slots (swarm_v4/hardware/link_schedule.py)'),
-        A('estimator', default_value='rgb', choices=['rgb', 'legacy'],
-          description='rgb = RGB-only estimator (pixel ray + marker-size range + barometer); legacy = original estimator'),
-        A('vision', default_value='browser', choices=['browser', 'd455'],
-          description='browser = webcam page on :8080 (hw_vision_node); d455 = external D455f ArUco tracker '
-                      '(run_d455_tracker.sh) bridged by d455_bridge_node'),
-        A('d455_port', default_value='8091',
-          description='vision:=d455 input: TCP port for tools/d455_windows_sender.py (tracker on Windows); '
-                      '0 = ROS topics from run_d455_tracker.sh (tracker inside Ubuntu via usbipd)'),
+        A('link_schedule', default_value='free', choices=['', 'free', 'williams'],
+          description='RC send schedule for the drone links: free (default) = each link on its own timer; '
+                      'williams = experimental balanced Latin square send slots (swarm_v4/hardware/link_schedule.py); '
+                      'empty = link.schedule from the hardware config'),
+        A('estimator', default_value='auto', choices=['auto', 'rgb', 'legacy'],
+          description='auto (default) = legacy with vision:=d455, rgb with vision:=browser; rgb = RGB-only estimator '
+                      '(pixel ray + marker-size range + barometer, browser only); legacy = original estimator'),
+        A('vision', default_value='d455', choices=['browser', 'd455'],
+          description='d455 + d455_port:=0 = Intel RealSense D455 tracker on this machine (default); '
+                      'd455 + d455_port:=8091 = D455 tracker running on another host (e.g. Windows) streaming over TCP; '
+                      'browser = any webcam through the browser capture page on port 8080 (RGB)'),
+        A('d455_port', default_value='0',
+          description='vision:=d455 input: 0 (default) = ROS topics from ./run_d455_tracker.sh on this machine; '
+                      '> 0 = TCP port of a tracker on another host (tools/d455_windows_sender.py, e.g. 8091)'),
         A('dry_run', default_value='true',
           description='true = never arm, never send stick commands (everything else runs). false = FLY'),
         A('skip_calibration', default_value=EnvironmentVariable('SWARM_SKIP_CAMERA_CALIBRATION', default_value='false'),
@@ -232,9 +309,9 @@ def generate_launch_description():
         A('drones', default_value=EnvironmentVariable('SWARM_HARDWARE_DRONES', default_value=''),
           description='which drones of the hardware config fly: a count (3 = the first three), ids (D1,D2) or '
                       'markers (m2,m3 = the drones with these marker ids, renumbered D1, D2 in this order). Empty = every listed drone. Default: env SWARM_HARDWARE_DRONES'),
-        A('task', default_value='circle', description='hover (vertical take-off, hold the start point for '
-          'wave_seconds, land) | circle | line | both | comma list'),
-        A('wave_seconds', default_value='10.0', description='travelling-wave duration per formation'),
+        A('task', default_value='line', description='line (default) | circle | hover (vertical take-off, hold the '
+          'start point for wave_seconds, land) | line,circle | circle,line'),
+        A('wave_seconds', default_value='18.0', description='travelling-wave duration per formation (18 s = 3 cycles)'),
         A('max_seconds', default_value='120.0', description='mission time limit after MISSION_START (then land)'),
         A('params_file', default_value='',
           description='drone / mission parameter YAML. Empty = config/mission.yaml (line and circle, 3 x 3 m floor, 1.0 m hover)'),
@@ -259,5 +336,5 @@ def generate_launch_description():
           description='UNCALIBRATED: controller throttle counts per m/s^2 (see rc.throttle in hardware.yaml)'),
         A('log', default_value='true', description='record the run to <log_dir>/record.jsonl'),
         A('log_dir', default_value='', description='run folder (default ~/swarm_hw_logs/<dry|live>_<time>)'),
-        A('rviz', default_value='false'),
+        A('rviz', default_value='false', description='true = also start RViz with the path view'),
         OpaqueFunction(function=_start)])

@@ -47,7 +47,8 @@ def test_mission_yaml_equals_the_baseline_of_each_task(task, name, moved):
     pc = planner_cfg('mission.yaml')
     now = plain({f.name: getattr(pc, f.name) for f in dataclasses.fields(pc)})
     new = {'circle_center_xy': [0.0, 0.0], 'circle_settle_tol_m': 0.15, 'circle_settle_speed_m_s': 0.20}
-    assert now == {**ref['planner'], **new, **moved}
+    rot28 = {'rotation_period_s': 28.0}      # 2026-12-04 tag rot28 (on request): 24 s + 0.20 m wave hit the speed limit
+    assert now == {**ref['planner'], **new, **moved, **rot28}
     assert pc.start_gate(task) == (ref['planner']['settle_tol_m'], ref['planner']['settle_speed_m_s'])
 
 
