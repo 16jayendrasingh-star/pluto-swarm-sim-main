@@ -88,11 +88,16 @@ formation:
                                  # new height, live_20261201_035030 D2 0.79 -> 0.34 m). false = old behaviour.
 
 wave:
-  amplitude_m: 0.15             # 2026-11-29: 0.20 -> 0.15 (0.20 flew 0.70-1.12 m in live_20261129_024849, trough at the
+  amplitude_m: 0.20             # 2026-12-03 on request (tag wave20): 0.15 -> 0.20 (drones reached only ~72 % of the planned
+                                 # swing -> ~+-14-15 cm real; planned 0.80-1.20 m). Before: 2026-11-29: 0.20 -> 0.15 (0.20 flew 0.70-1.12 m in live_20261129_024849, trough at the
                                  # 0.70 m limit). Planned 0.85-1.15 m around 1.00 m, period 6 s.
-  period_s: 6.0
+  period_s: 6.0                 # 2026-12-03 on request (tag wave20): back 8.0 -> 6.0 (8 s gave no gain in 035003/040315: the
+                                 # wave push was only ~7 counts, lost in throttle noise). Before (tag wavelead): 6.0 -> 8.0. Real wave was only 55-90 % of the
+                                 # amplitude at 6 s (height loop ~0.3-0.5 s behind); slower = less loss. 2 cycles = 16 s.
   wavelengths_across_formation: 1
   ramp_s: 3.0
+  z_lead_s: 0.0                  # 2026-12-03 on request (tag wave20): 0.25 -> 0 (OFF; no benefit measured). Was (tag wavelead): height sine sampled 0.25 s ahead to compensate
+                                 # the height-loop lag (023834..032200). 0 = off (old behaviour).
 
 rotation:
   period_s: 24.0

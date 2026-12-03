@@ -20,6 +20,7 @@ arena:                           # world frame: origin = centre of the floor, x 
 
 drones:                          # one entry per drone, ids D1..Dn (n = number of entries)
   D1:   # *** the NEW drone (MAC 2c:f4:32:51:af:b7, marker 3) flown alone (this file only). Same as D3 in hardware.yaml ***
+    # 2026-12-03 05:4x (tag ctune) gentle tune: slope 240 -> 290 (fit need 1635 + 385: line fell short below ~4.0 V; half-way); base 1649 kept
     # 2026-12-02 05:1x (tag fullpack) on request: 1640 -> 1649 (fit of 12 flights 1630 + 287 -> +22 over the need at 4.20 V; slope kept so the low-pack offset below 3.85 V stays as tuned)
     # 2026-12-01 on request: 1618 + 240 x (4.13 - V), between 1625+250 (overshot) and 1610+230 (sagged to 0.75 m at 4.0 V, live_20261201_024943)
     # 2026-11-30 on request: hover 1610 + 230 x (4.13 - V) (6-flight fit; was 1625 + 250), roll_trim 25, pitch_trim -8 (mean hover correction 203919/204132/211336)
@@ -33,7 +34,7 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     marker_yaw_offset_deg: 0.0    # UNVERIFIED: the red FRONT arrow must point at its nose
     hover_throttle: 1649          # copied from the D1 (.170) fit 1595 + 220 x (4.13 - V). UNVERIFIED
     hover_ref_v_per_cell: 4.13
-    hover_counts_per_volt: 240
+    hover_counts_per_volt: 290
     hover_comp_max_counts: 175
     roll_trim: -10
     pitch_trim: -15   # 2026-12-02 03:1x was 25 / -8 (tag m3trim); 03:2x -12 -> -15 (tag m3pitch)

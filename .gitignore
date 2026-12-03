@@ -28,6 +28,7 @@ venv_*/
 # Backup files
 *.bak_*
 *.bak
+CLAUDE.md.bak*
 
 # Local environment and credentials
 .env

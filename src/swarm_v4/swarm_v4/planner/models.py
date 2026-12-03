@@ -126,6 +126,10 @@ class PlannerConfig:
     wave_cycles: float = 1.0
     rotation_period_s: float = 18.0
     wave_ramp_s: float = 3.0
+    # 2026-12-03 (tag wavelead): WAVE height reference sampled this many seconds AHEAD (z position, velocity and
+    # acceleration of the sine only; xy, envelope and rotation unchanged). Compensates the height loop's lag
+    # (motors + soft gains, ~0.3-0.5 s on the Plutos) that shrank the real wave to 55-90 %. 0 = off (simulator default).
+    wave_z_lead_s: float = 0.0
     # Centralized *relative*, never global, phase corrections.
     enable_local_phase_sync: bool = True
     local_exp_gain: float = 3.5
@@ -200,6 +204,7 @@ class PlannerConfig:
         assert self.hover_z+self.wave_amplitude < self.z_max-self.boundary_margin
         assert self.wave_period_s > 0 and self.rotation_period_s > 0 and self.rotation_ramp_s>0
         assert self.wave_cycles > 0 and self.wave_ramp_s > 0
+        assert 0 <= self.wave_z_lead_s <= 0.25 * self.wave_period_s   # at most a quarter wave ahead
         assert 0<self.local_speed_fraction<1 and self.local_max_offset_s>0
         assert self.grid_step_m > 0 and self.control_lead_s >= 0
         assert self.max_astar_nodes>0 and self.max_start_speed_m_s>0

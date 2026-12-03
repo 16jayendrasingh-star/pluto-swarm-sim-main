@@ -20,6 +20,7 @@ arena:                           # world frame: origin = centre of the floor, x 
 
 drones:                          # one entry per drone, ids D1..Dn (n = number of entries)
   D1:   # *** D2's PHYSICAL DRONE flown alone (this file only). Same settings as D2 in hardware.yaml ***   # 2026-12-01 trims: m1 roll 0->5 pitch 0->12, m2 pitch 0->10 (~75% of median steady hover correction, 6-7 runs 031252..035801)
+    # 2026-12-03 05:4x (tag ctune) gentle tune: 1631 + 221 -> 1625 + 250 (fit need 1598 + 283: old line +38 over need at 4.2 V, +13 at 3.8 V; half-way)
     # 2026-12-02 05:3x (tag m1pause) on request: 1645 + 246 -> 1631 + 221 = fit of the 10 newest LINE flights only (3.79-4.29 V, 323 s; circle/hover runs left out); old line was +13..+22 over the need -> overshoots to 1.2-1.35 m
     # 2026-12-01 07:4x on request: 1637 -> 1645 (+246 unchanged): PID still added +9..+15 on average in hover (live_20261201_072229/072348/072518)
     # 2026-12-01 07:0x on request: 1626 + 239 -> 1637 + 246 x (4.13 - V) (fit of live_20261201_064139/064401/065233, 3.84-4.24 V, sd 9; PID added +11..+16 on average)
@@ -35,9 +36,9 @@ drones:                          # one entry per drone, ids D1..Dn (n = number o
     port: 23
     marker_id: 1
     marker_yaw_offset_deg: 180.0 # 0 -> 180 (2026-11-29): at 0 the drone flew away, both axes reversed (live_..._040118/040142/040233)
-    hover_throttle: 1631   # 1601 -> 1619: +18 short on fresh packs, 3-drone hover live_20261129_184057   # 2026-11-29 in-flight fit 1601 + 238 x (4.13 - V) (hovers 162716 + 163133, sd 7 counts)
+    hover_throttle: 1625   # 1601 -> 1619: +18 short on fresh packs, 3-drone hover live_20261129_184057   # 2026-11-29 in-flight fit 1601 + 238 x (4.13 - V) (hovers 162716 + 163133, sd 7 counts)
     hover_ref_v_per_cell: 4.13
-    hover_counts_per_volt: 221
+    hover_counts_per_volt: 250
     hover_comp_max_counts: 230   # 175 -> 230 (2026-11-30): fit 343 counts/V x (4.13 - 3.50 V land limit) = 216. Was: 70 -> 175 (2026-11-29): land limit 3.40 V
     roll_trim: 5
     pitch_trim: 12
