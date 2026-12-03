@@ -72,13 +72,14 @@ def parse_starts(text, n):
     return [(float(p[0]), float(p[1])) for p in pts]
 
 
-def start_layout(ids, seed, starts=None, min_sep=0.84, bounds=2.15):
-    """Same ground layout as swarm_v4.mission.executive.Mission for the same (n, seed)."""
+def start_layout(ids, seed, starts=None, min_sep=0.84, bounds=(-2.15, 2.15, -2.15, 2.15)):
+    """Same ground layout as swarm_v4.mission.executive.Mission for the same (n, seed, params file).
+    bounds = (x0, x1, y0, y1), see params.spawn_bounds()."""
     from swarm_v4.simulation.ground_vision_audit import scattered_starts
     n = len(ids)
     if starts is not None:
         return {f'D{k+1}': np.array([float(p[0]), float(p[1]), 0.0]) for k, p in enumerate(starts)}
-    return scattered_starts(n, seed, min_separation_m=min_sep, xy_bounds=(-bounds, bounds, -bounds, bounds))
+    return scattered_starts(n, seed, min_separation_m=min_sep, xy_bounds=tuple(bounds))
 
 
 class FusedLite:

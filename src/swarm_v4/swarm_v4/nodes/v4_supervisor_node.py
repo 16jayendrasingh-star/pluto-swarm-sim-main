@@ -62,7 +62,7 @@ def main(args=None):
                          # vertical loop then use the camera-based estimate). For a depth camera + a Pluto whose
                          # firmware altitude drifts metres while armed on the ground (2026-11-19 logs).
                          ('use_baro', True),
-                         ('params_file', '')]:   # '' = config/drone_params.yaml (landing, perception-loss timings)
+                         ('params_file', '')]:   # '' = config/mission.yaml (landing, perception-loss timings)
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
             self.ids = sorted(g('drone_ids'))

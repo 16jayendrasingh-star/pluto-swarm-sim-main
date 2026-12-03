@@ -1,4 +1,6 @@
 """config/mission.yaml: one file for line and circle; formation.line / formation.circle sub-sections; per-task wave start gate."""
+import dataclasses
+import json
 import os
 
 import numpy as np
@@ -28,18 +30,25 @@ def formation(**kw):
     return P.planner_overrides(data)
 
 
-# ------------------------------------------------------------------------------------------- same as the bench files
-@pytest.mark.parametrize('task,old', [('line', 'drone_params_linex_1m.yaml'), ('circle', 'drone_params_circle_1m.yaml')])
-def test_mission_yaml_equals_the_bench_file_of_each_task(task, old):
-    new, ref = load('mission.yaml'), load(old)
-    assert {k: v for k, v in new.items() if k not in ('formation', '_path')} == \
-           {k: v for k, v in ref.items() if k not in ('formation', '_path')}
-    a, b = planner_cfg('mission.yaml'), planner_cfg(old)
-    assert a.start_gate(task) == b.start_gate(task)
-    for n in (1, 2, 3, 4):
-        fa, ia = choose_formation(STARTS[:n], task, a)
-        fb, ib = choose_formation(STARTS[:n], task, b)
-        assert np.array_equal(fa.slots, fb.slots) and fa.radius == fb.radius and np.array_equal(ia, ib)
+# ------------------------------------------------------------------------------------ same as the accepted baselines
+# tools/baseline/<name>.json: effective values of the old line / circle bench files. Accepted differences: the new circle_*
+# fields, the line gate in settle_* (the circle gate moved to circle_settle_*), and the circle radius in the line dump.
+@pytest.mark.parametrize('task,name,moved', [
+    ('line', 'linex', {'min_circle_radius_m': 0.85}),
+    ('circle', 'circle', {'settle_tol_m': 0.09, 'settle_speed_m_s': 0.10})])
+def test_mission_yaml_equals_the_baseline_of_each_task(task, name, moved):
+    with open(os.path.join(CFG, '..', '..', '..', 'tools', 'baseline', f'{name}.json')) as f:
+        ref = json.load(f)
+    p = load('mission.yaml')
+    plain = lambda d: json.loads(json.dumps(d, default=lambda a: a.tolist()))
+    lift4 = {'floor_assist_rearm_below_m': 0.10, 'floor_push_max_rc': 80.0, 'floor_push_rate_rc_s': 40.0,
+             'ground_effect_fold': True, 'takeoff_full_down_windup_above_m': 0.05}   # 2026-12-03 tag lift4 (added on request)
+    assert plain(P.controller_overrides(p)) == {**ref['controller'], **lift4} and plain(P.supervisor_overrides(p)) == ref['supervisor']
+    pc = planner_cfg('mission.yaml')
+    now = plain({f.name: getattr(pc, f.name) for f in dataclasses.fields(pc)})
+    new = {'circle_center_xy': [0.0, 0.0], 'circle_settle_tol_m': 0.15, 'circle_settle_speed_m_s': 0.20}
+    assert now == {**ref['planner'], **new, **moved}
+    assert pc.start_gate(task) == (ref['planner']['settle_tol_m'], ref['planner']['settle_speed_m_s'])
 
 
 # ------------------------------------------------------------------------------------------------------ the mapping

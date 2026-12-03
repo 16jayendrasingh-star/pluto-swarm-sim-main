@@ -128,7 +128,7 @@ def main(args=None):
                          ('preflight_timeout_s', 3.0), ('preflight_frames', 5),
                          ('camera_height_m', 5.01), ('hfov_deg', 100.0), ('report_dir', ''),
                          ('autostart', True), ('startup_settle_s', 2.0), ('faults_json', ''),
-                         ('params_file', ''),   # '' = config/drone_params.yaml (swarm_v4/params.py)
+                         ('params_file', ''),   # '' = config/mission.yaml (swarm_v4/params.py)
                          # the GCS clock must be synchronised with every drone (clock_sync_node) before the
                          # mission starts and before arming
                          ('require_clock_sync', True),

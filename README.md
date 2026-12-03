@@ -441,8 +441,9 @@ than `touchdown_speed_mps`, then disarm.
 
 | File | Used by | Contents |
 |:---|:---|:---|
-| `src/swarm_v4/config/drone_params.yaml` | simulation (default) | flight limits, formation, wave, rotation, take-off, landing, PID, failsafe |
-| `src/swarm_v4/config/mission.yaml` | hardware (default) | line + circle in one file, 3 × 3 m floor, hover 1.0 m |
+| `src/swarm_v4/config/drone_params.yaml` | simulation (old default) | flight limits, formation, wave, rotation, take-off, landing, PID, failsafe |
+| `src/swarm_v4/config/mission.yaml` | hardware and 1–4 drone simulation (default) | line + circle in one file, 3 × 3 m floor, hover 1.0 m |
+| `src/swarm_v4/config/sim_scaling.yaml` | 5–10 drone simulation (default) | `base: mission.yaml` with an 8 × 8 m arena |
 | `src/swarm_v4/config/drone_params_hardware.yaml` | hardware (old default) | same schema, small-arena values |
 | `src/swarm_v4/config/drone_params_d1_1m.yaml` | hardware (current flights) | 3 × 3 m arena, hover 1.0 m, z ceiling 2.0 m, soft z gains, take-off smoothing |
 | `src/swarm_v4/config/hardware*.yaml` | hardware | drone IPs/markers/yaw offsets/trims/hover-throttle lines, camera, arena, RC maps |
@@ -920,7 +921,7 @@ Known pre-existing failure: `tests/hardware/test_bridge_core_and_web_camera.py::
 
 | Parameter | Default | Description |
 |:---|:---|:---|
-| `params_file` | `""` | Params YAML (default `drone_params.yaml`) |
+| `params_file` | `""` | Params YAML (default: `mission.yaml` for 1–4 drones, `sim_scaling.yaml` for 5–10) |
 | `drone_clock_offset_s` | `0.0` | Simulated drone clock offsets, e.g. `"0.5,-0.3,1.0,0.0"` |
 | `link_delay_s` / `link_jitter_s` | 0.03 / 0.01 | RC latency / jitter [s] |
 | `link_loss_prob` | 0.0 | RC packet drop probability |

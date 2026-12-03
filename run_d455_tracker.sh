@@ -86,7 +86,7 @@ fi
 #   1. now, camera still free: tools/show_centres.py --measure-only finds the tape (white or black) corners (~5 s);
 #   2. in the background: once the tracker logs "Floor saved" (~8 s after it starts), --from-tracker turns those corners
 #      into the tracker's floor frame and, if the origin moved > 0.5 cm / 0.2 deg, rewrites camera.mount_x_m /
-#      mount_y_m / mount_yaw_deg in every hardware*.yaml (backups .bak_tapeorigin_*). Wait for
+#      mount_y_m / mount_yaw_deg in hardware.yaml (backup .bak_tapeorigin_*). Wait for
 #      "=== TAPE ORIGIN SET ===" before launching the mission (the bridge reads hardware.yaml at launch).
 # TAPE_CAL=0 skips it; TAPE_CAL_STRICT=1 refuses to start when the tape cannot be seen; TAPE_COLOUR=white|black|auto.
 # A picture of every check: ~/swarm_hw_logs/tape_cal/

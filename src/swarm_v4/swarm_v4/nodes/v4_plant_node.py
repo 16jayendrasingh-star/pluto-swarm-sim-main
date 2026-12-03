@@ -30,6 +30,7 @@ from swarm_v4.swarm_size import check_drone_count
 from swarm_v4.sim_pacing import VisionPacer
 from .ros_helpers import to_stamp
 from .clock_sync_node import PROBE_TOPIC, reply_topic
+from swarm_v4.params import load_params, spawn_bounds
 from .v4_common import euler_to_quat, parse_faults, parse_starts, start_layout, json_msg, read_traj_msg
 
 PLANT_FAULTS = ('rc_blackout', 'motor_degrade', 'wind', 'tilt_kick', 'baro_jump')
@@ -62,6 +63,7 @@ def main(args=None):
         def __init__(self):
             super().__init__('swarm_v4_plant')
             for k, v in [('drone_ids', ['D1', 'D2', 'D3', 'D4']), ('seed', 1), ('starts_json', ''),
+                         ('params_file', ''),   # only for the start area of the random ground layout
                          # physics runs at 1/physics_dt (100 Hz); published rates are kept moderate because every
                          # rclpy subscriber pays ~1 ms executor overhead per message
                          ('physics_dt', 0.01), ('truth_hz', 50.0), ('baro_hz', 20.0), ('heading_hz', 50.0),
@@ -104,7 +106,8 @@ def main(args=None):
             self.clock_offset = dict(zip(self.ids, clock_offsets))
             self.seed = int(g('seed'))
             self.dt = float(g('physics_dt'))
-            starts = start_layout(self.ids, self.seed, parse_starts(g('starts_json'), len(self.ids)))
+            starts = start_layout(self.ids, self.seed, parse_starts(g('starts_json'), len(self.ids)),
+                                  bounds=spawn_bounds(load_params(g('params_file'))))
             self.q = QuadParameters().validate()
             link = LinkModel(delay_s=float(g('link_delay_s')), jitter_s=float(g('link_jitter_s')),
                              loss_prob=float(g('link_loss_prob')))

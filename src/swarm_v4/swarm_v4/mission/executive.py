@@ -57,7 +57,7 @@ from swarm_v4.simulation.ground_vision_audit import scattered_starts
 from swarm_v4.simulation.marker_vision import CameraConfig
 from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
 from swarm_v4.params import (load_params, mission_planner_kwargs, check_mission, controller_overrides,
-                             supervisor_overrides, start_area, takeoff as params_takeoff)
+                             supervisor_overrides, sim_params_path, start_area, spawn_bounds, takeoff as params_takeoff)
 
 START_T = 100.0
 FLOOR_TAGS = [(-2.6, -2.2), (2.6, -2.2), (-2.6, 2.2), (2.6, 2.2), (0.0, -2.7), (0.0, 2.7), (-2.7, 0.0), (2.7, 0.0)]
@@ -86,9 +86,9 @@ class MissionConfig:
     mismatch: PlantMismatch = field(default_factory=PlantMismatch)
     faults: tuple = ()
     hide_camera: bool = False  # anti-leak test: camera dark from t=0
-    takeoff_stagger_s: float = 0.60  # fallback only: config/drone_params.yaml `takeoff` wins when present
+    takeoff_stagger_s: float = 0.60  # fallback only: config/mission.yaml `takeoff` wins when present
     takeoff_speed_mps: float = 0.30  # fallback only (see above)
-    params_file: str = ''  # drone/mission parameter YAML ('' = config/drone_params.yaml, see swarm_v4/params.py)
+    params_file: str = ''  # drone/mission parameter YAML ('' = by drone count, see params.sim_params_path)
     baro_sigma_m: float = 0.02
     baro_bias_rw_m_sqrt_s: float = 0.004
     baro_lag_s: float = 0.10
@@ -162,7 +162,7 @@ class Mission:
                 n,
                 cfg.seed,
                 min_separation_m=cfg.min_start_sep_m,
-                xy_bounds=(-cfg.start_bounds, cfg.start_bounds, -cfg.start_bounds, cfg.start_bounds),
+                xy_bounds=spawn_bounds(load_params(sim_params_path(cfg.n, cfg.params_file)), cfg.start_bounds),
             )
         self.world = World(self.starts, self.q, cfg.link, cfg.mismatch, cfg.seed, cfg.firmware_failsafe_s)
         self.dic = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
@@ -269,8 +269,8 @@ class Mission:
         n = cfg.n
         q = self.q
         bodies = self.world.bodies
-        # drone/mission parameters: config/drone_params.yaml (same file and same mapping as the ROS nodes)
-        params = load_params(cfg.params_file)
+        # drone/mission parameters: config/mission.yaml, or sim_scaling.yaml for 5-10 drones (same file and same mapping as the ROS nodes)
+        params = load_params(sim_params_path(cfg.n, cfg.params_file))
         self.params = params
         climb, climb_accel, stagger = params_takeoff(params, speed=cfg.takeoff_speed_mps,
                                                      stagger=cfg.takeoff_stagger_s)

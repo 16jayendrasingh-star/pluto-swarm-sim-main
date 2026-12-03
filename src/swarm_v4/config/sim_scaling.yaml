@@ -1,0 +1,6 @@
+# Simulation only, 5-10 drones. The real arena is 3 x 3 m and holds at most 4 drones.
+# Everything not listed here comes from mission.yaml.
+base: mission.yaml
+
+arena: {size_x_m: 8.0, size_y_m: 8.0}        # floor [m]
+geofence: {half_x_m: 4.0, half_y_m: 4.0}     # flight limits +-x, +-y [m]

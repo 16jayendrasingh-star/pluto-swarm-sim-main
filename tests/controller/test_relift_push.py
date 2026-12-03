@@ -24,7 +24,7 @@ def test_simulator_default_is_off():
 
 
 def test_flight_config_sets_40():
-    p = PR.load_params(os.path.join(CFG, 'drone_params_d1_1m.yaml'))
+    p = PR.load_params(os.path.join(CFG, 'mission.yaml'))
     assert Config(**PR.controller_overrides(p)).relift_push_rc == 40.0
 
 

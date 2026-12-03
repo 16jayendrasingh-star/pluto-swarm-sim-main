@@ -67,9 +67,9 @@ def main():
             super().__init__('swarm_cascaded_controller')
             self.declare_parameter('drone_ids', ['D1', 'D2', 'D3', 'D4'])
             self.declare_parameter('publish_hz', 50.0)  # INNER loop / safety / RC preview
-            # 0 = take the position-loop rate from drone_params.yaml (pid.outer_hz); > 0 overrides it
+            # 0 = take the position-loop rate from mission.yaml (pid.outer_hz); > 0 overrides it
             self.declare_parameter('outer_hz', 0.0)
-            # PID gains / speed, accel, tilt limits: config/drone_params.yaml ('' = default file, see swarm_v4/params.py)
+            # PID gains / speed, accel, tilt limits: config/mission.yaml ('' = default file, see swarm_v4/params.py)
             self.declare_parameter('params_file', '')
             self.declare_parameter('max_inner_gap_s', 0.05)
             self.declare_parameter('max_outer_gap_s', 0.16)

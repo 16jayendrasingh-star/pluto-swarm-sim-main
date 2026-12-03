@@ -14,7 +14,7 @@ How (the same method used by hand on 2026-11-29):
     (the controller's thrust gain).
   * Fit  need = hover_throttle + counts_per_volt x (4.13 - V)  over those seconds (robust: 3-sigma outliers dropped).
     If the flights cover less than 0.15 V the slope is kept from the config and only hover_throttle is fitted.
-  * Written only to drone entries with that marker and an ip in hardware*.yaml in the config folder.
+  * Written only to drone entries with that marker and an ip in hardware.yaml.
 Safety: refuses (unless --force) with fewer than 2 flights / 20 seconds of data, or a change of more than 40 counts.
 """
 import argparse
@@ -130,7 +130,7 @@ def robust_fit(v, need, slope=None):
 def config_entries(marker):
     """[(file, drone key, entry dict)] for drones with this marker and an ip."""
     out = []
-    for path in sorted(glob.glob(os.path.join(CFG_DIR, 'hardware*.yaml'))):
+    for path in [os.path.join(CFG_DIR, 'hardware.yaml')]:
         try:
             drones = (yaml.safe_load(open(path)) or {}).get('drones') or {}
         except yaml.YAMLError:

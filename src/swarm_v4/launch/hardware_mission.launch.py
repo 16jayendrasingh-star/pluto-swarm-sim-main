@@ -15,8 +15,9 @@ arena, RC maps). The launch refuses to start while that file is incomplete and l
   dry_run:=true (DEFAULT)   the drones are never armed and no stick commands are sent; the rest runs for real
   dry_run:=false            arm commands and RC are sent to the drones
   skip_calibration:=true    run without a camera calibration file (nominal lens; TEST USE, positions biased)
-  drones:=D1                fly only the first drones of the config (D1, or D1,D2 ...; empty = all listed).
-                            Preflight requires EVERY flown drone, so one drone on the floor needs drones:=D1.
+  drones:=m2,m3             fly the drones with marker 2 and marker 3 (renumbered D1, D2 for this run)
+  drones:=2 / drones:=D1,D2 fly the first two drones of the config; empty = all listed.
+                            Preflight requires EVERY flown drone, so one drone on the floor needs e.g. drones:=m3.
 """
 import json
 import math
@@ -55,7 +56,7 @@ def _hardware_params_file():
 
 def _start(context):
     from swarm_v4.hardware import camera_model as CM
-    from swarm_v4.hardware.config import load_hardware_config
+    from swarm_v4.hardware.config import drone_summary, load_hardware_config
     from swarm_v4.params import load_params
 
     from swarm_v4.hardware.config import DRONES_ENV, SKIP_CALIBRATION_ENV, selected_drones
@@ -124,6 +125,7 @@ def _start(context):
         *pre,
         LogInfo(msg=f'HARDWARE mission: {len(ids)} drones {ids}, config {config_path}, params {params_file}, '
                     f'logs {run_dir}' + (f' (selected with drones:={selection})' if selection else '')),
+        LogInfo(msg=drone_summary(cfg)),
         LogInfo(msg='DRY RUN: drones will NOT be armed (dry_run:=false to fly)' if dry_run else
                     '*** LIVE: drones WILL be armed and flown ***'),
         Node(package='swarm_v4', executable='pluto_bridge_node', name='swarm_pluto_bridge', output='screen',
@@ -228,8 +230,8 @@ def generate_launch_description():
                       'barometer (positions biased; TEST USE). A calibration file that is set is still used. '
                       'Default: env SWARM_SKIP_CAMERA_CALIBRATION, else false'),
         A('drones', default_value=EnvironmentVariable('SWARM_HARDWARE_DRONES', default_value=''),
-          description='fly only these drones of the hardware config, consecutive comma list (D1 = one drone, '
-                      'D1,D2 = two). Empty = every listed drone. Default: env SWARM_HARDWARE_DRONES'),
+          description='which drones of the hardware config fly: a count (3 = the first three), ids (D1,D2) or '
+                      'markers (m2,m3 = the drones with these marker ids, renumbered D1, D2 in this order). Empty = every listed drone. Default: env SWARM_HARDWARE_DRONES'),
         A('task', default_value='circle', description='hover (vertical take-off, hold the start point for '
           'wave_seconds, land) | circle | line | both | comma list'),
         A('wave_seconds', default_value='10.0', description='travelling-wave duration per formation'),

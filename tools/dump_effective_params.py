@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print the effective parameters of a drone params YAML as sorted JSON (to compare before/after a cleanup).
 
-  python3 tools/dump_effective_params.py <params.yaml> line|circle [--control-lead S] [--out FILE]
+  python3 tools/dump_effective_params.py [params.yaml] line|circle [--control-lead S] [--out FILE]
 
 Output keys:
   planner     every PlannerConfig field, built like swarm_v4/nodes/v4_executive_node.py:
@@ -54,7 +54,7 @@ def effective(path, task, control_lead_s):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('params_file')
+    ap.add_argument('params_file', nargs='?', default=str(P.config_file(P.FILE_NAME)), help='default: config/mission.yaml')
     ap.add_argument('task', choices=('line', 'circle'))
     ap.add_argument('--control-lead', type=float, default=0.06,
                     help="the executive node's command_delay_s (default 0.06)")

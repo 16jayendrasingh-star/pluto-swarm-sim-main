@@ -1,4 +1,4 @@
-"""Loads config/drone_params.yaml: the ONE file holding the important drone / mission parameters.
+"""Loads config/mission.yaml: the ONE file holding the important drone / mission parameters.
 
 WHAT THIS FILE DOES:
   Reads the YAML (friendly names + units, see the file's comments) and turns it into keyword overrides for the
@@ -13,9 +13,13 @@ WHAT THIS FILE DOES:
 WHICH FILE:
   1. an explicit path (ROS parameter / launch argument `params_file:=/path/x.yaml`)
   2. environment variable SWARM_PARAMS_FILE
-  3. the source tree's src/swarm_v4/config/drone_params.yaml (edits take effect without rebuilding)
-  4. the installed share/swarm_v4/config/drone_params.yaml
+  3. the source tree's src/swarm_v4/config/mission.yaml (edits take effect without rebuilding)
+  4. the installed share/swarm_v4/config/mission.yaml
   No file found -> {} (the dataclass defaults are used).
+
+SHARED VALUES:
+  A file may start with `base: other.yaml` (path relative to that file). The base is loaded first and the including file
+  is merged over it, key by key; everything it does not mention is inherited (example: sim_scaling.yaml).
 
   Unknown sections/keys raise ValueError naming the key: a typo must never be silently ignored.
 """
@@ -25,10 +29,18 @@ import math
 import os
 from pathlib import Path
 
-FILE_NAME = 'drone_params.yaml'
+FILE_NAME = 'mission.yaml'
 ENV_VAR = 'SWARM_PARAMS_FILE'
 
 # section -> allowed keys (None = value may be null)
+# takeoff keys added 2026-12-03 (tag lift4): key -> (min, max, unit)
+_TAKEOFF_LIFT4 = {
+    'floor_assist_rearm_below_m': (0.0, 0.20, 'm'),
+    'floor_push_max_rc': (0.0, 120.0, 'RC counts'),
+    'floor_push_rate_rc_s': (5.0, 200.0, 'RC counts/s'),
+    'full_down_windup_above_m': (0.0, 0.50, 'm'),
+}
+
 SCHEMA = {
     # optional: the (taped) floor of the test site (origin = its centre) and the height limit. Absent = the built-in 6 m
     # arena. Without a `geofence` section the x/y flight limits are the arena edge.
@@ -47,7 +59,9 @@ SCHEMA = {
     'wave': {'amplitude_m', 'period_s', 'wavelengths_across_formation', 'ramp_s', 'z_lead_s'},
     'rotation': {'period_s', 'angular_velocity_radps', 'ramp_s'},
     'takeoff': {'climb_speed_mps', 'climb_accel_mps2', 'stagger_s', 'ground_effect_rc', 'command_smoothing_s',
-                'base_offset_rc', 'relift_push_rc', 'floor_row_free_below_m', 'floor_assist_rc'},
+                'base_offset_rc', 'relift_push_rc', 'floor_row_free_below_m', 'floor_assist_rc',
+                'floor_assist_rearm_below_m', 'floor_push_max_rc', 'floor_push_rate_rc_s', 'ground_effect_fold',
+                'full_down_windup_above_m'},
     'landing': {'sink_mps', 'touchdown_sink_mps', 'slowdown_height_m', 'start_ramp_s', 'max_lead_m',
                 'touchdown_height_m', 'touchdown_speed_mps', 'touchdown_dwell_s'},
     'pid': {'pos_kp', 'pos_ki', 'vel_kp', 'vel_ki', 'vel_kd', 'derivative_filter_tau_s', 'outer_hz',
@@ -87,17 +101,26 @@ PREFLIGHT_START_INSET_M = 0.30      # default of both preflight.start_inset_*_m 
 PREFLIGHT_START_INSET_MAX_M = 0.60
 
 
-def default_path() -> Path | None:
-    env = os.environ.get(ENV_VAR, '').strip()
-    if env:
-        return Path(env)
-    src = Path(__file__).resolve().parent.parent / 'config' / FILE_NAME
+# Simulation default files (launch/v4_mission.launch.py): the 3 x 3 m arena of mission.yaml holds at most 4 drones.
+SIM_MISSION_FILE = FILE_NAME
+SIM_SCALING_FILE = 'sim_scaling.yaml'
+SIM_MISSION_MAX_DRONES = 4
+MAX_BASE_LEVELS = 3          # files in a `base:` chain, the first one included
+# Simulated ground layouts are drawn in +-SPAWN_HALF_M (unchanged), cut to the start area minus SPAWN_MARGIN_M
+# (position estimate noise at preflight).
+SPAWN_HALF_M = 2.15
+SPAWN_MARGIN_M = 0.05
+
+
+def config_file(name: str) -> Path | None:
+    """config/<name>: source tree first, then the installed share folder; None when it is in neither."""
+    src = Path(__file__).resolve().parent.parent / 'config' / name
     if src.is_file():
         return src
     try:
         from ament_index_python.packages import get_package_share_directory
 
-        share = Path(get_package_share_directory('swarm_v4')) / 'config' / FILE_NAME
+        share = Path(get_package_share_directory('swarm_v4')) / 'config' / name
         if share.is_file():
             return share
     except Exception:  # not in a ROS environment / package not installed
@@ -105,21 +128,78 @@ def default_path() -> Path | None:
     return None
 
 
+def sim_params_path(n: int, explicit: str = '') -> str:
+    """Params file of a simulation with n drones: explicit path, else SWARM_PARAMS_FILE, else by drone count."""
+    if str(explicit).strip():
+        return str(explicit).strip()
+    env = os.environ.get(ENV_VAR, '').strip()
+    if env:
+        return env
+    name = SIM_MISSION_FILE if int(n) <= SIM_MISSION_MAX_DRONES else SIM_SCALING_FILE
+    path = config_file(name)
+    if path is None:
+        raise FileNotFoundError(f'{name} not found; pass params_file:=/path')
+    return str(path)
+
+
+def default_path() -> Path | None:
+    env = os.environ.get(ENV_VAR, '').strip()
+    if env:
+        return Path(env)
+    return config_file(FILE_NAME)
+
+
 def load_params(path: str | os.PathLike | None = None) -> dict:
-    """Parsed and validated YAML as {section: {key: value}}. Empty path -> default_path()."""
+    """Parsed and validated YAML as {section: {key: value}}, merged over its `base:` file(s). Empty path -> default_path().
+    '_path' = the file itself, '_base_paths' = its bases, nearest first."""
     p = Path(path) if path not in (None, '') else default_path()
     if p is None:
         return {}
     if not p.is_file():
         raise FileNotFoundError(f'drone params file not found: {p}')
+    data, bases = _load_merged(p, [])
+    data['_path'] = str(p)
+    data['_base_paths'] = bases
+    return data
+
+
+def _load_merged(p: Path, chain: list) -> tuple[dict, list]:
+    """(sections of file p merged over its bases, paths of the bases). chain = resolved files that led here."""
     import yaml
 
+    chain = chain + [p.resolve()]
     with open(p) as f:
         data = yaml.safe_load(f) or {}
-    validate(data, str(p))
+    base = None
+    if isinstance(data, dict) and 'base' in data:
+        data = dict(data)
+        base = data.pop('base')
+        if not (isinstance(base, str) and base.strip()):
+            raise ValueError(f'{p}: base must be the path of a params file, got {base!r}')
+    validate(data, str(p))               # the file's own mistakes, reported with its own name
     data = {k: dict(v or {}) for k, v in data.items()}
-    data['_path'] = str(p)
-    return data
+    if base is None:
+        return data, []
+    bp = p.parent / base.strip()
+    if bp.resolve() in chain:
+        raise ValueError(f'{p}: base cycle: ' + ' -> '.join(q.name for q in chain + [bp.resolve()]))
+    if len(chain) >= MAX_BASE_LEVELS:
+        raise ValueError(f'{p}: more than {MAX_BASE_LEVELS} levels of base files: '
+                         + ' -> '.join(q.name for q in chain + [bp.resolve()]))
+    if not bp.is_file():
+        raise FileNotFoundError(f'{p}: base file not found: {bp}')
+    below, bases = _load_merged(bp, chain)
+    merged = _deep_merge(below, data)
+    validate(merged, f'{p} (merged over {bp.name})')
+    return merged, [str(bp)] + bases
+
+
+def _deep_merge(base: dict, child: dict) -> dict:
+    """New dict: child over base; mappings are merged key by key, everything else is replaced."""
+    out = dict(base)
+    for k, v in child.items():
+        out[k] = _deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
 
 
 def validate(data: dict, where: str = 'params'):
@@ -154,6 +234,13 @@ def validate(data: dict, where: str = 'params'):
             elif sec == 'takeoff' and k == 'floor_assist_rc':
                 if not (_num(v) and 0.0 <= float(v) <= 40.0):
                     raise ValueError(f'{where}: takeoff.floor_assist_rc must be a number in 0..40 RC counts, got {v!r}')
+            elif sec == 'takeoff' and k in _TAKEOFF_LIFT4:      # tag lift4 (2026-12-03)
+                lo, hi, unit = _TAKEOFF_LIFT4[k]
+                if not (_num(v) and lo <= float(v) <= hi):
+                    raise ValueError(f'{where}: takeoff.{k} must be a number in {lo:g}..{hi:g} {unit}, got {v!r}')
+            elif sec == 'takeoff' and k == 'ground_effect_fold':
+                if not isinstance(v, bool):
+                    raise ValueError(f'{where}: takeoff.ground_effect_fold must be true or false, got {v!r}')
             elif sec == 'takeoff' and k == 'floor_row_free_below_m':
                 if not (_num(v) and 0.0 <= float(v) <= 0.60):
                     raise ValueError(f'{where}: takeoff.floor_row_free_below_m must be a number in 0..0.60 m, got {v!r}')
@@ -453,6 +540,15 @@ def controller_overrides(p: dict) -> dict:
     fr = (p.get('takeoff') or {}).get('floor_row_free_below_m')
     if fr is not None:
         out['floor_row_free_below_m'] = float(fr)
+    tk = p.get('takeoff') or {}
+    for k, cfg_key in (('floor_assist_rearm_below_m', 'floor_assist_rearm_below_m'),
+                       ('floor_push_max_rc', 'floor_push_max_rc'),
+                       ('floor_push_rate_rc_s', 'floor_push_rate_rc_s'),
+                       ('full_down_windup_above_m', 'takeoff_full_down_windup_above_m')):
+        if tk.get(k) is not None:
+            out[cfg_key] = float(tk[k])
+    if tk.get('ground_effect_fold') is not None:
+        out['ground_effect_fold'] = bool(tk['ground_effect_fold'])
     ge =p.get('takeoff', {}).get('ground_effect_rc')
     if ge:
         out['ground_effect_rc'] = tuple((float(z), float(r)) for z, r in ge)
@@ -526,6 +622,13 @@ def start_area(p: dict) -> tuple[float, float, float, float]:
     return x0 + ix, x1 - ix, y0 + iy, y1 - iy
 
 
+def spawn_bounds(p: dict, half: float = SPAWN_HALF_M) -> tuple[float, float, float, float]:
+    """(x0, x1, y0, y1) for simulated ground layouts: +-half, cut to start_area() so preflight accepts them."""
+    x0, x1, y0, y1 = start_area(p)
+    m = SPAWN_MARGIN_M
+    return max(-half, x0 + m), min(half, x1 - m), max(-half, y0 + m), min(half, y1 - m)
+
+
 # The mission's fixed planner choices that used to be hard-coded in both executives; the YAML overrides them.
 MISSION_PLANNER_BASE = dict(acquisition_schedule='parallel', nominal_spacing=0.68, safety_early_margin_m=0.12,
                             acquisition_velocity_max=0.22, acquisition_accel_max=0.40, slot_margin_m=0.25)
@@ -585,4 +688,5 @@ def check_mission(pcfg, tasks, p: dict | None = None) -> list[str]:
 
 def summary(p: dict) -> str:
     """One-line description for logs."""
-    return f"params file: {p.get('_path', '(none, built-in defaults)')}"
+    bases = ''.join(f' <- {Path(b).name}' for b in p.get('_base_paths', []))
+    return f"params file: {p.get('_path', '(none, built-in defaults)')}{bases}"

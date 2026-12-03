@@ -1,4 +1,4 @@
-# Mission parameters: how the swarm flies. Default file for the real drones (the simulation uses drone_params.yaml).
+# Mission parameters: how the swarm flies. Default file for the real drones and the 1-4 drone simulation.
 # One file for task:=line, task:=circle and task:=line,circle (per-task values: formation.line / formation.circle).
 # Loader and allowed keys: swarm_v4/params.py. A misspelled key is an error at start-up.
 # Frame: origin = centre of the taped floor, x along the tape, z up.
@@ -72,6 +72,11 @@ takeoff:
   command_smoothing_s: 0.20      # low-pass on the height command in TAKEOFF / SETTLE [s]; 0 = off
   base_offset_rc: -20.0          # throttle offset during the climb [RC counts]
   floor_assist_rc: 20.0          # extra throttle until the drone has left the floor [RC counts]
+  floor_assist_rearm_below_m: 0.10  # floor assist on again if a drone falls back below this [m]; 0 = off
+  floor_push_max_rc: 80.0        # adaptive push for a drone stuck on the floor: grows to this [RC counts]; 0 = off
+  floor_push_rate_rc_s: 40.0     # how fast that push grows [RC counts/s]
+  ground_effect_fold: true       # climbing out of ground effect takes the floor trim out of the integrator
+  full_down_windup_above_m: 0.05 # above the target by this and climbing: integrator winds down at full rate [m]; 0 = off
   relift_push_rc: 40.0           # extra throttle for a drone that sank to the floor [RC counts]
   floor_row_free_below_m: 0.30   # no controller floor limit below this height during take-off [m]
   ground_effect_rc: [[0.10, -30], [0.25, -15], [0.40, 0]]   # throttle offset near the floor [height m, RC counts]

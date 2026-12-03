@@ -64,14 +64,20 @@ def _start(context):
     # simulation instead of looking like 2 s sensor dropouts). Every other node runs on that clock.
     common = {'drone_ids': ids, 'use_sim_time': True}
     # drone / mission parameters (speeds, wave, rotation, takeoff, landing, PID): one YAML for executive, supervisor
-    # and controller. '' = src/swarm_v4/config/drone_params.yaml (resolved and validated here so a typo fails now)
-    from swarm_v4.params import load_params
-    params_file = load_params(L('params_file').strip()).get('_path', '')   # absolute path ('' = built-in defaults)
+    # and controller. '' = chosen from the drone count (resolved and validated here so a typo fails now)
+    from swarm_v4.params import load_params, sim_params_path, arena_box
+    params = load_params(sim_params_path(n, L('params_file')))
+    params_file = os.path.abspath(params['_path'])
+    box = arena_box(params) or (3.0, 3.0)                 # no arena section = the built-in 6 x 6 m arena
+    start_line = (f'simulation: {n} drone{"" if n == 1 else "s"}, params {os.path.basename(params_file)} '
+                  f'(arena {2 * box[0]:.1f} x {2 * box[1]:.1f} m)')
 
     nodes = [
+        LogInfo(msg=start_line),
         Node(package='swarm_v4', executable='v4_plant_node', name='swarm_v4_plant', output='screen',
              parameters=[{**common, 'use_sim_time': False, 'seed': seed,
-                          'real_time_factor': rtf, 'starts_json': starts, 'faults_json': faults, 'viewer': viewer,
+                          'real_time_factor': rtf, 'starts_json': starts, 'params_file': params_file,
+                          'faults_json': faults, 'viewer': viewer,
                           'show_paths': show_paths, 'trail_len': trail_len,
                           'vision_pacing': parse_bool(L('vision_pacing')),
                           'vision_max_lag_s': float(L('vision_max_lag_s')),
@@ -188,7 +194,8 @@ def generate_launch_description():
         A('wave_seconds', default_value='10.0', description='travelling-wave duration per formation'),
         A('params_file', default_value='',
           description='drone/mission parameter YAML (speeds, wave amplitude/period/wavelength, rotation, takeoff, '
-                      'landing, PID). Empty = src/swarm_v4/config/drone_params.yaml'),
+                      'landing, PID). Empty = env SWARM_PARAMS_FILE, else config/mission.yaml for 1-4 drones and '
+                      'config/sim_scaling.yaml (mission.yaml with an 8 x 8 m arena) for 5-10'),
         A('seed', default_value='3', description='random ground layout + noise seed (same layout as run.py --seed)'),
         A('starts_json', default_value='', description='explicit ground layout, e.g. "[[-1,-1],[1,-1],[-1,1],[1,1]]"'),
         A('max_seconds', default_value='180.0', description='mission time limit after MISSION_START (then land)'),

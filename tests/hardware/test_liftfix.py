@@ -90,7 +90,7 @@ def test_floor_assist_off_by_default():
     assert fa([0.05, 0.05], ['TAKEOFF', 'TAKEOFF'], add=0.0) == [0.0, 0.0]
 
 
-@pytest.mark.parametrize('name', ['drone_params_d1_1m.yaml', 'drone_params_linex_1m.yaml', 'drone_params_circle_1m.yaml'])
+@pytest.mark.parametrize('name', ['mission.yaml', 'sim_scaling.yaml'])
 def test_hardware_files_floor_assist_20_base_offset_kept(name):
     o = PR.controller_overrides(PR.load_params(os.path.join(CFG, name)))
     assert o['floor_assist_rc'] == 20.0 and o['takeoff_base_offset_rc'] == -20.0

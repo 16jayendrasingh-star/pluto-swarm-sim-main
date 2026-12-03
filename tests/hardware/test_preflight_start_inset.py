@@ -12,11 +12,9 @@ def test_defaults_when_absent():
     assert P.preflight_start_insets({}) == (0.30, 0.30)
     assert P.preflight_start_insets({'preflight': None}) == (0.30, 0.30)
     assert P.preflight_start_insets({'preflight': {'start_inset_x_m': 0.1}}) == (0.1, 0.30)
-    # a file without the section keeps the old start area
-    assert P.preflight_start_insets(P.load_params(os.path.join(CFG, 'drone_params_d1_1m.yaml'))) == (0.30, 0.30)
 
 
-@pytest.mark.parametrize('name', ['drone_params_linex_1m.yaml', 'drone_params_circle_1m.yaml'])
+@pytest.mark.parametrize('name', ['mission.yaml'])
 def test_bench_files(name):
     assert P.preflight_start_insets(P.load_params(os.path.join(CFG, name))) == (0.0, 0.30)
 
@@ -84,7 +82,7 @@ def test_start_area_uses_the_arena_not_the_geofence():
     assert P.start_area(p) == pytest.approx((-1.5, 1.5, -1.0, 1.0))
 
 
-@pytest.mark.parametrize('name', ['drone_params_linex_1m.yaml', 'drone_params_circle_1m.yaml'])
+@pytest.mark.parametrize('name', ['mission.yaml'])
 def test_bench_files_fence_and_start_area(name):
     p = P.load_params(os.path.join(CFG, name))
     assert P.start_area(p) == pytest.approx((-1.5, 1.5, -1.2, 1.2))
