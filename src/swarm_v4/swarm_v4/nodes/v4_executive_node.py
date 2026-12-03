@@ -36,7 +36,8 @@ from swarm_v4.planner.geometry import choose_formation
 from swarm_v4.state_layer import rgbd_perception as P
 from swarm_v4.simulation.marker_vision import CameraConfig
 from swarm_v4.params import load_params, mission_planner_kwargs, check_mission, takeoff as params_takeoff, \
-    start_area, summary as params_summary
+    start_area, summary as params_summary, mission_timing as params_mission_timing, \
+    timing_summary as params_timing_summary
 from .v4_common import EstimateCache, make_traj_msg, json_msg, parse_faults
 from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
 
@@ -158,6 +159,10 @@ def main(args=None):
             self.climb, self.climb_accel, self.stagger = params_takeoff(
                 self.params, speed=float(g('takeoff_speed_mps')), stagger=float(g('takeoff_stagger_s')))
             self.start_area = start_area(self.params)      # (x0, x1, y0, y1); checked here so a bad file fails at start-up
+            # 2026-12-04 (tag mvyaml): gates / time limits from mission.yaml `mission_timing` (defaults = the old literals)
+            self.mt = params_mission_timing(self.params)
+            for line in params_timing_summary(self.params):
+                self.get_logger().info('effective ' + line)
             self.min_sep = float(g('min_start_sep_m'))
             self.pf_timeout = float(g('preflight_timeout_s'))
             self.pf_frames = int(g('preflight_frames'))
@@ -178,7 +183,8 @@ def main(args=None):
                                marker_side_m=float(g('marker_side_m')), width=int(g('image_width')),
                                height=int(g('image_height')))
             pc.camera_wave_bounds_xy = cam.visible_bounds(pc.hover_z + pc.wave_amplitude,
-                                                          buffer_m=float(g('marker_side_m')) * .7)
+                                                          buffer_m=float(g('marker_side_m'))
+                                                          * self.mt['camera_view_buffer_frac'])
             self.pf_max_sigma = float(g('preflight_max_sigma_m'))
             self.planner_sigma_axes = str(g('planner_sigma_axes'))
             if self.planner_sigma_axes not in ('xyz', 'xy'):
@@ -207,8 +213,11 @@ def main(args=None):
             # 2026-12-02 (tag liftfix) on request: late_alone_ok -> a lone LATE riser is a slow lift-off, not a swap
             # (needs an early riser too). Marker 3 / 4 on 3.95-4.06 V packs rose 2.5-4.4 s late with every other drone on
             # time and landed the swarm as IDENTITY_MISMATCH (live_20261202_231252, 232151). Logged as SLOW_LIFTOFF.
-            self.ident = P.IdentityMonitor(self.ids, tol_s=min(0.80, 0.4 * self.stagger), rise_m=0.15, spurious_m=0.15,
-                                           hold_s=0.3, baseline_n=10, no_rise_after_s=15.0, late_alone_ok=True)
+            ti = self.mt['takeoff_identity']
+            self.ident = P.IdentityMonitor(self.ids, tol_s=min(ti['tol_max_s'], ti['tol_frac'] * self.stagger),
+                                           rise_m=ti['rise_m'], spurious_m=ti['spurious_m'], hold_s=ti['hold_s'],
+                                           baseline_n=ti['baseline_n'], no_rise_after_s=ti['no_rise_s'],
+                                           late_alone_ok=ti['late_alone_ok'])
             self.slow_reported = set()
             # 2026-12-01 (later, on request): no-rise limit 10 -> 15 s (loosen the take-off time limits).
             # 2026-12-01 on request: no-rise limit 4 -> 10 s. Marker 0 / marker 2 at full packs hopped 5-15 cm for 5-8 s
@@ -595,8 +604,10 @@ def main(args=None):
             # still needs ~4 s to climb). 2 drones: 15.2 -> 19.2 s; 4 drones: 17.2 -> 21.2 s.
             # 2026-12-01 (later, on request): + 6 s per drone (3 drones never were inside +-0.10 m together within 20 s,
             # live_20261201_124158). 1 drone 18.2 -> 24.2 s, 2: 19.2 -> 31.2 s, 3: 20.2 -> 38.2 s, 4: 21.2 -> 45.2 s.
-            if self.phase == 'TAKEOFF' and now - self.takeoff_t0 > max(10 + self.stagger * self.n,
-                                                                       ramp_s + self.stagger * self.n + 12 + 6 * self.n):
+            tt = self.mt['takeoff_timeout']
+            if self.phase == 'TAKEOFF' and now - self.takeoff_t0 > max(
+                    tt['base_s'] + self.stagger * self.n,
+                    ramp_s + self.stagger * self.n + tt['extra_s'] + tt['per_drone_s'] * self.n):
                 self.land('TAKEOFF_TIMEOUT')
                 return
             # 2026-11-29: a Pluto leaves the floor much faster than the 0.15 m/s ramp (0.8 m after 3 s while the ramp was
@@ -619,23 +630,28 @@ def main(args=None):
                         self.t_start[d] = min(self.t_start[d], now - profile_time_at(zd, hz, self.climb, self.climb_accel))
             # 2026-12-02 (tag altband) on request: band 0.10 -> 0.15 m (all drones inside together: 230940 took 23.8 s with
             # D3 inside only 3 %; replay: +-0.15 reached at 11.5 s). SETTLE -> PLAN gate (0.13 m / 0.14 m/s) unchanged.
-            if self.phase == 'TAKEOFF' and all(abs(fused[d].position[2] - hz) < 0.15 for d in self.ids):
+            if self.phase == 'TAKEOFF' and all(abs(fused[d].position[2] - hz) < self.mt['takeoff_altitude_band_m']
+                                               for d in self.ids):
                 self.set_phase('SETTLE')
                 self.settle_since = None
                 self.settle_t0 = now
                 self.event('ALTITUDE_REACHED')
             if self.phase == 'SETTLE':
-                stable = all(np.linalg.norm(fused[d].velocity) < 0.14 and
-                             np.linalg.norm(fused[d].position - np.array([*self.home[d], hz])) < 0.13 for d in self.ids)
+                sg = self.mt['settle']
+                stable = all(np.linalg.norm(fused[d].velocity) < sg['speed_m_s'] and
+                             np.linalg.norm(fused[d].position - np.array([*self.home[d], hz])) < sg['tol_m']
+                             for d in self.ids)
                 if stable:
                     self.settle_since = self.settle_since if self.settle_since is not None else now
-                    if now - self.settle_since > 0.5:
+                    if now - self.settle_since > sg['dwell_s']:
                         self.set_phase('PLAN')
                 else:
                     self.settle_since = None
                 # 2026-12-01 on request: was 25 s after the take-off command, so a long take-off left SETTLE almost no time.
                 # Now also at least 15 s + 3 s per drone after ALTITUDE_REACHED.
-                if now - self.takeoff_t0 > 25 and (self.settle_t0 is None or now - self.settle_t0 > 15 + 3 * self.n):
+                st = self.mt['settle_timeout']
+                if now - self.takeoff_t0 > st['min_since_takeoff_s'] and (
+                        self.settle_t0 is None or now - self.settle_t0 > st['base_s'] + st['per_drone_s'] * self.n):
                     self.land('SETTLE_TIMEOUT')
                     return
             if self.phase in ('TAKEOFF', 'SETTLE'):
@@ -779,11 +795,13 @@ def main(args=None):
             else:
                 self.transition_settled_since = None
             waited = now - self.transition_wait
-            if self.transition_settled_since is not None and now - self.transition_settled_since >= 0.3:
+            tr = self.mt['transition']
+            if self.transition_settled_since is not None and now - self.transition_settled_since >= tr['dwell_s']:
                 self.event('TRANSITION_PLANNING', f'all drones below {limit:.2f} m/s after {waited:.1f} s')
-            elif waited > 8.0:
+            elif waited > tr['settle_timeout_s']:
                 worst = max(speeds, key=speeds.get)
-                self.event('TRANSITION_SETTLE_TIMEOUT', f'{worst} still at {speeds[worst]:.2f} m/s after 8 s; planning anyway')
+                self.event('TRANSITION_SETTLE_TIMEOUT', f'{worst} still at {speeds[worst]:.2f} m/s after '
+                                                        f'{tr["settle_timeout_s"]:g} s; planning anyway')
             else:
                 return
             self.transition_wait = None

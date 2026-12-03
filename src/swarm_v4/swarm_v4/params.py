@@ -77,7 +77,14 @@ SCHEMA = {
     #   supervisor_hold_xy_m       SEPARATION_BREACH HOLD below this horizontal distance (vertical radius unchanged)
     'separation': {'min_separation_m', 'controller_comfort_base_m', 'controller_hard_base_m', 'supervisor_hold_xy_m'},
     # optional: how far inside the arena edge every drone must stand before take-off (start area = arena half size - inset)
-    'preflight': {'start_inset_x_m', 'start_inset_y_m'},
+    'preflight': {'start_inset_x_m', 'start_inset_y_m', 'max_sigma_m', 'ground_tol_m', 'timeout_s',
+                  'controller_max_sigma_m'},
+    # 2026-12-04 (tag mvyaml): executive timing / gates (were literals in v4_executive_node.py), see MISSION_TIMING_SPEC
+    'mission_timing': {'takeoff_identity', 'takeoff_timeout', 'takeoff_altitude_band_m', 'settle', 'settle_timeout',
+                       'transition', 'camera_view_buffer_frac'},
+    # 2026-12-04 (tag mvyaml): controller node input-age limits (were literals in hardware_mission.launch.py)
+    'controller_timing': {'max_xy_observation_age_s', 'max_z_observation_age_s', 'max_estimator_age_s',
+                          'max_reference_age_s', 'compute_deadline_s', 'require_source_ages'},
     # v5 supervisor failsafes (names = SupervisorConfig field names; see the YAML comments)
     'failsafe': {'link_loss_hold_s', 'link_loss_land_s', 'keepout_base_m', 'land_column_min_xy_m', 'block_hold_s',
                  'block_land_s', 'open_loop_max_s', 'thrust_margin_mps2', 'alt_deficit_m', 'batt_warn_v',
@@ -98,6 +105,112 @@ FORMATION_SUB = {
 LINE_AXIS_DEG = {'x': 0.0, 'y': 90.0}
 
 PREFLIGHT_START_INSET_M = 0.30      # default of both preflight.start_inset_*_m keys
+
+# 2026-12-04 (tag mvyaml): values that were literals in code. key -> (default, min, max) for numbers, (default, None)
+# for true/false, or a sub-mapping of those. Defaults = the old literals (flight behaviour unchanged).
+MISSION_TIMING_SPEC = {
+    'takeoff_identity': {                  # IdentityMonitor (marker <-> drone check at lift-off)
+        'tol_frac': (0.4, 0.05, 0.5),      # arm-to-rise tolerance = min(tol_max_s, tol_frac x stagger)
+        'tol_max_s': (0.80, 0.05, 3.0),
+        'rise_m': (0.15, 0.03, 0.50),
+        'spurious_m': (0.15, 0.03, 0.50),
+        'hold_s': (0.3, 0.0, 2.0),
+        'baseline_n': (10, 1, 100),
+        'no_rise_s': (15.0, 2.0, 60.0),
+        'late_alone_ok': (True, None),
+    },
+    'takeoff_timeout': {                   # max(base_s + stagger x n, ramp + stagger x n + extra_s + per_drone_s x n)
+        'base_s': (10.0, 3.0, 120.0),
+        'extra_s': (12.0, 0.0, 120.0),
+        'per_drone_s': (6.0, 0.0, 30.0),
+    },
+    'takeoff_altitude_band_m': (0.15, 0.03, 0.50),
+    'settle': {                            # SETTLE -> PLAN: every drone this close to home at hover and this slow
+        'speed_m_s': (0.14, 0.02, 0.50),
+        'tol_m': (0.13, 0.03, 0.50),
+        'dwell_s': (0.5, 0.0, 5.0),
+    },
+    'settle_timeout': {                    # > min_since_takeoff_s AND > base_s + per_drone_s x n after ALTITUDE_REACHED
+        'min_since_takeoff_s': (25.0, 5.0, 300.0),
+        'base_s': (15.0, 0.0, 300.0),
+        'per_drone_s': (3.0, 0.0, 60.0),
+    },
+    'transition': {                        # between formations: wait until all are slow for dwell_s (max settle_timeout_s)
+        'settle_timeout_s': (8.0, 0.5, 60.0),
+        'dwell_s': (0.3, 0.0, 5.0),
+    },
+    'camera_view_buffer_frac': (0.7, 0.0, 3.0),   # planner camera bounds shrunk by this x marker side
+}
+CONTROLLER_TIMING_SPEC = {
+    'max_xy_observation_age_s': (2.5, 0.05, 10.0),
+    'max_z_observation_age_s': (2.5, 0.05, 10.0),
+    'max_estimator_age_s': (0.15, 0.02, 1.0),
+    'max_reference_age_s': (0.12, 0.02, 1.0),
+    'compute_deadline_s': (0.035, 0.005, 0.2),
+    'require_source_ages': (False, None),
+}
+PREFLIGHT_VALUES_SPEC = {
+    'max_sigma_m': (0.06, 0.005, 0.30),
+    'ground_tol_m': (0.15, 0.01, 0.50),
+    'timeout_s': (8.0, 1.0, 60.0),
+    'controller_max_sigma_m': (0.13, 0.01, 0.50),
+}
+
+
+def _spec_value(spec, v, path):
+    if spec[1] is None:
+        if not isinstance(v, bool):
+            raise ValueError(f'{path} must be true or false, got {v!r}')
+        return v
+    d, lo, hi = spec
+    if not (_num(v) and lo <= float(v) <= hi) or (isinstance(d, int) and not isinstance(d, bool) and int(v) != v):
+        kind = 'a whole number' if isinstance(d, int) and not isinstance(d, bool) else 'a number'
+        raise ValueError(f'{path} must be {kind} in {lo:g}..{hi:g}, got {v!r}')
+    return int(v) if isinstance(d, int) and not isinstance(d, bool) else float(v)
+
+
+def _spec_resolve(spec: dict, given: dict | None, path: str) -> dict:
+    """Validated values with defaults filled in; unknown keys are errors."""
+    given = given or {}
+    if not isinstance(given, dict):
+        raise ValueError(f'{path} must be a mapping')
+    for k in given:
+        if k not in spec:
+            raise ValueError(f'unknown key {path}.{k} (allowed: {", ".join(sorted(spec))})')
+    out = {}
+    for k, sp in spec.items():
+        if isinstance(sp, dict):
+            out[k] = _spec_resolve(sp, given.get(k), f'{path}.{k}')
+        else:
+            out[k] = _spec_value(sp, given[k], f'{path}.{k}') if k in given else sp[0]
+    return out
+
+
+def mission_timing(p: dict) -> dict:
+    """mission_timing with defaults (= the old literals of v4_executive_node.py)."""
+    return _spec_resolve(MISSION_TIMING_SPEC, p.get('mission_timing'), 'mission_timing')
+
+
+def controller_timing(p: dict) -> dict:
+    """controller_timing with defaults (= the old literals of hardware_mission.launch.py)."""
+    return _spec_resolve(CONTROLLER_TIMING_SPEC, p.get('controller_timing'), 'controller_timing')
+
+
+def preflight_values(p: dict) -> dict:
+    """preflight.max_sigma_m / ground_tol_m / timeout_s / controller_max_sigma_m with defaults (old launch defaults)."""
+    pf = {k: v for k, v in (p.get('preflight') or {}).items() if k in PREFLIGHT_VALUES_SPEC}
+    return _spec_resolve(PREFLIGHT_VALUES_SPEC, pf, 'preflight')
+
+
+def timing_summary(p: dict) -> list:
+    """One line per section with the effective values (start-up log)."""
+    def flat(d, pre=''):
+        out = []
+        for k, v in d.items():
+            out += flat(v, f'{pre}{k}.') if isinstance(v, dict) else [f'{pre}{k}={v:g}' if _num(v) else f'{pre}{k}={v}']
+        return out
+    return [f'{name}: ' + ' '.join(flat(fn(p))) for name, fn in
+            (('mission_timing', mission_timing), ('controller_timing', controller_timing), ('preflight', preflight_values))]
 PREFLIGHT_START_INSET_MAX_M = 0.60
 
 
@@ -244,6 +357,14 @@ def validate(data: dict, where: str = 'params'):
             elif sec == 'takeoff' and k == 'floor_row_free_below_m':
                 if not (_num(v) and 0.0 <= float(v) <= 0.60):
                     raise ValueError(f'{where}: takeoff.floor_row_free_below_m must be a number in 0..0.60 m, got {v!r}')
+            elif sec == 'mission_timing':
+                sp = MISSION_TIMING_SPEC[k]
+                (_spec_resolve(sp, v, f'{where}: mission_timing.{k}') if isinstance(sp, dict)
+                 else _spec_value(sp, v, f'{where}: mission_timing.{k}'))
+            elif sec == 'controller_timing':
+                _spec_value(CONTROLLER_TIMING_SPEC[k], v, f'{where}: controller_timing.{k}')
+            elif sec == 'preflight' and k in PREFLIGHT_VALUES_SPEC:
+                _spec_value(PREFLIGHT_VALUES_SPEC[k], v, f'{where}: preflight.{k}')
             elif sec == 'preflight':
                 _check_start_inset(k, v, f'{where}: ')
             elif sec == 'geofence':

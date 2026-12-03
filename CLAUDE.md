@@ -115,6 +115,14 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
 (add `--write`; it backs up and edits all files with that marker).
 
 ## Key settings (`src/swarm_v4/config/drone_params_d1_1m.yaml`)
+- **Tunables in YAML (2026-12-04, tag mvyaml, branch temp):** executive gates/time limits = mission.yaml `mission_timing` (takeoff_identity,
+  takeoff_timeout, takeoff_altitude_band_m, settle, settle_timeout, transition, camera_view_buffer_frac); controller input ages = `controller_timing`;
+  preflight max_sigma / ground_tol / timeout / controller_max_sigma = `preflight`; hardware.yaml `link.heading_max_age_s`,
+  `rc.per_rad`, `rc.per_mps2_thrust`, `rc.throttle.fallback_below_hover_counts`. Camera ages (0.35 D455 / 0.18 browser / ready 0.35) stay
+  literals in the launch (reverted on request, camrevert). Defaults = the old literals (node parameters
+  verified identical). Launch args preflight_* / controller_max_sigma_m / rc_per_* default '' = YAML. Executive + supervisor log `effective ...` lines at
+  start-up; launch prints EFFECTIVE VALUES. The simulation executive (mission/executive.py) reads only the identical keys (settle gate, settle_timeout.min_since_takeoff_s,
+  takeoff_timeout.base_s, camera_view_buffer_frac); its own band 0.10 / identity defaults / simpler timeouts stay. `pytest tests` collects 0 (viz importorskip) → list the folders.
 - Arena 3×3 m. **Fixed fence: x/y ±1.50 m** (controller, supervisor area, planner `inside()`; `params.ARENA_FENCE_XY_INSET_M
   = 0`), never shrunk by sigma (core.py no longer subtracts 3σ). z unchanged: 0.42…2.00 controller/planner, −0.10…2.02
   supervisor (`max_height_m: 2.22`). Supervisor lands a drone > 0.10 m outside (±1.60), disarms > 0.80 m (±2.30);
@@ -400,6 +408,9 @@ Values must match in every `hardware*.yaml` that contains the marker. Refit with
    silent), and its first tick afterwards fed 1.0 / 2.4 s old states → planner `D1 state stale/future: 1.019s / 2.441s` (D1 = first id checked, not its fault)
    → hold → resume → land. Proposed, not applied: re-read fresh states / skip a planner step until states are < 0.15 s old after a resume (or plan the resume
    in the worker thread like the other plans); plus issue 17 (circle max_speed 0.40 or rotation 28 s) to remove the trigger.
+23. **First COMPLETED 4-drone circle + 30 s wave with mission.yaml (live_20261204_012756, branch temp, rotation 28 s, packs 4.15–4.20 V):** no holds, no faults.
+   WAVE accuracy vs the recorded reference: 3D RMS D3 7.1 / D4 8.4 / D2 9.2 / D1 11.0 cm (max 13–27 cm), within 10 cm 61–88 %; z RMS 5.6–8.0 cm, wave amplitude
+   67–82 % of 0.20 m (most of the z error); xy RMS 4.1–7.6 cm = 2–5 cm BEHIND on the rotation (0.11–0.26 s) + 2.5–5 cm wobble; radius within 2 cm. (051649 circle: wave 40–73 %, z RMS 9–11.)
 17. **[FIXED 2026-12-04 tag rot28: mission.yaml `rotation.period_s` 24 → 28 s, nominal peak 0.306 → 0.283 m/s vs limit 0.35; untested in flight] Circle + 0.20 m wave over the planner speed limit** (060528) and again 062052 (m1 v 0.352 at 27.5 s → hold → RECOVERY, run stopped by the user): rotation 24 s at r 0.85 = 0.22 m/s + wave peak vz 0.21 m/s (A 0.20, 6 s)
    = 0.31 m/s nominal; the phase catch-up pushed D3 to 0.351 > `flight.max_speed_mps 0.35` → PLANNER_FAULT_HOLD in WAVE → resume → m3 (3.88 V)
    ALTITUDE_DEFICIT → land. Came with wave20 (A 0.15 gave 0.27). Proposed, not applied: circle file `max_speed_mps` 0.40 or `rotation.period_s` 28.

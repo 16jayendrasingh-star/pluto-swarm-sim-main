@@ -15,6 +15,46 @@ geofence:
 preflight:
   start_inset_x_m: 0.0           # start area: distance inside the taped floor in x [m]
   start_inset_y_m: 0.30          # start area: distance inside the taped floor in y [m]
+  max_sigma_m: 0.06              # every drone must be localised better than this before arming [m]
+  ground_tol_m: 0.15             # estimated height must be this close to the floor before arming [m]
+  timeout_s: 8.0                 # marker discovery window [s]
+  controller_max_sigma_m: 0.13   # controller / estimator refuse to fly a drone localised worse than this [m]
+
+mission_timing:                  # executive gates and time limits (hardware)
+  takeoff_identity:              # marker <-> drone check at lift-off
+    tol_frac: 0.4                # arm-to-rise tolerance = min(tol_max_s, tol_frac x stagger) [-]
+    tol_max_s: 0.80              # cap of that tolerance [s]
+    rise_m: 0.15                 # a drone counts as risen this far above its floor height [m]
+    spurious_m: 0.15             # a not-yet-commanded drone rising this far = wrong identity [m]
+    hold_s: 0.3                  # a rise must last this long [s]
+    baseline_n: 10               # floor height = median of this many samples [-]
+    no_rise_s: 15.0              # a commanded drone that has not risen after this lands the swarm [s]
+    late_alone_ok: true          # a lone late riser is a slow lift-off (SLOW_LIFTOFF), not a swap
+  takeoff_timeout:               # TAKEOFF limit = max(base_s + stagger x n, ramp + stagger x n + extra_s + per_drone_s x n)
+    base_s: 10.0                 # [s]
+    extra_s: 12.0                # slack after the slowest ramp [s]
+    per_drone_s: 6.0             # added per drone [s]
+  takeoff_altitude_band_m: 0.15  # TAKEOFF ends when every drone is this close to hover height at once [m]
+  settle:                        # SETTLE -> PLAN when every drone is, for dwell_s,
+    speed_m_s: 0.14              # slower than this [m/s]
+    tol_m: 0.13                  # and this close (3-D) to its home point at hover height [m]
+    dwell_s: 0.5                 # [s]
+  settle_timeout:                # land if SETTLE lasts > min_since_takeoff_s after take-off AND > base_s + per_drone_s x n
+    min_since_takeoff_s: 25.0    # [s]
+    base_s: 15.0                 # after ALTITUDE_REACHED [s]
+    per_drone_s: 3.0             # [s]
+  transition:                    # between two formations (line,circle)
+    settle_timeout_s: 8.0        # plan anyway after this [s]
+    dwell_s: 0.3                 # all drones slow for this long first [s]
+  camera_view_buffer_frac: 0.7   # planner camera bounds shrunk by this x marker side [-]
+
+controller_timing:               # controller node input limits (hardware)
+  max_xy_observation_age_s: 2.5  # [s]
+  max_z_observation_age_s: 2.5   # [s]
+  max_estimator_age_s: 0.15      # [s]
+  max_reference_age_s: 0.12      # [s]
+  compute_deadline_s: 0.035      # [s]
+  require_source_ages: false     # true = refuse states without per-source ages
 
 flight:
   max_speed_mps: 0.35            # maximum drone speed [m/s]

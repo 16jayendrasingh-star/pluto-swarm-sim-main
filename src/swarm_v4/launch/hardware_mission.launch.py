@@ -39,10 +39,9 @@ from swarm_v4.run_options import parse_bool
 from swarm_v4.swarm_size import check_drone_count
 
 
-# The Pluto's attitude (and so its compass heading) arrives over Wi-Fi MSP irregularly: on 2026-11-19 heading stamps
-# reached 130 ms (p99) at the controller, and the simulator's 0.15 s limit (+ 0.06 s command delay) blocked the
-# controller with HEADING_TIME_MISMATCH right after take-off. A hovering drone's heading barely changes in 0.3 s.
-HEADING_MAX_AGE_S = 0.30
+# 2026-12-04 (tag mvyaml): the heading age limit (was HEADING_MAX_AGE_S = 0.30 here) is hardware.yaml link.heading_max_age_s;
+# the supervisor fallback offset and rc.per_rad / rc.per_mps2_thrust are in hardware.yaml too; preflight
+# limits and controller input ages are in mission.yaml (preflight, controller_timing).
 
 HARDWARE_MAX_DRONES = 4
 TASKS_ALLOWED = ('line', 'circle', 'hover', 'line,circle', 'circle,line')
@@ -75,6 +74,19 @@ def check_arena_match(cfg: dict, params: dict):
     if any(abs(a - b) > ARENA_MATCH_TOL_M for a, b in zip(hw, pm)):
         raise ValueError(f'arena mismatch: hardware config {cfg.get("_path")} {hw[0]:.3f} x {hw[1]:.3f} m vs params '
                          f'{params.get("_path")} {pm[0]:.3f} x {pm[1]:.3f} m (must agree within 1 cm)')
+
+
+def _yaml_or_arg(arg: str, yaml_value) -> float:
+    """A launch argument left empty ('') means: use the YAML value."""
+    return float(arg) if str(arg).strip() else float(yaml_value)
+
+
+def hardware_timing_line(cfg: dict) -> str:
+    """The hardware.yaml values the launch hands to the nodes (start-up log)."""
+    return (f"hardware: link.heading_max_age_s={cfg['link']['heading_max_age_s']:g} "
+            f"rc.per_rad={cfg['rc']['per_rad']:g} "
+            f"rc.per_mps2_thrust={cfg['rc']['per_mps2_thrust']:g} "
+            f"rc.throttle.fallback_below_hover_counts={cfg['rc']['throttle']['fallback_below_hover_counts']:g}")
 
 
 def startup_summary(cfg: dict, params: dict, tasks: list, wave_s: float, camera: str, estimator: str,
@@ -170,6 +182,17 @@ def _start(context):
         use_rgb_estimator = estimator_choice in ('auto', 'rgb')       # browser path: rgb unless legacy is asked for
     params = load_params(L('params_file').strip() or _hardware_params_file())
     params_file = params.get('_path', '')
+    from swarm_v4.params import controller_timing, preflight_values, timing_summary
+    pf, ct = preflight_values(params), controller_timing(params)
+    # launch arguments left '' use the YAML (mission.yaml preflight / hardware.yaml rc); a value given overrides it
+    pf_max_sigma = _yaml_or_arg(L('preflight_max_sigma_m'), pf['max_sigma_m'])
+    pf_ground_tol = _yaml_or_arg(L('preflight_ground_tol_m'), pf['ground_tol_m'])
+    pf_timeout = _yaml_or_arg(L('preflight_timeout_s'), pf['timeout_s'])
+    ctl_max_sigma = _yaml_or_arg(L('controller_max_sigma_m'), pf['controller_max_sigma_m'])
+    rc_per_rad = _yaml_or_arg(L('rc_per_rad'), cfg['rc']['per_rad'])
+    rc_per_mps2 = _yaml_or_arg(L('rc_per_mps2_thrust'), cfg['rc']['per_mps2_thrust'])
+    heading_age = float(cfg['link']['heading_max_age_s'])
+    ready_age = 0.35        # camera ages stay fixed here (2026-12-04: kept out of hardware.yaml on request)
     check_arena_match(cfg, params)
     port = int(L('d455_port'))
     camera = ((f'd455 (tcp :{port})' if port > 0 else 'd455 (local)') if use_d455
@@ -200,6 +223,10 @@ def _start(context):
                     f'logs {run_dir}' + (f' (selected with drones:={selection})' if selection else '')),
         LogInfo(msg=drone_summary(cfg)),
         LogInfo(msg='START-UP SUMMARY\n' + summary),
+        LogInfo(msg='EFFECTIVE VALUES\n' + '\n'.join(timing_summary(params)) + '\n' + hardware_timing_line(cfg)
+                    + f'\nlaunch overrides used: preflight max_sigma {pf_max_sigma:g} ground_tol {pf_ground_tol:g} '
+                      f'timeout {pf_timeout:g}, controller_max_sigma {ctl_max_sigma:g}, rc_per_rad {rc_per_rad:g}, '
+                      f'rc_per_mps2_thrust {rc_per_mps2:g}'),
         LogInfo(msg='DRY RUN: drones will NOT be armed (dry_run:=false to fly)' if dry_run else
                     '*** LIVE: drones WILL be armed and flown ***'),
         Node(package='swarm_v4', executable='pluto_bridge_node', name='swarm_pluto_bridge', output='screen',
@@ -217,15 +244,16 @@ def _start(context):
         # estimator:=rgb (default) = ray + marker-size range + barometer estimator built for a monocular webcam
         # (docs/RGB_ESTIMATOR.md); estimator:=legacy = the original estimator fed with a back-projected 3-D point.
         *([Node(package='swarm_v4', executable='rgb_estimator_node', name='swarm_gcs_rgb', output='screen',
-                parameters=[{**common, 'command_delay_s': lead, 'ready_max_xy_age_s': 0.35, 'ready_max_z_age_s': 0.35,
+                parameters=[{**common, 'command_delay_s': lead, 'ready_max_xy_age_s': ready_age,
+                             'ready_max_z_age_s': ready_age,
                              'marker_lift_m': float(cfg['marker']['height_above_com_m'])}])]
           if use_rgb_estimator else
           [Node(package='swarm_v4', executable='estimator_node', name='swarm_gcs_v4', output='screen',
                 parameters=[{**common, 'command_delay_s': lead, 'v4_mode': True,
-                             'ready_max_xy_age_s': 0.35, 'ready_max_z_age_s': 0.35,
+                             'ready_max_xy_age_s': ready_age, 'ready_max_z_age_s': ready_age,
                              # same bound the controller enforces (default 0.026 is the simulator's RGB-D value)
-                             'flight_ready_sigma_m': float(L('controller_max_sigma_m')),
-                             'heading_relay_max_age_s': HEADING_MAX_AGE_S,
+                             'flight_ready_sigma_m': ctl_max_sigma,
+                             'heading_relay_max_age_s': heading_age,
                              # depth camera: height from the camera only (the Pluto baro drifts metres, see
                              # estimator_node use_baro)
                              'use_baro': not use_d455,
@@ -238,9 +266,9 @@ def _start(context):
                           'image_width': width, 'image_height': height,
                           'marker_side_m': float(cfg['marker']['size_m']),
                           'min_start_sep_m': float(cfg['mission']['min_start_sep_m']),
-                          'preflight_max_sigma_m': float(L('preflight_max_sigma_m')),
-                          'preflight_ground_tol_m': float(L('preflight_ground_tol_m')),
-                          'preflight_timeout_s': float(L('preflight_timeout_s')),
+                          'preflight_max_sigma_m': pf_max_sigma,
+                          'preflight_ground_tol_m': pf_ground_tol,
+                          'preflight_timeout_s': pf_timeout,
                           'autostart': parse_bool(L('autostart')), 'report_dir': run_dir,
                           'params_file': params_file}]),
         Node(package='swarm_v4', executable='v4_supervisor_node', name='swarm_v4_supervisor', output='screen',
@@ -250,18 +278,22 @@ def _start(context):
                           # battery; centred on it, the blind "landing" throttle CLIMBED a fresh drone to 1.9 m
                           # (live_20261119_235650). Below hover it can only sink.
                           'hover_rc': float(cfg['rc']['throttle']['center_in'])
-                          - (60.0 if cfg['rc']['throttle']['mode'] == 'direct' else 0.0),
-                          'rc_per_rad': float(L('rc_per_rad')), 'rc_per_mps2': float(L('rc_per_mps2_thrust')),
+                          - (float(cfg['rc']['throttle']['fallback_below_hover_counts'])
+                             if cfg['rc']['throttle']['mode'] == 'direct' else 0.0),
+                          'rc_per_rad': rc_per_rad, 'rc_per_mps2': rc_per_mps2,
                           'use_baro': not use_d455}]),
         Node(package='swarm_v4', executable='controller_node', name='swarm_cascaded_controller', output='screen',
              parameters=[{**common, 'command_delay_s': lead, 'enable_preview': True, 'require_flight_ready': False,
-                          'require_source_ages': False, 'max_xy_observation_age_s': 2.5,
-                          'max_z_observation_age_s': 2.5, 'max_estimator_age_s': 0.15, 'max_reference_age_s': 0.12,
-                          'max_heading_age_s': HEADING_MAX_AGE_S, 'max_sigma_m': float(L('controller_max_sigma_m')),
+                          'require_source_ages': ct['require_source_ages'],
+                          'max_xy_observation_age_s': ct['max_xy_observation_age_s'],
+                          'max_z_observation_age_s': ct['max_z_observation_age_s'],
+                          'max_estimator_age_s': ct['max_estimator_age_s'],
+                          'max_reference_age_s': ct['max_reference_age_s'],
+                          'max_heading_age_s': heading_age, 'max_sigma_m': ctl_max_sigma,
                           'hover_rc_preflight_placeholder': float(cfg['rc']['throttle']['center_in']),
-                          'rc_per_rad': float(L('rc_per_rad')), 'rc_per_mps2_thrust': float(L('rc_per_mps2_thrust')),
+                          'rc_per_rad': rc_per_rad, 'rc_per_mps2_thrust': rc_per_mps2,
                           'fallback_hover_on_block': True, 'params_file': params_file,
-                          'tick_on_estimate': True, 'compute_deadline_s': 0.035}]),
+                          'tick_on_estimate': True, 'compute_deadline_s': ct['compute_deadline_s']}]),
     ]
     if parse_bool(L('log')):
         nodes.append(Node(package='swarm_v4', executable='hw_recorder_node', name='swarm_hw_recorder',
@@ -320,20 +352,16 @@ def generate_launch_description():
           description='assumed controller -> actuator delay the estimator predicts ahead by (MEASURE on the link)'),
         A('max_link_round_trip_s', default_value='0.15',
           description='a drone whose MSP round trips are slower than this is not considered synchronised'),
-        A('preflight_max_sigma_m', default_value='0.06',
-          description='preflight: every drone must be localised better than this (webcam: 0.06, RGB-D sim: 0.025)'),
-        A('preflight_ground_tol_m', default_value='0.15',
-          description='preflight: estimated height must be within this of the floor'),
-        A('preflight_timeout_s', default_value='8.0', description='preflight marker discovery window'),
-        A('controller_max_sigma_m', default_value='0.13',
-          description='controller refuses to fly a drone localised worse than this (webcam range-from-marker-size gives '
-                      'about 0.04-0.05 m; the RGB-D simulation uses 0.03)'),
-        A('rc_per_rad', default_value='1000.0',
-          description='RC counts per radian of commanded tilt. Was 350 (uncalibrated). 2026-11-19 Pluto D1 in flight: '
-                      'pitch -36 counts gave ~2 deg (fit ~1400 counts/rad, corr 0.88, sparse data), so corrections '
-                      'reached the drone ~3-4x too weak and drift won. 1000 = a cautious step toward the measured value'),
-        A('rc_per_mps2_thrust', default_value='75.0',
-          description='UNCALIBRATED: controller throttle counts per m/s^2 (see rc.throttle in hardware.yaml)'),
+        A('preflight_max_sigma_m', default_value='',
+          description="override; '' = mission.yaml preflight.max_sigma_m (0.06)"),
+        A('preflight_ground_tol_m', default_value='',
+          description="override; '' = mission.yaml preflight.ground_tol_m (0.15)"),
+        A('preflight_timeout_s', default_value='', description="override; '' = mission.yaml preflight.timeout_s (8)"),
+        A('controller_max_sigma_m', default_value='',
+          description="override; '' = mission.yaml preflight.controller_max_sigma_m (0.13)"),
+        A('rc_per_rad', default_value='', description="override; '' = hardware.yaml rc.per_rad (1000)"),
+        A('rc_per_mps2_thrust', default_value='',
+          description="override; '' = hardware.yaml rc.per_mps2_thrust (75, uncalibrated)"),
         A('log', default_value='true', description='record the run to <log_dir>/record.jsonl'),
         A('log_dir', default_value='', description='run folder (default ~/swarm_hw_logs/<dry|live>_<time>)'),
         A('rviz', default_value='false', description='true = also start RViz with the path view'),

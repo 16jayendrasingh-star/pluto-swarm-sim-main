@@ -140,6 +140,7 @@ link:
   reconnect_s: 0.5               # pause between connection attempts
   send_timeout_s: 0.2
   link_ok_timeout_s: 0.25        # no reply for this long -> link_ok false (the supervisor then treats it as NO_LINK)
+  heading_max_age_s: 0.30        # controller / estimator accept a drone heading this old [s]
 
 rc:                              # controller candidate [roll, pitch, yaw, throttle] -> Pluto channels
   aux1: 1500                     # plutocontrol default
@@ -157,6 +158,8 @@ rc:                              # controller candidate [roll, pitch, yaw, throt
   yaw_gain: 1.0
   max_stick_counts: 200          # hard limit on roll / pitch / yaw deflection. 150 -> 200 with rc_per_rad 1000
                                  # (launch arg): 200 counts ~ 11 deg, just above flight.max_tilt_deg 10 (original 300)
+  per_rad: 1000.0                # RC counts per radian of commanded tilt (2026-11-19 fit ~1400; 1000 = cautious)
+  per_mps2_thrust: 75.0          # UNCALIBRATED: controller throttle counts per m/s^2
   throttle:
     mode: direct                 # direct: throttle = thrust around drones.<id>.hover_throttle; height is held by OUR
                                  # controller on the depth camera. (althold_rate let the Pluto's drifting baro override
@@ -170,6 +173,7 @@ rc:                              # controller candidate [roll, pitch, yaw, throt
     min: 1100
     max: 1940                    # 1880 -> 1940 (2026-11-30, marker 1 to 3.50 V). Was: 1800 -> 1880 (2026-11-29): land limit 3.40 V needs base ~1756-1775 + controller room.
                                  # direct-mode cap for first flights (hover ~1650); was 1900
+    fallback_below_hover_counts: 60.0  # direct: supervisor fallback RC centred this far below center_in [counts]
 
 arming:
   arm_hold_s: 0.6                # throttle low + ARM switch on for this long, then RC is passed through
@@ -222,10 +226,10 @@ camera:
   allow_nominal_intrinsics: false  # true = fly without a calibration on a nominal lens model (positions biased)
                                  # (or leave false and start with skip_calibration:=true / SKIP_CAMERA_CALIBRATION=true)
   nominal_hfov_deg: 90.0         # RealSense D455 RGB (Logitech C920: 70.4)
-  mount_x_m: -0.054   # 2026-12-04 01:04 show_centres.py (tracker floor aruco_swarm_raw_20261204_010408_691149.log): flight (0,0) = white tape centre, +x along the tape
-  mount_y_m: -0.076   # 2026-12-04 01:04 show_centres.py (tracker floor aruco_swarm_raw_20261204_010408_691149.log): flight (0,0) = white tape centre, +x along the tape
+  mount_x_m: -0.066   # 2026-12-04 03:09 show_centres.py (tracker floor aruco_swarm_raw_20261204_030949_867573.log): flight (0,0) = white tape centre, +x along the tape
+  mount_y_m: -0.087   # 2026-12-04 03:09 show_centres.py (tracker floor aruco_swarm_raw_20261204_030949_867573.log): flight (0,0) = white tape centre, +x along the tape
   mount_height_m: 2.922           # 2026-12-02 22:33 calibrate_d455.py: floor fit 2.922 m (was 2.94). MEASURED again 2026-11-30 (depth floor fit 2.804 m, axis 0.4 deg from vertical); was 2.768
-  mount_yaw_deg: 1.760   # 2026-12-04 01:04 show_centres.py (tracker floor aruco_swarm_raw_20261204_010408_691149.log): flight (0,0) = white tape centre, +x along the tape
+  mount_yaw_deg: 1.768   # 2026-12-04 03:09 show_centres.py (tracker floor aruco_swarm_raw_20261204_030949_867573.log): flight (0,0) = white tape centre, +x along the tape
   mount_tilt_deg: [-1.76, -5.25]   # 2026-12-02 22:33 calibrate_d455.py: axis 5.53 deg from straight down (was [9.72, 7.03] = 12.0 deg, before the camera move). MEASURED: optical axis 12.0 deg from straight down; was [0, 0]
   assumed_latency_s: 0.10        # capture -> arrival when the page cannot give a trustworthy capture time
   max_frame_age_s: 0.5           # older frames are dropped

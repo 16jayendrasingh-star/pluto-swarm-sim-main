@@ -56,7 +56,7 @@ from swarm_v4.simulation.rigid_body import (
 from swarm_v4.simulation.ground_vision_audit import scattered_starts
 from swarm_v4.simulation.marker_vision import CameraConfig
 from swarm_v4.swarm_size import check_drone_count, min_pairwise_distance
-from swarm_v4.params import (load_params, mission_planner_kwargs, check_mission, controller_overrides,
+from swarm_v4.params import (load_params, mission_planner_kwargs, check_mission, controller_overrides, mission_timing,
                              supervisor_overrides, sim_params_path, start_area, spawn_bounds, takeoff as params_takeoff)
 
 START_T = 100.0
@@ -283,7 +283,8 @@ class Mission:
             width=int(cfg.image_size[0]), height=int(cfg.image_size[1]),
         )
         pcfg.camera_wave_bounds_xy = cam_cfg.visible_bounds(
-            pcfg.hover_z + pcfg.wave_amplitude, buffer_m=P.MARKER_SIDE_M * 0.7
+            pcfg.hover_z + pcfg.wave_amplitude,
+            buffer_m=P.MARKER_SIDE_M * mission_timing(params)['camera_view_buffer_frac'],   # same key as hardware
         )
         self.pcfg = pcfg
         planner = SwarmPlanner(pcfg)
@@ -307,7 +308,9 @@ class Mission:
             setattr(fusion.cfg, k_, v_)
         perception = P.RGBDMarkerPerception(self.est_cam, self.m2d)
         sup = FaultSupervisor(ids, SupervisorConfig(**supervisor_overrides(params)))
+        # simulation value, differs from mission_timing.takeoff_identity (hardware): IdentityMonitor defaults
         ident = P.IdentityMonitor(ids)
+        mt = mission_timing(params)
         self.planner = planner
         self.fusion = fusion
         self.sup = sup
@@ -493,26 +496,32 @@ class Mission:
                         sup.request_land(now, fused, f'IDENTITY_MISMATCH {bad}')
                         self.events.append((rel, 'IDENTITY_MISMATCH', str(bad)))
                         phase = 'LAND'
-                    elif phase == 'TAKEOFF' and rel > 10 + stagger * n:
+                    # base_s = mission_timing.takeoff_timeout.base_s (same as hardware); the hardware extra_s /
+                    # per_drone_s ramp term is not used here: simulation value, differs from mission_timing.takeoff_timeout
+                    elif phase == 'TAKEOFF' and rel > mt['takeoff_timeout']['base_s'] + stagger * n:
                         sup.request_land(now, fused, 'TAKEOFF_TIMEOUT')
                         phase = 'LAND'
+                    # simulation value, differs from mission_timing.takeoff_altitude_band_m (hardware)
                     elif phase == 'TAKEOFF' and all(abs(fused[d].position[2] - pcfg.hover_z) < 0.10 for d in ids):
                         phase = 'SETTLE'
                         settle_since = None
                         self.events.append((rel, 'ALTITUDE_REACHED', ''))
                     if phase == 'SETTLE':
                         stable = all(
-                            np.linalg.norm(fused[d].velocity) < 0.14
-                            and np.linalg.norm(fused[d].position - np.array([*home[d], pcfg.hover_z])) < 0.13
+                            np.linalg.norm(fused[d].velocity) < mt['settle']['speed_m_s']
+                            and np.linalg.norm(fused[d].position - np.array([*home[d], pcfg.hover_z]))
+                            < mt['settle']['tol_m']
                             for d in ids
                         )
                         if stable:
                             settle_since = settle_since if settle_since is not None else now
-                            if now - settle_since > 0.5:
+                            if now - settle_since > mt['settle']['dwell_s']:
                                 phase = 'PLAN'
                         else:
                             settle_since = None
-                        if rel - (takeoff_t0 - START_T) > 25:
+                        # min_since_takeoff_s = same key as hardware; the hardware base_s + per_drone_s term after
+                        # ALTITUDE_REACHED is not used here: simulation value, differs from mission_timing.settle_timeout
+                        if rel - (takeoff_t0 - START_T) > mt['settle_timeout']['min_since_takeoff_s']:
                             sup.request_land(now, fused, 'SETTLE_TIMEOUT')
                             phase = 'LAND'
                 if phase == 'PLAN':

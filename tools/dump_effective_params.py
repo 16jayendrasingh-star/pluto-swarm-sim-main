@@ -9,6 +9,7 @@ Output keys:
               validates the wave for the task and may lengthen wave_ramp_s (its notes go to stderr).
   controller  params.controller_overrides()
   supervisor  params.supervisor_overrides()
+  mission_timing / controller_timing / preflight   params.mission_timing() / controller_timing() / preflight_values()
 
 Not included: camera_wave_bounds_xy, which the node sets afterwards from the hardware/camera parameters.
 No ROS needed; reads files only.
@@ -49,7 +50,11 @@ def effective(path, task, control_lead_s):
         print(f'note: {note}', file=sys.stderr)
     return {'planner': plain({f.name: getattr(pc, f.name) for f in dataclasses.fields(pc)}),
             'controller': plain(P.controller_overrides(p)),
-            'supervisor': plain(P.supervisor_overrides(p))}
+            'supervisor': plain(P.supervisor_overrides(p)),
+            # 2026-12-04 (tag mvyaml): values moved from code into mission.yaml
+            'mission_timing': plain(P.mission_timing(p)),
+            'controller_timing': plain(P.controller_timing(p)),
+            'preflight': plain(P.preflight_values(p))}
 
 
 def main():

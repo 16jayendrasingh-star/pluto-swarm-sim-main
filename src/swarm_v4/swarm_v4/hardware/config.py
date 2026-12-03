@@ -152,6 +152,9 @@ DEFAULTS = {
         # 2026-12-01: send-slot schedule (swarm_v4/hardware/link_schedule.py). 'free' = every link on its own timer
         # (default, as before); 'williams' = rounds split into n slots, order rotated by a balanced Latin square.
         'schedule': 'free',
+        # 2026-12-04 (tag mvyaml; was HEADING_MAX_AGE_S in hardware_mission.launch.py): the drone heading arrives over
+        # Wi-Fi MSP irregularly (stamps up to 130 ms p99); controller / estimator accept a heading this old
+        'heading_max_age_s': 0.30,
     },
     'rc': {
         'aux1': 1500,                  # plutocontrol default
@@ -167,6 +170,9 @@ DEFAULTS = {
         'pitch_gain': 1.0,
         'yaw_gain': 1.0,
         'max_stick_counts': 300,       # hard clamp of roll/pitch/yaw deflection about 1500
+        # 2026-12-04 (tag mvyaml; were launch arguments rc_per_rad / rc_per_mps2_thrust)
+        'per_rad': 1000.0,             # RC counts per radian of commanded tilt (2026-11-19 fit ~1400; 1000 = cautious)
+        'per_mps2_thrust': 75.0,       # UNCALIBRATED: controller throttle counts per m/s^2
         'throttle': {
             'mode': 'althold_rate',    # althold_rate: 1500 = hold height, deflection = climb rate | direct: thrust
             'center_in': 1500.0,       # the controller's hover value (hover_rc_preflight_placeholder)
@@ -176,6 +182,9 @@ DEFAULTS = {
             'deadband_eps': 2.0,       # controller deflection smaller than this is treated as "hold"
             'min': 1100,
             'max': 1900,
+            # 2026-12-04 (tag mvyaml; was 60 in hardware_mission.launch.py): direct mode only: the supervisor's own RC
+            # (fallback hold / descent) is centred this far BELOW center_in, so a blind descent can only sink
+            'fallback_below_hover_counts': 60.0,
         },
     },
     'arming': {
@@ -418,6 +427,9 @@ def validate(cfg: dict, require_complete: bool = False) -> list[str]:
     for p in ('rc.roll_gain', 'rc.pitch_gain', 'rc.yaw_gain'):
         _num(cfg, p, e, 0.05, 5.0)
     _num(cfg, 'rc.max_stick_counts', e, 20, 500, integer=True)
+    for p, lo, hi in (('link.heading_max_age_s', 0.05, 2.0), ('rc.per_rad', 100.0, 5000.0),
+                      ('rc.per_mps2_thrust', 10.0, 300.0), ('rc.throttle.fallback_below_hover_counts', 0.0, 300.0)):
+        _num(cfg, p, e, lo, hi)
     thr = cfg['rc']['throttle']
     if thr['mode'] not in ('althold_rate', 'direct'):
         e.append("rc.throttle.mode: must be 'althold_rate' or 'direct'")
