@@ -262,6 +262,11 @@ class Config:
     floor_assist_rc: float = 0.0
     floor_assist_until_m: float = 0.20
     floor_assist_fade_s: float = 0.5
+    # 2026-12-05 (tag d3assist, on request): per-drone overrides of floor_assist_rc / floor_assist_until_m, keyed by drone
+    # id (hardware.yaml drones.Dn.floor_assist_rc / floor_assist_until_m, passed by the hardware launch). Empty = global.
+    # For D3 (marker 3): hops to 0.21 m, the +20 switches off at 0.20 m and it falls back to 0.10-0.17 m (020200, 021056).
+    floor_assist_rc_overrides: dict = field(default_factory=dict)
+    floor_assist_until_overrides: dict = field(default_factory=dict)
     # 2026-12-03 (tag lift4, on request): re-arm the floor assist when a drone that had passed floor_assist_until_m falls
     # back below this height in TAKEOFF / SETTLE / HOLD (a hop that fell back lost the +20 for good: D3, 8 flights 21:06-22:55).
     # 0 = off (old latch).
@@ -861,7 +866,8 @@ class SwarmController:
     def floor_assist_rc(self, d, z, phase, now):
         """Floor assist in RC counts for drone d at height z (see floor_assist_rc). Safe to call more than once per tick."""
         c = self.cfg
-        add = float(c.floor_assist_rc)
+        add = float(c.floor_assist_rc_overrides.get(d, c.floor_assist_rc))               # tag d3assist
+        until = float(c.floor_assist_until_overrides.get(d, c.floor_assist_until_m))
         if add <= 0.0 or z is None or now is None or not math.isfinite(float(z)):
             return 0.0
         z, now = float(z), float(now)
@@ -876,7 +882,7 @@ class SwarmController:
             if phase not in ('TAKEOFF', 'SETTLE', 'HOLD'):
                 st['last'] = 0.0
                 return 0.0
-            if z <= c.floor_assist_until_m:
+            if z <= until:
                 st['last'] = add
                 return add
             st['lifted'] = now

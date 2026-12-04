@@ -63,6 +63,17 @@ def parse_task(task: str) -> list:
     return t.split(',')
 
 
+def floor_assist_json(cfg: dict) -> str:
+    """2026-12-05 (tag d3assist): per-drone floor assist from hardware.yaml (ids after drones:= renumbering) as JSON."""
+    out = {}
+    for d, e in cfg['drones'].items():
+        v = {k: float(e[f]) for k, f in (('rc', 'floor_assist_rc'), ('until_m', 'floor_assist_until_m'))
+             if e.get(f) is not None}
+        if v:
+            out[d] = v
+    return json.dumps(out) if out else ''
+
+
 def check_arena_match(cfg: dict, params: dict):
     """The arena perception uses (hardware config) must be the arena the mission plans in (params file), +-1 cm."""
     a_hw, a_p = cfg.get('arena') or {}, params.get('arena') or {}
@@ -298,7 +309,8 @@ def _start(context):
                           'hover_rc_preflight_placeholder': float(cfg['rc']['throttle']['center_in']),
                           'rc_per_rad': rc_per_rad, 'rc_per_mps2_thrust': rc_per_mps2,
                           'fallback_hover_on_block': True, 'params_file': params_file,
-                          'tick_on_estimate': True, 'compute_deadline_s': ct['compute_deadline_s']}]),
+                          'tick_on_estimate': True, 'compute_deadline_s': ct['compute_deadline_s'],
+                          'floor_assist_per_drone_json': floor_assist_json(cfg)}]),
     ]
     if parse_bool(L('log')):
         nodes.append(Node(package='swarm_v4', executable='hw_recorder_node', name='swarm_hw_recorder',

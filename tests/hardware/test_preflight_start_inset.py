@@ -16,7 +16,7 @@ def test_defaults_when_absent():
 
 @pytest.mark.parametrize('name', ['mission.yaml'])
 def test_bench_files(name):
-    assert P.preflight_start_insets(P.load_params(os.path.join(CFG, name))) == (0.30, 0.0)    # tag axisturn (was 0.0, 0.30)
+    assert P.preflight_start_insets(P.load_params(os.path.join(CFG, name))) == (0.0, 0.0)    # tag arena3 (was 0.30, 0.0 axisturn; 0.0, 0.30 before)
 
 
 @pytest.mark.parametrize('key', ['start_inset_x_m', 'start_inset_y_m'])
@@ -85,7 +85,7 @@ def test_start_area_uses_the_arena_not_the_geofence():
 @pytest.mark.parametrize('name', ['mission.yaml'])
 def test_bench_files_fence_and_start_area(name):
     p = P.load_params(os.path.join(CFG, name))
-    assert P.start_area(p) == pytest.approx((-1.2, 1.2, -1.5, 1.5))           # tag axisturn: x and y swapped
+    assert P.start_area(p) == pytest.approx((-1.5, 1.5, -1.5, 1.5))           # tag arena3: insets 0 (was x +-1.2, axisturn)
     assert P.supervisor_overrides(p)['area'] == (-1.5, 1.5, -1.5, 1.5)          # tag fence15
 
 

@@ -110,6 +110,10 @@ DRONE_DEFAULTS = {
     'hover_counts_per_volt': 0.0,
     'hover_comp_max_counts': 150,
     'throttle_max': None,          # upper throttle limit of THIS drone [RC counts]; None = rc.throttle.max
+    # 2026-12-05 (tag d3assist): per-drone controller floor assist (mission.yaml takeoff.floor_assist_rc / the code's 0.20 m
+    # switch-off height) for THIS drone. None = the global value.
+    'floor_assist_rc': None,
+    'floor_assist_until_m': None,
     # 2026-12-01 per-drone lift-off boost (direct mode): RC counts added to the throttle from the first flying command
     # after arming, held liftoff_boost_s then faded out over liftoff_boost_fade_s. For a drone that sits on the floor
     # (marker 2: hopped 0.05-0.20 m for 8 s, live_20261201_082239). 0 = off (default for every drone).
@@ -220,6 +224,9 @@ DEFAULTS = {
         'liftoff_v_jump_per_cell': 0.05,
         'post_arm_fast_s': 6.0,
         'post_arm_tau_s': 0.5,
+        # 2026-12-05 (tag slowalpha): smoothing of that reading outside the post-arm window, per bridge tick
+        # (20 Hz: 0.017 ~ 3 s time constant). Was the constant LineVoltage.SLOW_ALPHA.
+        'line_v_slow_alpha': 0.017,
     },
     'heading': {
         'source': 'fused',             # fused: IMU heading + slow marker-yaw offset | marker: marker yaw only
@@ -403,6 +410,8 @@ def validate(cfg: dict, require_complete: bool = False) -> list[str]:
         _num(entry, 'low_pack_counts_per_volt', e_d, 0.0, 400.0)
         _num(entry, 'full_pack_above_v', e_d, 3.9, 4.4, allow_none=True)
         _num(entry, 'full_pack_counts', e_d, 0, 40, integer=True)
+        _num(entry, 'floor_assist_rc', e_d, 0.0, 80.0, allow_none=True)          # tag d3assist
+        _num(entry, 'floor_assist_until_m', e_d, 0.10, 0.60, allow_none=True)
         if entry.get('throttle_max') is not None:
             _num(entry, 'throttle_max', e_d, 1000, 2000, integer=True)
             lo = cfg['rc']['throttle']['min']
@@ -474,7 +483,7 @@ def validate(cfg: dict, require_complete: bool = False) -> list[str]:
     _num(cfg, 'deadman.hold_throttle', e, 1000, 2000, integer=True)
     _num(cfg, 'telemetry.cells', e, 1, 6, integer=True)
     for p, lo, hi in (('telemetry.liftoff_v_jump_per_cell', 0.0, 0.2), ('telemetry.post_arm_fast_s', 0.0, 30.0),
-                      ('telemetry.post_arm_tau_s', 0.05, 5.0)):
+                      ('telemetry.post_arm_tau_s', 0.05, 5.0), ('telemetry.line_v_slow_alpha', 0.001, 0.5)):
         _num(cfg, p, e, lo, hi)
     _num(cfg, 'heading.min_fixes', e, 1, 200, integer=True)
     if cfg['deadman']['land_after_s'] <= cfg['deadman']['hold_after_s']:

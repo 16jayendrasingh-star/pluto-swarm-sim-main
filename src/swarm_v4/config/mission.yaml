@@ -4,8 +4,8 @@
 # Frame: origin = centre of the taped floor, x along the tape, z up.
 
 arena:
-  size_x_m: 3.0                  # taped floor along x [m]
-  size_y_m: 3.0                  # taped floor along y [m]
+  size_x_m: 3.0                  # taped floor along x [m] (4.0 tried 2026-12-05 01:4x, back to 3.0 on request, tag arena3)
+  size_y_m: 3.0                  # taped floor along y [m] (4.0 tried 2026-12-05 01:4x, back to 3.0 on request, tag arena3)
   max_height_m: 2.22             # planner ceiling [m]; controller limit 0.22 m lower, supervisor limit 0.20 m lower
 
 geofence:
@@ -13,7 +13,7 @@ geofence:
   half_y_m: 1.5                  # flight limit +-y from the centre [m] (2026-12-04 22:xx 3 x 3 on request, tag fence15; was 2.0)
 
 preflight:
-  start_inset_x_m: 0.30          # start area: distance inside the taped floor in x [m] (was 0.0, axisturn)
+  start_inset_x_m: 0.0           # start area: distance inside the taped floor in x [m] (0.30 -> 0.0 2026-12-05 on request, tag arena3: start area x +-1.5)
   start_inset_y_m: 0.0           # start area: distance inside the taped floor in y [m] (was 0.30, axisturn)
   max_sigma_m: 0.06              # every drone must be localised better than this before arming [m]
   ground_tol_m: 0.15             # estimated height must be this close to the floor before arming [m]

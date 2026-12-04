@@ -97,6 +97,7 @@ def main():
             self.declare_parameter('fallback_hover_on_block', False)
             self.declare_parameter('compute_deadline_s', 0.0)  # 0 = one inner-loop period (legacy behaviour)
             self.declare_parameter('tick_on_estimate', False)
+            self.declare_parameter('floor_assist_per_drone_json', '')   # tag d3assist: {id: {rc, until_m}}
             # v5 dead-man: v4 supervisor silent this long in a flight phase -> level + gentle descent for every drone
             self.declare_parameter('supervisor_timeout_s', 0.5)
             self.declare_parameter('supervisor_silent_descent_rc', 25.0)  # RC counts below hover
@@ -107,6 +108,15 @@ def main():
             self.ids = sorted(ids)
             params = load_params(self.get_parameter('params_file').value)
             cfg = Config(**controller_overrides(params))
+            fa = str(self.get_parameter('floor_assist_per_drone_json').value or '').strip()   # tag d3assist
+            if fa:
+                for did, v in json.loads(fa).items():
+                    if v.get('rc') is not None:
+                        cfg.floor_assist_rc_overrides[did] = float(v['rc'])
+                    if v.get('until_m') is not None:
+                        cfg.floor_assist_until_overrides[did] = float(v['until_m'])
+                self.get_logger().info(f'per-drone floor assist: rc {cfg.floor_assist_rc_overrides} '
+                                       f'until_m {cfg.floor_assist_until_overrides}')
             self.get_logger().info(
                 f'{params_summary(params)} | pos_kp {cfg.pos_kp.tolist()} vel_kp {cfg.vel_kp.tolist()} '
                 f'vel_ki {cfg.vel_ki.tolist()} vel_kd {cfg.vel_kd.tolist()} max_vel {cfg.max_vel:g}')

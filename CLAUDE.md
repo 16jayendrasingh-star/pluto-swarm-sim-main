@@ -77,7 +77,7 @@ ros2 launch swarm_v4 hardware_mission.launch.py drones:=m3 task:=hover wave_seco
 - **WORLD AXES TURNED 90° (2026-12-04 18:2x, tag axisturn, on request):** world **+y = the camera's long image side** (87° FOV; was x). hardware.yaml
   `camera.mount_yaw_deg` 1.768 → 91.768, mount x/y (−0.066, −0.087) → (0.087, −0.066), new `camera.world_axis_turn_deg: 90` (show_centres.py / tape calibration
   add it, so a tracker restart keeps the turn). Launch gives the planner the long side as y (yaw 45–135° rule): camera area x ±0.93 / y ±1.68 at the wave top.
-  mission.yaml: geofence **x ±1.5 / y ±1.5** (3 × 3 since 2026-12-04 22:3x, tag fence15; before ±2.0 / ±2.0): supervisor lands beyond ±1.60, disarms beyond ±2.30; in y it now acts inside the camera view (~±1.65–1.85 m), in x the camera (~±1.0 m) still loses a drone first. Start area still y ±1.5 (inset 0): keep drones ≥ 0.3 m inside the tape in y (or set preflight.start_inset_y_m 0.30), start inset x 0.30 / y 0 (start area x ±1.2 / y ±1.5), **line along y**, centre (0.05, 0). Same physical area;
+  mission.yaml: geofence **x ±1.5 / y ±1.5** (3 × 3 since 2026-12-04 22:3x, tag fence15; before ±2.0 / ±2.0): supervisor lands beyond ±1.60, disarms beyond ±2.30; in y it now acts inside the camera view (~±1.65–1.85 m), in x the camera (~±1.0 m) still loses a drone first. **Start area x ±1.5 / y ±1.5 since 2026-12-05 (tag arena3, on request: insets 0 / 0)**; the camera sees only x ≈ ±1.05 at hover → place drones within x ±0.85 yourself (D1/D3 lost at x ±1.1, 012915/013133/013640), **line along y**, centre (0.05, 0). Same physical area;
   old notes below use the OLD axes (old +x = new +y, old +y = new −x). x fence never acts in normal flight (≥ 0.5 m away; the controller's fence rows bind
   only when the 0.8 s prediction crosses it). Not flown yet: check drone positions/headings in a dry run with the tracker first.
 - **Formation files:** `mission.yaml` holds line AND circle: `formation.line` (along y since axisturn; was along x, centre (0, −0.05), spacing 0.75, start gate 0.09 m / 0.10 m/s) and
@@ -114,7 +114,7 @@ All drone values live in `hardware.yaml` only. Refit with `./fit_throttle.sh --m
   takeoff_timeout.base_s, camera_view_buffer_frac); its own band 0.10 / identity defaults / simpler timeouts stay. `pytest tests` collects 0 (viz importorskip) → list the folders.
 - **Phase sync ON** (mission.yaml `wave.phase_sync: true`, key added 2026-12-04, tag phasesyncoff). Flown OFF 23:31–23:39 (4 circles): user saw a
   much uglier, random wave → back ON 2026-12-04 (tag phasesyncon). With it on, a lagging drone holds the others back only ~45 ms (≈ 1 cm).
-- Arena 3×3 m. **Fixed fence: x/y ±1.50 m** (controller, supervisor area, planner `inside()`; `params.ARENA_FENCE_XY_INSET_M
+- Arena 3×3 m (4×4 tried 2026-12-05 01:4x, back on request, tag arena3). **Fixed fence: x/y ±1.50 m** (controller, supervisor area, planner `inside()`; `params.ARENA_FENCE_XY_INSET_M
   = 0`), never shrunk by sigma (core.py no longer subtracts 3σ). z unchanged: 0.42…2.00 controller/planner, −0.10…2.02
   supervisor (`max_height_m: 2.22`). Supervisor lands a drone > 0.10 m outside (±1.60), disarms > 0.80 m (±2.30);
   controller drops it > 0.15 m outside (±1.65). Preflight start area = arena edge − `preflight.start_inset_x_m / _y_m`
@@ -154,6 +154,8 @@ All drone values live in `hardware.yaml` only. Refit with `./fit_throttle.sh --m
   Per-drone lift-off boost (bridge `LiftoffBoost`, hardware `drones.Dn.liftoff_boost_counts/_s/_fade_s`, default 0): +counts from
   the first throttle > 1300 after arming, held 3 s, faded 3 s. **All 0 since 2026-12-01 14h** (was 40 on markers 2/0; its fade
   caused sinks 6–8 s after lift-off).
+  **Hover-line voltage smoothing in YAML (2026-12-05, tag slowalpha):** hardware.yaml `telemetry.line_v_slow_alpha` 0.017 (per 20 Hz bridge tick ≈ 3 s; was the constant
+  `LineVoltage.SLOW_ALPHA`), plus `liftoff_v_jump_per_cell` 0.05 / `post_arm_fast_s` 6 / `post_arm_tau_s` 0.5 now written in the file. Values unchanged.
   **Low-pack offset** (2026-12-02, bridge `LowPackOffset`, hardware `drones.Dn.low_pack_below_v/_counts/_counts_per_volt`, default off;
   ON for marker 3 only: 3.85 / 45 / 170): resting per-cell reading just before arming below the threshold → constant extra throttle for
   the whole flight (latched at arming, no fade, reset on disarm); telemetry `low_pack_counts`, included in `hover_throttle_eff`. Untested in flight.
@@ -175,6 +177,10 @@ All drone values live in `hardware.yaml` only. Refit with `./fit_throttle.sh --m
   000550 D4 (3.87 V) sank to the floor 3× (27, 41, 46.9 s) at +70…+106 over its line with ±13° tilt → GEOFENCE; 000955 D3 (3.82 V) lagged the wave ~half a cycle →
   ALTITUDE_DEFICIT 0.22 m; 001516 marker 2 tag lost on the floor at arming (DEGRADED already before) → PERCEPTION_LOST; 001643 (full packs, circle) RC link drops at
   16.4 / 31.8 / 47.1 / 62.5 s = the 15.36 s AP cycle, 3rd one D3 down 1.02 s → RC_LINK_LOSS_PERSISTS; 000258 marker 4 never connected; 000856 D3 armed during ACC cal.
+  **Per-drone floor assist (2026-12-05 02:1x, tag d3assist, on request; untested in flight):** hardware.yaml `drones.Dn.floor_assist_rc` / `floor_assist_until_m`
+  (None = global +20 until 0.20 m; ranges 0–80 / 0.10–0.60). **D3 (marker 3): +40 until 0.40 m** (solo 020200/021056 hopped to 0.21 m, fell back to 0.10–0.17 m).
+  Launch → controller param `floor_assist_per_drone_json` (follows the marker through `drones:=` renumbering; logged `per-drone floor assist: ...`). D3 line kept
+  1660 + 360 (fit of 9 flights 1641 + 353 → line = need +20 = intended margin). Undo: `./tools/revert_backup.sh d3assist_021427 --apply` + rebuild.
   **Identity check** (tag liftfix): hardware executive uses `IdentityMonitor(late_alone_ok=True)`: a lone LATE riser (no early riser,
   no rise before its command) is logged as `SLOW_LIFTOFF`, not IDENTITY_MISMATCH; swaps (one early + one late), spurious rises and
   no-rise 15 s still land. Simulator unchanged. Replay: 232151 old = MISMATCH D3 at 9.4 s, new = no mismatch; 230940 unchanged.
