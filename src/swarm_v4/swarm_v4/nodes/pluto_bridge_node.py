@@ -333,7 +333,8 @@ def main(args=None):
                               'rc_age_s': None if s.rc_age_s is None else round(s.rc_age_s, 3),
                               'packets_sent': s.packets_sent, 'replies': s.replies, 'reconnects': s.reconnects,
                               'parse_errors': s.parse_errors, 'rc_rejected': s.rc_rejected,
-                              'slot_late': s.slot_late, 'send_gap_p50_ms': s.send_gap_p50_ms,
+                              'slot_late': s.slot_late, 'backlog_skips': s.backlog_skips,
+                              'send_gap_p50_ms': s.send_gap_p50_ms,
                               'send_gap_max_ms': s.send_gap_max_ms,
                               'last_error': s.last_error, 'events': s.events[-5:]} for d, s in snaps.items()}}))
             mono = time.monotonic()

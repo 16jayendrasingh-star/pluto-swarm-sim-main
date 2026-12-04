@@ -39,6 +39,8 @@ _TAKEOFF_LIFT4 = {
     'floor_push_max_rc': (0.0, 120.0, 'RC counts'),
     'floor_push_rate_rc_s': (5.0, 200.0, 'RC counts/s'),
     'full_down_windup_above_m': (0.0, 0.50, 'm'),
+    'floor_push_below_m': (0.05, 0.60, 'm'),      # 2026-12-04 tag pushA: floor push works up to this height
+    'floor_push_delay_s': (0.0, 3.0, 's'),        # ... after the drone has been stuck this long
 }
 
 SCHEMA = {
@@ -61,7 +63,7 @@ SCHEMA = {
     'takeoff': {'climb_speed_mps', 'climb_accel_mps2', 'stagger_s', 'ground_effect_rc', 'command_smoothing_s',
                 'base_offset_rc', 'relift_push_rc', 'floor_row_free_below_m', 'floor_assist_rc',
                 'floor_assist_rearm_below_m', 'floor_push_max_rc', 'floor_push_rate_rc_s', 'ground_effect_fold',
-                'full_down_windup_above_m'},
+                'full_down_windup_above_m', 'floor_push_below_m', 'floor_push_delay_s'},
     'landing': {'sink_mps', 'touchdown_sink_mps', 'slowdown_height_m', 'start_ramp_s', 'max_lead_m',
                 'touchdown_height_m', 'touchdown_speed_mps', 'touchdown_dwell_s',
                 'style', 'descent_mps', 'descent_accel_mps2', 'touchdown_after_s', 'touchdown_vz_mps',
@@ -683,7 +685,8 @@ def controller_overrides(p: dict) -> dict:
     for k, cfg_key in (('floor_assist_rearm_below_m', 'floor_assist_rearm_below_m'),
                        ('floor_push_max_rc', 'floor_push_max_rc'),
                        ('floor_push_rate_rc_s', 'floor_push_rate_rc_s'),
-                       ('full_down_windup_above_m', 'takeoff_full_down_windup_above_m')):
+                       ('full_down_windup_above_m', 'takeoff_full_down_windup_above_m'),
+                       ('floor_push_below_m', 'floor_push_below_m'), ('floor_push_delay_s', 'floor_push_delay_s')):
         if tk.get(k) is not None:
             out[cfg_key] = float(tk[k])
     if tk.get('ground_effect_fold') is not None:

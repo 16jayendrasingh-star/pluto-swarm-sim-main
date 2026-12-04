@@ -38,14 +38,15 @@ def test_flight_config_fence_is_the_geofence_and_z_is_unchanged():
     p = flight_params()
     c = Config(**PR.controller_overrides(p))
     # 2026-12-04 (tag axisturn): world turned 90 deg, long camera side = y -> fence x +-1.5 / y +-2.0 (was x +-2.0 / y +-1.5)
-    assert c.min_xyz == pytest.approx((-1.5, -2.0, 0.42)) and c.max_xyz == pytest.approx((1.5, 2.0, 2.00))
+    # 2026-12-04 tag fence15: fence x +-1.5 / y +-1.5 (3 x 3)
+    assert c.min_xyz == pytest.approx((-1.5, -1.5, 0.42)) and c.max_xyz == pytest.approx((1.5, 1.5, 2.00))
     s = SupervisorConfig(**PR.supervisor_overrides(p))
-    assert s.area == pytest.approx((-1.5, 1.5, -2.0, 2.0)) and s.z_range == pytest.approx((-0.10, 2.02))
+    assert s.area == pytest.approx((-1.5, 1.5, -1.5, 1.5)) and s.z_range == pytest.approx((-0.10, 2.02))
     pc = planner_cfg(p)
     assert pc.xy_margin() == 0.0 and pc.boundary_margin == pytest.approx(0.22)
-    for x, y in ((0.0, 1.99), (0.0, -1.99), (1.49, 0.0), (-1.49, 0.0), (1.5, 2.0)):
+    for x, y in ((0.0, 1.49), (0.0, -1.49), (1.49, 0.0), (-1.49, 0.0), (1.5, 1.5)):
         assert pc.inside(np.array([x, y, 1.0])), (x, y)
-    for x, y in ((0.0, 2.01), (-1.51, 0.0)):
+    for x, y in ((0.0, 1.51), (-1.51, 0.0)):
         assert not pc.inside(np.array([x, y, 1.0])), (x, y)
     assert not pc.inside(np.array([0.0, 0.0, 0.41])) and not pc.inside(np.array([0.0, 0.0, 2.01]))   # z: 0.42..2.00
 

@@ -907,7 +907,9 @@ class SwarmController:
                 st['v'] = min(top, st['v'] + c.floor_push_rate_rc_s * grow_dt)
         else:
             st['v'] = max(0.0, st['v'] - fade)
-            if not ok_phase or z > c.floor_push_reset_above_m or z < c.floor_push_below_m:
+            # the stuck timer survives a hop up to reset height (kept >= below + 0.15 m, tag pushA)
+            reset_z = max(c.floor_push_reset_above_m, c.floor_push_below_m + 0.15)
+            if not ok_phase or z > reset_z or z < c.floor_push_below_m:
                 st['stuck'] = None          # (low but not stuck = ramp not started / HOLD; a hop keeps the timer)
         return st['v']
 

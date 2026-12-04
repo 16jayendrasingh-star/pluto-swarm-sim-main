@@ -108,6 +108,7 @@ fi
 exec "${TRACKER_CMD[@]}" --ros --output-mode raw --long-range "${EXTRA[@]}" \
     --floor-height-hint "$CAMERA_HEIGHT" --ids "${TRACKER_IDS[@]}" \
     --marker-sizes "$MARKER_SIZE" "$MARKER_SIZE" "$MARKER_SIZE" "$MARKER_SIZE" \
-    --mount-default 0 0 0 0 0 0 "$@"
+    --mount-default 0 0 0 0 0 0 --flight-frame-config "$HW_CONFIG" \
+    --mission-config "${SWARM_PARAMS_FILE:-$REPO/src/swarm_v4/config/mission.yaml}" "$@"
 # zero lever arm on purpose: see tools/run_d455_windows.ps1 ("ambiguous 3D pose"); d455_bridge_node subtracts
 # marker.height_above_com_m (MARKER_LIFT is kept only for older notes)

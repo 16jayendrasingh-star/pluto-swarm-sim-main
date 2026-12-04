@@ -9,8 +9,8 @@ arena:
   max_height_m: 2.22             # planner ceiling [m]; controller limit 0.22 m lower, supervisor limit 0.20 m lower
 
 geofence:
-  half_x_m: 1.5                  # flight limit +-x from the centre [m] (short camera side since 2026-12-04 axisturn; was 2.0)
-  half_y_m: 2.0                  # flight limit +-y from the centre [m] (long camera side since 2026-12-04 axisturn; was 1.5)
+  half_x_m: 1.5                  # flight limit +-x from the centre [m] (2026-12-04 22:xx 3 x 3 on request, tag fence15; was 2.0)
+  half_y_m: 1.5                  # flight limit +-y from the centre [m] (2026-12-04 22:xx 3 x 3 on request, tag fence15; was 2.0)
 
 preflight:
   start_inset_x_m: 0.30          # start area: distance inside the taped floor in x [m] (was 0.0, axisturn)
@@ -115,6 +115,8 @@ takeoff:
   floor_assist_rearm_below_m: 0.10  # floor assist on again if a drone falls back below this [m]; 0 = off
   floor_push_max_rc: 80.0        # adaptive push for a drone stuck on the floor: grows to this [RC counts]; 0 = off
   floor_push_rate_rc_s: 40.0     # how fast that push grows [RC counts/s]
+  floor_push_below_m: 0.45       # the push works up to this height = through the ground-effect band [m] (was 0.15, tag pushA)
+  floor_push_delay_s: 0.3        # after the drone has been 0.15 m behind its climb for this long [s] (was 0.5)
   ground_effect_fold: true       # climbing out of ground effect takes the floor trim out of the integrator
   full_down_windup_above_m: 0.05 # above the target by this and climbing: integrator winds down at full rate [m]; 0 = off
   relift_push_rc: 40.0           # extra throttle for a drone that sank to the floor [RC counts]
@@ -162,7 +164,7 @@ perception_loss:                 # time without a camera fix
 
 failsafe:
   link_loss_hold_s: 0.30         # HOLD after this long without a drone link [s]
-  link_loss_land_s: 1.00         # land after this long without a drone link [s]
+  link_loss_land_s: 1.50         # land after this long without a drone link [s] (1.0 -> 1.5 on 2026-12-04, tag backlog: 1.0-1.3 s AP stalls)
   batt_warn_v: 3.60              # battery warning [V per cell, loaded]
   batt_land_v: 3.50              # battery landing limit [V per cell, loaded]
   thrust_margin_mps2: 0.45       # land when the vertical trim rises by this much [m/s^2]

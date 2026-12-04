@@ -158,6 +158,8 @@ DEFAULTS = {
         # 2026-12-04 (tag cleanup34; were launch argument defaults command_delay_s / max_link_round_trip_s)
         'command_delay_s': 0.06,       # assumed controller -> actuator delay the estimator / planner predict ahead by
         'max_round_trip_s': 0.15,      # slower MSP round trips -> drone not considered synchronised (clock_sync_node)
+        # 2026-12-04 (tag backlog): skip a 20 ms frame while the socket still holds more than this many bytes (0 = off)
+        'max_backlog_bytes': 0,
     },
     'rc': {
         'aux1': 1500,                  # plutocontrol default
@@ -438,6 +440,7 @@ def validate(cfg: dict, require_complete: bool = False) -> list[str]:
         _num(cfg, p, e, 0.05, 5.0)
     _num(cfg, 'rc.max_stick_counts', e, 20, 500, integer=True)
     _num(cfg, 'camera.world_axis_turn_deg', e, -180.0, 180.0)
+    _num(cfg, 'link.max_backlog_bytes', e, 0, 65536, integer=True)
     for p, lo, hi in (('link.heading_max_age_s', 0.05, 2.0), ('link.command_delay_s', 0.0, 0.5),
                       ('link.max_round_trip_s', 0.02, 2.0), ('rc.per_rad', 100.0, 5000.0),
                       ('rc.per_mps2_thrust', 10.0, 300.0), ('rc.throttle.fallback_below_hover_counts', 0.0, 300.0),

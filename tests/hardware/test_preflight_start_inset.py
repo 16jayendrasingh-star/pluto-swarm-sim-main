@@ -86,7 +86,7 @@ def test_start_area_uses_the_arena_not_the_geofence():
 def test_bench_files_fence_and_start_area(name):
     p = P.load_params(os.path.join(CFG, name))
     assert P.start_area(p) == pytest.approx((-1.2, 1.2, -1.5, 1.5))           # tag axisturn: x and y swapped
-    assert P.supervisor_overrides(p)['area'] == (-1.5, 1.5, -2.0, 2.0)
+    assert P.supervisor_overrides(p)['area'] == (-1.5, 1.5, -1.5, 1.5)          # tag fence15
 
 
 @pytest.mark.parametrize('key', ['half_x_m', 'half_y_m'])

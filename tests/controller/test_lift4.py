@@ -194,3 +194,35 @@ def test_full_down_windup_only_above_target_and_climbing():
     # only 0.03 m above (inside the 0.05 band): slow rate
     assert wind(C(takeoff_full_down_windup_above_m=0.05), 0.73, 0.2) == pytest.approx(
         wind(C(), 0.73, 0.2), rel=0.02)
+
+
+# ------------------------------------------------------------------ 2026-12-04 tag pushA: floor push through the GE band
+def test_mission_yaml_floor_push_reaches_0_45_after_0_3_s():
+    o = PR.controller_overrides(PR.load_params(os.path.join(CFG, 'mission.yaml')))
+    assert o['floor_push_below_m'] == 0.45 and o['floor_push_delay_s'] == 0.3
+
+
+def test_floor_push_helps_a_drone_stuck_at_0_3_m_and_fades_once_it_catches_up():
+    k = SwarmController(Config(floor_push_max_rc=80.0, floor_push_below_m=0.45, floor_push_delay_s=0.3))
+    out = fp(k, [(0.30, 'TAKEOFF')] * 20, ref=0.70)                 # stuck 0.40 m below its climb, in the GE band
+    assert out[2] == 0.0 and out[3] == 0.0                          # 0.3 s delay
+    assert out[13] == pytest.approx(40.0, abs=0.5)                  # +40/s after it
+    k2 = SwarmController(Config(floor_push_max_rc=80.0, floor_push_below_m=0.45, floor_push_delay_s=0.3))
+    seq = [(0.30, 'TAKEOFF')] * 15 + [(0.50, 'TAKEOFF')] * 6         # climbs above 0.45 m
+    out2 = fp(k2, seq, ref=0.70)
+    assert out2[14] > 0 and out2[20] == 0.0                         # faded within 0.5 s
+    k3 = SwarmController(Config(floor_push_max_rc=80.0, floor_push_below_m=0.45, floor_push_delay_s=0.3))
+    assert max(fp(k3, [(0.30, 'TAKEOFF')] * 20, ref=0.40)) == 0.0   # only 0.10 m behind: not stuck, no push
+
+
+def test_old_defaults_unchanged_without_the_yaml_keys():
+    c = Config()
+    assert (c.floor_push_below_m, c.floor_push_delay_s) == (0.15, 0.5)
+
+
+@pytest.mark.parametrize('text', ['floor_push_below_m: 0.9', 'floor_push_delay_s: -1'])
+def test_bad_floor_push_values_refused(tmp_path, text):
+    p = tmp_path / 'p.yaml'
+    p.write_text(f'base: {os.path.join(CFG, "mission.yaml")}\ntakeoff:\n  {text}\n')
+    with pytest.raises(ValueError):
+        PR.load_params(str(p))

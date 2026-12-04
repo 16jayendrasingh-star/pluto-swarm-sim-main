@@ -77,6 +77,6 @@ def test_summary_block(mod):
     lines = s.splitlines()
     assert len(lines) == 4
     assert lines[0].startswith('mission : mission.yaml  task line  wave 18 s  hover 1.00 m  spacing 0.75 m  circle r 0.85 m')
-    assert 'geofence x +-1.50 y +-2.00' in lines[1] and 'start area x -1.20..+1.20 y -1.50..+1.50' in lines[1]   # axisturn
+    assert 'geofence x +-1.50 y +-1.50' in lines[1] and 'start area x -1.20..+1.20 y -1.50..+1.50' in lines[1]   # axisturn
     assert lines[2] == 'drones  : D1=marker 2 (10.0.0.5)  D2=marker 3 (no ip)'
     assert lines[3] == 'camera  : d455 (local)   estimator legacy   dry_run false'

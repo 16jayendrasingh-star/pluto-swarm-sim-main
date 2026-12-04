@@ -239,8 +239,9 @@ def update_mount(args, corners_px, K, up, height, colour, source):
               f'(limits {args.min_change_cm} cm / {args.min_change_deg} deg); yaml files not changed.')
         return False
     print(f'flight (0,0) moves {moved*100:.1f} cm, yaw {dyaw:.2f} deg -> writing')
+    turn = float(cam.get('world_axis_turn_deg', 0.0))
     note = (f'{time.strftime("%Y-%m-%d %H:%M")} show_centres.py ({source}): flight (0,0) = {colour} tape centre, '
-            f'+x along the tape')
+            + (f'+x along the tape turned {turn:+g} deg (world_axis_turn_deg)' if turn else '+x along the tape'))
     write_mount([os.path.abspath(args.config)],
                 off[0], off[1], np.degrees(yaw_new), note)
     return True
