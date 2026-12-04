@@ -58,7 +58,7 @@ SCHEMA = {
                   'line_angle_deg', 'line_center_xy', 'min_circle_radius_m', 'tracking_pause_m',
                   'settle_tol_m', 'settle_speed_m_s',
                   'line', 'circle'},      # per-task sub-sections, see FORMATION_SUB
-    'wave': {'amplitude_m', 'period_s', 'wavelengths_across_formation', 'ramp_s', 'z_lead_s'},
+    'wave': {'amplitude_m', 'period_s', 'wavelengths_across_formation', 'ramp_s', 'z_lead_s', 'phase_sync'},
     'rotation': {'period_s', 'angular_velocity_radps', 'ramp_s'},
     'takeoff': {'climb_speed_mps', 'climb_accel_mps2', 'stagger_s', 'ground_effect_rc', 'command_smoothing_s',
                 'base_offset_rc', 'relift_push_rc', 'floor_row_free_below_m', 'floor_assist_rc',
@@ -407,7 +407,7 @@ def validate(data: dict, where: str = 'params'):
             elif k == 'line_center_xy':
                 if not (isinstance(v, (list, tuple)) and len(v) == 2 and all(_num(x) for x in v)):
                     raise ValueError(f'{where}: {sec}.{k} must be [x, y] in metres, got {v!r}')
-            elif k == 'recovery_hold_height':
+            elif k in ('recovery_hold_height', 'phase_sync'):   # phase_sync: wave section (tag phasesyncoff)
                 if not isinstance(v, bool):
                     raise ValueError(f'{where}: {sec}.{k} must be true or false, got {v!r}')
             elif v is None and k in ('angular_velocity_radps', 'acquisition_speed_mps', 'acquisition_accel_mps2', 'min_flying'):
@@ -618,6 +618,10 @@ def planner_overrides(p: dict) -> dict:
     _put(out, wv, 'wavelengths_across_formation', 'wave_cycles')
     _put(out, wv, 'ramp_s', 'wave_ramp_s')
     _put(out, wv, 'z_lead_s', 'wave_z_lead_s')   # 2026-12-03 (tag wavelead): height-loop lag compensation
+    if wv.get('phase_sync') is not None:      # 2026-12-04 (tag phasesyncoff): per-drone wave clock correction on/off
+        if not isinstance(wv['phase_sync'], bool):
+            raise ValueError('wave.phase_sync must be true or false')
+        out['enable_local_phase_sync'] = wv['phase_sync']
     _put(out, ro, 'period_s', 'rotation_period_s')
     if ro.get('angular_velocity_radps') is not None:  # angular velocity wins over the period
         w = float(ro['angular_velocity_radps'])

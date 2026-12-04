@@ -81,7 +81,7 @@ ros2 launch swarm_v4 hardware_mission.launch.py drones:=m3 task:=hover wave_seco
   old notes below use the OLD axes (old +x = new +y, old +y = new −x). x fence never acts in normal flight (≥ 0.5 m away; the controller's fence rows bind
   only when the 0.8 s prediction crosses it). Not flown yet: check drone positions/headings in a dry run with the tracker first.
 - **Formation files:** `mission.yaml` holds line AND circle: `formation.line` (along y since axisturn; was along x, centre (0, −0.05), spacing 0.75, start gate 0.09 m / 0.10 m/s) and
-  `formation.circle` (radius 0.85 at (0, 0), start gate 0.15 / 0.20). Wave 0.20 m / 6 s; circle rotation 28 s; max speed 0.40 (2026-12-04). For a circle,
+  `formation.circle` (radius 0.85 at (0, 0), start gate 0.15 / 0.20). Wave 0.20 m / 6 s (10 s flown once 2026-12-04 23:5x, tag wave10, reverted on request); circle rotation 28 s; max speed 0.40 (2026-12-04). For a circle,
   start the drones ON it: (±0.85, 0), (0, ±0.85) — the drone starting farthest from its slot is usually the worst wave drone. Simulation: 1–4 drones
   mission.yaml, 5–10 `sim_scaling.yaml` (`base: mission.yaml`, 8 × 8 m).
 - Preflight: drones ≥ 0.55 m apart on the floor (refuses < 0.50), inside the start area; ACC calibration runs at every launch — don't touch drones
@@ -112,6 +112,8 @@ All drone values live in `hardware.yaml` only. Refit with `./fit_throttle.sh --m
   verified identical). Launch args preflight_* / controller_max_sigma_m / rc_per_* default '' = YAML. Executive + supervisor log `effective ...` lines at
   start-up; launch prints EFFECTIVE VALUES. The simulation executive (mission/executive.py) reads only the identical keys (settle gate, settle_timeout.min_since_takeoff_s,
   takeoff_timeout.base_s, camera_view_buffer_frac); its own band 0.10 / identity defaults / simpler timeouts stay. `pytest tests` collects 0 (viz importorskip) → list the folders.
+- **Phase sync ON** (mission.yaml `wave.phase_sync: true`, key added 2026-12-04, tag phasesyncoff). Flown OFF 23:31–23:39 (4 circles): user saw a
+  much uglier, random wave → back ON 2026-12-04 (tag phasesyncon). With it on, a lagging drone holds the others back only ~45 ms (≈ 1 cm).
 - Arena 3×3 m. **Fixed fence: x/y ±1.50 m** (controller, supervisor area, planner `inside()`; `params.ARENA_FENCE_XY_INSET_M
   = 0`), never shrunk by sigma (core.py no longer subtracts 3σ). z unchanged: 0.42…2.00 controller/planner, −0.10…2.02
   supervisor (`max_height_m: 2.22`). Supervisor lands a drone > 0.10 m outside (±1.60), disarms > 0.80 m (±2.30);

@@ -95,10 +95,11 @@ formation:
 
 wave:
   amplitude_m: 0.20              # height of a crest above hover [m]
-  period_s: 6.0                  # one up-down cycle [s]
+  period_s: 6.0                  # one up-down cycle [s]; 10 s tried 2026-12-04 23:5x (tag wave10), reverted on request
   wavelengths_across_formation: 1  # number of waves over the formation [-]; whole number for a circle
   ramp_s: 3.0                    # smooth start / stop of the amplitude [s]
   z_lead_s: 0.0                  # height reference sampled this far ahead [s]; 0 = off
+  phase_sync: true               # per-drone wave clock correction (+-0.15 s); false = off (tried 2026-12-04 23:3x: looked worse)
 
 rotation:                        # circle only
   period_s: 28.0                 # one revolution [s]; 24 -> 28 (2026-12-04): 24 s + 0.20 m wave hit the 0.35 m/s limit
