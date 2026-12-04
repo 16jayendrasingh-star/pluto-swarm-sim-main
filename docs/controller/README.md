@@ -127,9 +127,9 @@ source /opt/ros/humble/setup.bash
 cd ~/swarm_ws
 # Use an environment compatible with your ROS installation.
 python3 -m pip install numpy scipy
-colcon build --symlink-install --packages-select swarm_cascaded_controller
+colcon build --symlink-install --packages-select swarm_v4
 source install/setup.bash
-ros2 launch swarm_cascaded_controller controller.launch.py
+ros2 launch swarm_v4 controller.launch.py drones:=4      # controller node alone (controller.yaml + mission.yaml)
 ```
 
 Launch the GCS estimator and planner through their *existing* launch files. For N=10 change the three packages' `drone_ids` lists consistently. You need one **real calibrated heading producer per drone**, publishing to `/swarm/<ID>/heading` in ENU radians with correct physical timestamps; the GCS Z estimation ZIP deliberately does not do this.

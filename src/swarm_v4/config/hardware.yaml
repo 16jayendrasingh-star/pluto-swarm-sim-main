@@ -141,6 +141,8 @@ link:
   send_timeout_s: 0.2
   link_ok_timeout_s: 0.25        # no reply for this long -> link_ok false (the supervisor then treats it as NO_LINK)
   heading_max_age_s: 0.30        # controller / estimator accept a drone heading this old [s]
+  command_delay_s: 0.06          # assumed controller -> actuator delay; estimator / planner predict this far ahead [s]
+  max_round_trip_s: 0.15         # a drone whose MSP round trips are slower is not considered synchronised [s]
 
 rc:                              # controller candidate [roll, pitch, yaw, throttle] -> Pluto channels
   aux1: 1500                     # plutocontrol default
@@ -237,6 +239,9 @@ camera:
   floor_tags_enabled: false      # true: refine the mount from the surveyed tags below at start-up
   floor_tag_size_m: 0.15
   floor_tags: []                 # e.g. [{id: 40, x: -1.0, y: -0.7}, {id: 41, x: 1.0, y: 0.7}]  (top edge faces +y)
+  max_age_s_d455: 0.35           # estimator: oldest camera fix it uses with the D455 tracker [s]
+  max_age_s_browser: 0.18        # ... with the browser webcam [s]
+  ready_max_age_s: 0.35          # estimator: flight-ready only with xy / z fixes younger than this [s]
 
 marker:                          # 2026-12-02 on request: marker 0 replaced by marker 4 (same drone, MAC a9:69); all tags 58 mm (was 55); camera 2.94 m (was 2.80)
   size_m: 0.058                  # black square side of the drone markers

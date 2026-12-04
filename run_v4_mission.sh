@@ -7,8 +7,8 @@
 # FLAGS (all optional)
 #   -n, --drones N       number of drones, 1..10                         (default 4). 1-4 fly config/mission.yaml (the real
 #                        3 x 3 m mission), 5-10 fly config/sim_scaling.yaml (the same with an 8 x 8 m arena)
-#       --task T         circle | line | both | comma list e.g. line,circle   (default circle)
-#       --wave S         seconds of travelling wave per formation        (default 10)
+#       --task T         circle | line | both | comma list e.g. line,circle   (default line, as on hardware)
+#       --wave S         seconds of travelling wave per formation        (default 18, as on hardware)
 #       --seed N         ground layout + noise seed                      (default 3)
 #       --speed X        simulation speed: 0.5x, 1x, 1.5x, 2x ...  (0.05x..2x)   (default 1x = real time)
 #       --viewer V       3-D viewer: gazebo | pybullet | none (default gazebo; if Gazebo Harmonic is not installed the
@@ -54,7 +54,7 @@
 # slower (achieved_real_time_factor in /swarm/plant_status) and stays valid.
 set -e
 
-DRONES=4; TASK=circle; WAVE=10.0; SEED=3; GUI=true; VIEWER=""; SPEED=""; PATHS=""; TRAIL=""; RVIZ=""; IMGV=""; FAULTS=""
+DRONES=4; TASK=line; WAVE=18.0; SEED=3; GUI=true; VIEWER=""; SPEED=""; PATHS=""; TRAIL=""; RVIZ=""; IMGV=""; FAULTS=""
 FORCE="${FORCE:-0}"
 CAMERA_MODE="${CAMERA_MODE:-rgbd}"
 EXTRA=()
@@ -65,7 +65,7 @@ need() { [ $# -ge 2 ] || die "$1 needs a value"; }
 
 if [ $# -gt 0 ] && [[ "$1" =~ ^[0-9]+$ ]]; then
   # legacy positional form: DRONES TASK WAVE SEED GUI [key:=value ...]
-  DRONES=${1:-4}; TASK=${2:-circle}; WAVE=${3:-10.0}; SEED=${4:-3}; GUI=${5:-true}
+  DRONES=${1:-4}; TASK=${2:-line}; WAVE=${3:-18.0}; SEED=${4:-3}; GUI=${5:-true}
   shift $(( $# < 5 ? $# : 5 )) || true
   EXTRA=("$@")
 else

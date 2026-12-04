@@ -40,7 +40,7 @@ from swarm_v4.swarm_size import check_drone_count
 
 
 # 2026-12-04 (tag mvyaml): the heading age limit (was HEADING_MAX_AGE_S = 0.30 here) is hardware.yaml link.heading_max_age_s;
-# the supervisor fallback offset and rc.per_rad / rc.per_mps2_thrust are in hardware.yaml too; preflight
+# camera ages, the supervisor fallback offset and rc.per_rad / rc.per_mps2_thrust are in hardware.yaml too; preflight
 # limits and controller input ages are in mission.yaml (preflight, controller_timing).
 
 HARDWARE_MAX_DRONES = 4
@@ -84,7 +84,10 @@ def _yaml_or_arg(arg: str, yaml_value) -> float:
 def hardware_timing_line(cfg: dict) -> str:
     """The hardware.yaml values the launch hands to the nodes (start-up log)."""
     return (f"hardware: link.heading_max_age_s={cfg['link']['heading_max_age_s']:g} "
-            f"rc.per_rad={cfg['rc']['per_rad']:g} "
+            f"link.command_delay_s={cfg['link']['command_delay_s']:g} link.max_round_trip_s={cfg['link']['max_round_trip_s']:g} "
+            f"camera.max_age_s_d455={cfg['camera']['max_age_s_d455']:g} "
+            f"camera.max_age_s_browser={cfg['camera']['max_age_s_browser']:g} "
+            f"camera.ready_max_age_s={cfg['camera']['ready_max_age_s']:g} rc.per_rad={cfg['rc']['per_rad']:g} "
             f"rc.per_mps2_thrust={cfg['rc']['per_mps2_thrust']:g} "
             f"rc.throttle.fallback_below_hover_counts={cfg['rc']['throttle']['fallback_below_hover_counts']:g}")
 
@@ -169,7 +172,8 @@ def _start(context):
     ids = list(cfg['drones'])
     check_drone_count(len(ids), 'hardware config drones')
     check_hardware_drone_count(len(ids))
-    lead = float(L('command_delay_s'))
+    lead = _yaml_or_arg(L('command_delay_s'), cfg['link']['command_delay_s'])
+    max_rtt = _yaml_or_arg(L('max_link_round_trip_s'), cfg['link']['max_round_trip_s'])
     estimator_choice = L('estimator').strip().lower()
     if estimator_choice not in ('auto', 'rgb', 'legacy'):
         raise ValueError(f"estimator must be 'auto', 'rgb' or 'legacy' (got {estimator_choice!r})")
@@ -192,7 +196,7 @@ def _start(context):
     rc_per_rad = _yaml_or_arg(L('rc_per_rad'), cfg['rc']['per_rad'])
     rc_per_mps2 = _yaml_or_arg(L('rc_per_mps2_thrust'), cfg['rc']['per_mps2_thrust'])
     heading_age = float(cfg['link']['heading_max_age_s'])
-    ready_age = 0.35        # camera ages stay fixed here (2026-12-04: kept out of hardware.yaml on request)
+    ready_age = float(cfg['camera']['ready_max_age_s'])
     check_arena_match(cfg, params)
     port = int(L('d455_port'))
     camera = ((f'd455 (tcp :{port})' if port > 0 else 'd455 (local)') if use_d455
@@ -239,8 +243,8 @@ def _start(context):
         # the "clock sync" exchange measures the radio link here: the bridge answers a probe only after a real
         # MSP round trip with that drone (drones have no clock of their own on this link, offset = 0)
         Node(package='swarm_v4', executable='clock_sync_node', name='swarm_clock_sync', output='screen',
-             parameters=[{**common, 'clock_resolution_s': 0.0, 'max_round_trip_s': float(L('max_link_round_trip_s')),
-                          'max_uncertainty_s': float(L('max_link_round_trip_s')) / 2.0}]),
+             parameters=[{**common, 'clock_resolution_s': 0.0, 'max_round_trip_s': max_rtt,
+                          'max_uncertainty_s': max_rtt / 2.0}]),
         # estimator:=rgb (default) = ray + marker-size range + barometer estimator built for a monocular webcam
         # (docs/RGB_ESTIMATOR.md); estimator:=legacy = the original estimator fed with a back-projected 3-D point.
         *([Node(package='swarm_v4', executable='rgb_estimator_node', name='swarm_gcs_rgb', output='screen',
@@ -258,7 +262,8 @@ def _start(context):
                              # estimator_node use_baro)
                              'use_baro': not use_d455,
                              # the Windows -> WSL hop can add 120-190 ms (live_20261119_235650: all frames 'old')
-                             'camera_max_age_s': 0.35 if use_d455 else 0.18}])]),
+                             'camera_max_age_s': float(cfg['camera']['max_age_s_d455'] if use_d455
+                                                       else cfg['camera']['max_age_s_browser'])}])]),
         Node(package='swarm_v4', executable='v4_executive_node', name='swarm_v4_executive', output='screen',
              parameters=[{**common, 'tasks': tasks, 'wave_seconds': float(L('wave_seconds')),
                           'max_seconds': float(L('max_seconds')), 'command_delay_s': lead,
@@ -348,10 +353,10 @@ def generate_launch_description():
         A('params_file', default_value='',
           description='drone / mission parameter YAML. Empty = config/mission.yaml (line and circle, 3 x 3 m floor, 1.0 m hover)'),
         A('autostart', default_value='true', description='start the mission as soon as every component is ready'),
-        A('command_delay_s', default_value='0.06',
-          description='assumed controller -> actuator delay the estimator predicts ahead by (MEASURE on the link)'),
-        A('max_link_round_trip_s', default_value='0.15',
-          description='a drone whose MSP round trips are slower than this is not considered synchronised'),
+        A('command_delay_s', default_value='',
+          description="override; '' = hardware.yaml link.command_delay_s (0.06): controller -> actuator delay predicted ahead"),
+        A('max_link_round_trip_s', default_value='',
+          description="override; '' = hardware.yaml link.max_round_trip_s (0.15): slower MSP round trips = not synchronised"),
         A('preflight_max_sigma_m', default_value='',
           description="override; '' = mission.yaml preflight.max_sigma_m (0.06)"),
         A('preflight_ground_tol_m', default_value='',

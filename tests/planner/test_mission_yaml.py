@@ -43,11 +43,12 @@ def test_mission_yaml_equals_the_baseline_of_each_task(task, name, moved):
     plain = lambda d: json.loads(json.dumps(d, default=lambda a: a.tolist()))
     lift4 = {'floor_assist_rearm_below_m': 0.10, 'floor_push_max_rc': 80.0, 'floor_push_rate_rc_s': 40.0,
              'ground_effect_fold': True, 'takeoff_full_down_windup_above_m': 0.05}   # 2026-12-03 tag lift4 (added on request)
+    lift4['max_vel'] = 0.40      # 2026-12-04 tag vmax40 (on request): flight.max_speed_mps 0.35 -> 0.40
     assert plain(P.controller_overrides(p)) == {**ref['controller'], **lift4} and plain(P.supervisor_overrides(p)) == ref['supervisor']
     pc = planner_cfg('mission.yaml')
     now = plain({f.name: getattr(pc, f.name) for f in dataclasses.fields(pc)})
     new = {'circle_center_xy': [0.0, 0.0], 'circle_settle_tol_m': 0.15, 'circle_settle_speed_m_s': 0.20}
-    rot28 = {'rotation_period_s': 28.0}      # 2026-12-04 tag rot28 (on request): 24 s + 0.20 m wave hit the speed limit
+    rot28 = {'rotation_period_s': 28.0, 'velocity_max': 0.40}   # + tag vmax40      # 2026-12-04 tag rot28 (on request): 24 s + 0.20 m wave hit the speed limit
     assert now == {**ref['planner'], **new, **moved, **rot28}
     assert pc.start_gate(task) == (ref['planner']['settle_tol_m'], ref['planner']['settle_speed_m_s'])
 

@@ -155,6 +155,9 @@ DEFAULTS = {
         # 2026-12-04 (tag mvyaml; was HEADING_MAX_AGE_S in hardware_mission.launch.py): the drone heading arrives over
         # Wi-Fi MSP irregularly (stamps up to 130 ms p99); controller / estimator accept a heading this old
         'heading_max_age_s': 0.30,
+        # 2026-12-04 (tag cleanup34; were launch argument defaults command_delay_s / max_link_round_trip_s)
+        'command_delay_s': 0.06,       # assumed controller -> actuator delay the estimator / planner predict ahead by
+        'max_round_trip_s': 0.15,      # slower MSP round trips -> drone not considered synchronised (clock_sync_node)
     },
     'rc': {
         'aux1': 1500,                  # plutocontrol default
@@ -259,6 +262,10 @@ DEFAULTS = {
         'floor_tags_enabled': False,   # refine the mount from surveyed floor tags at start-up
         'floor_tag_size_m': 0.15,
         'floor_tags': [],              # [{id: 40, x: 1.0, y: 0.8}, ...]
+        # 2026-12-04 (tag mvyaml; were literals in hardware_mission.launch.py)
+        'max_age_s_d455': 0.35,        # estimator: oldest camera fix it uses, D455 tracker [s]
+        'max_age_s_browser': 0.18,     # ... browser webcam [s]
+        'ready_max_age_s': 0.35,       # estimator: flight-ready only with an xy / z fix younger than this [s]
     },
     'marker': {
         'size_m': 0.06,                # black square side
@@ -427,8 +434,11 @@ def validate(cfg: dict, require_complete: bool = False) -> list[str]:
     for p in ('rc.roll_gain', 'rc.pitch_gain', 'rc.yaw_gain'):
         _num(cfg, p, e, 0.05, 5.0)
     _num(cfg, 'rc.max_stick_counts', e, 20, 500, integer=True)
-    for p, lo, hi in (('link.heading_max_age_s', 0.05, 2.0), ('rc.per_rad', 100.0, 5000.0),
-                      ('rc.per_mps2_thrust', 10.0, 300.0), ('rc.throttle.fallback_below_hover_counts', 0.0, 300.0)):
+    for p, lo, hi in (('link.heading_max_age_s', 0.05, 2.0), ('link.command_delay_s', 0.0, 0.5),
+                      ('link.max_round_trip_s', 0.02, 2.0), ('rc.per_rad', 100.0, 5000.0),
+                      ('rc.per_mps2_thrust', 10.0, 300.0), ('rc.throttle.fallback_below_hover_counts', 0.0, 300.0),
+                      ('camera.max_age_s_d455', 0.02, 2.0), ('camera.max_age_s_browser', 0.02, 2.0),
+                      ('camera.ready_max_age_s', 0.02, 2.0)):
         _num(cfg, p, e, lo, hi)
     thr = cfg['rc']['throttle']
     if thr['mode'] not in ('althold_rate', 'direct'):

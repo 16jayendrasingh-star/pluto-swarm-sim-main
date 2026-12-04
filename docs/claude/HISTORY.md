@@ -241,3 +241,61 @@ Read on demand (CLAUDE.md is the short, always-loaded summary). Newest at the bo
 - 2026-12-04 01:3x Log analysis live_20261204_012756 (no change): first completed circle + 30 s wave on mission.yaml; per-drone accuracy in CLAUDE.md issue 23.
 - 2026-12-04 01:5x (tag mvyaml_014119, branch temp) On request: flight-relevant literals moved to YAML (mission.yaml mission_timing / controller_timing / preflight keys; hardware.yaml link/camera/rc keys), defaults = old literals; launch node parameters compared old vs new: identical (4 launch variants); effective-params dump: old sections identical, 3 new sections. New tests/test_mission_timing.py (22). Undo: ./tools/revert_backup.sh mvyaml_014119 --apply, delete tests/test_mission_timing.py, rebuild.
 - 2026-12-04 02:0x (tag camrevert_014951) On request: the three camera keys (camera.max_age_s_d455 / _browser / ready_max_age_s) taken back out of hardware.yaml; launch uses the literals 0.35 / 0.18 / 0.35 again (camera stream itself was never changed). Undo: ./tools/revert_backup.sh camrevert_014951 --apply, rebuild.
+- 2026-12-04 03:3x (tag camagain_033240) On request: the three camera age keys put back into hardware.yaml (same values 0.35/0.18/0.35; camera mount values from the 03:09 tape calibration kept); node parameters identical. Local only, not pushed. Undo: ./tools/revert_backup.sh camagain_033240 --apply, rebuild.
+- 2026-12-04 03:4x Log analysis live_20261204_033525 (no change): D3 line too high (60-110 under it, still climbing) -> lost by camera -> swarm land; speed-limit holds at 4.4 s into WAVE with 28 s rotation. CLAUDE.md issue 24.
+- 2026-12-04 03:5x Hardware fact (user): D3 motor replaced just before live_20261204_033525; D3 line (1660 + 360) now too high; refit from new-motor flights only.
+- 2026-12-04 03:4x (tag vmax40_034017) On request: mission.yaml flight.max_speed_mps 0.35 -> 0.40 (planner velocity_max + controller max_vel), nothing else. Reason: speed-limit holds 0.352 at 4.4 s into the circle wave (033525). Local only. Undo: ./tools/revert_backup.sh vmax40_034017 --apply, rebuild.
+
+### Archived Commands notes (moved out of CLAUDE.md 2026-12-04, tag cleandocs; file names are the OLD ones)
+## Commands (give these to the user)
+```bash
+cd <repo> && source /opt/ros/jazzy/setup.bash && source install/setup.bash && export ROS_DOMAIN_ID=42
+./run_d455_tracker.sh                          # T1 camera (first)
+./kill.sh                                      # T2 emergency disarm (motors stop, drone falls)
+ros2 launch swarm_v4 hardware_mission.launch.py drones:=D1,D2 vision:=d455 d455_port:=0 dry_run:=false \
+  task:=hover wave_seconds:=60 max_seconds:=110 \
+  hardware_config:=$PWD/src/swarm_v4/config/<hardware_file>.yaml \
+  params_file:=$PWD/src/swarm_v4/config/drone_params_d1_1m.yaml       # T3 mission; task:=line|circle (wave_seconds 15)
+./operator.sh land        # gentle land of all drones (needs ROS_DOMAIN_ID=42 exported)
+./battery.sh              # battery of all drones, parallel, ~0.2 s (only when no mission runs; --scan = old subnet scan)
+```
+- **Launch defaults (2026-12-04, tag launchdef):** no arguments = `vision:=d455 d455_port:=0` (tracker on this PC, estimator legacy), `task:=line`,
+  wave 18 s, `mission.yaml`, `hardware.yaml`, link schedule free, **dry_run true** → a live flight needs only `... hardware_mission.launch.py drones:=4 dry_run:=false`.
+  Prints a START-UP SUMMARY block; refuses > 4 drones, tasks other than line/circle/hover/line,circle/circle,line (`both` gone), and an arena in hardware.yaml
+  differing > 1 cm from the params file. `vision:=browser` still uses the rgb estimator (`estimator:=auto`).
+  Old pitfall (before 2026-12-04): a lost `\` continuation ran `task:=circle`, wave 10 s, browser camera, dry_run true. Params default since 2026-12-03 = `config/mission.yaml` (hover 1.0 m, current gains and take-off fixes);
+  before it was `drone_params_hardware.yaml` (0.85 m, OLD soft z gains) → leap to ~1.1 m, dip to ~0.4 m (live_20261201_122623). Give users one-line commands.
+- **Downwash tests (2026-12-01):** `params_file:=$PWD/src/swarm_v4/config/drone_params_linex_1m.yaml` = same as d1_1m but
+  hover 1.00 m and LINE along world x (centre (0, −0.05), spacing 0.75; edit `spacing_m` there), **fence x ±2.0 / y ±1.5 (`geofence` section), arena = taped 3 × 3 m,
+  preflight start area x ±1.50 / y ±1.20** (2026-12-03; was arena x 4.0 → start x ±1.70). Camera sees x only ≈ −1.56…+2.04 at 1.0 m. Separation unchanged.
+  **Wave (linex + circle files, 2026-12-03 04:0x tag wave20): amplitude 0.20 m (planned 0.80–1.20), period 6 s, `wave.z_lead_s: 0`**
+  (8 s + lead 0.25 (tag wavelead) gave no gain; the lead code stays, `PlannerConfig.wave_z_lead_s`, default 0). Camera check passes
+  (line; circle r 0.85 has ~8 cm margin at 1.20 m). `wave_seconds:=18` = 3 cycles. **Flown 041437 (line, measured vs the recorded
+  reference): m2 96 %, m3 88 %, m1 86 % of 0.20 (17–19 cm real), lag −0.1…+0.2 s (no real lag); m4 59 %, error up to 26 cm.**
+  For a CIRCLE use `drone_params_circle_1m.yaml` (loosened wave start gate); the linex file sat 26 s in ACQUIRE (042132).
+  **052000 = best LINE + WAVE so far** (packs 3.95–4.0 V, no faults): follow 65–79 %, wave 74–97 %, z RMS 3–5 cm, 96–100 % of the time
+  within 10 cm (3D), lag ≈ 0. **051649 first full 4-drone CIRCLE + WAVE** (full packs, no faults): wave only 40–73 %, z RMS 9–11 cm,
+  drones 0.10–0.34 s (2–8 cm) behind on the rotation, m1 6.5 cm inside the radius → circle tracking is the weaker task.
+- **Circle test bench (2026-12-02):** `params_file:=$PWD/src/swarm_v4/config/drone_params_circle_1m.yaml task:=circle` = copy of the linex
+  file (same failsafes, fence x ±2.0 / y ±1.5, hover 1.00, wave 0.15) with radius **0.85 m** (06:3x, was 0.75) at centre (0, 0);
+  start drones ON the circle at (±0.85, 0), (0, ±0.85). **Start placement matters (06:3x, 7 circle runs):** the planner turns the circle to fit the
+  starts, so any orientation is fine, but the drone starting farthest from its slot (wrong radius, e.g. 1.04 or 1.25 m, or uneven 90° spacing) was
+  the worst wave drone in 5 of 6 runs; corr(start→slot distance, wave z/xy error) 0.49/0.57. Aim ≤ 0.10 m: radius 0.85, 90° apart. Wave error by
+  circle side: +y worst (|z| 7.8 cm), −y best (5.4) = the known −y→+y airflow (issue 8). Marker only ~0.08 m inside the camera y edge at the wave top.
+  **Wave start gate loosened here only** (06:4x, tag gate): `formation.settle_tol_m 0.15`, `settle_speed_m_s 0.20` (new params keys;
+  default 0.09 / 0.10, dwell 0.5 s). 063443 never started the circle with the default (all 4 inside together 0 %; 0.15/0.20 → 45 %).
+- **`config/mission.yaml` (2026-12-03) = linex + circle files merged** for task line / circle / line,circle; DEFAULT of `hardware_mission.launch.py`
+  (on PC `kridega` the default is the INSTALLED copy → rebuild after editing, or pass `params_file:=$PWD/src/...`); the simulation stays on `drone_params.yaml` (user decision 2026-12-03); the two old files still exist. Same values; `formation.line` (axis, center_xy, start_gate 0.09 m / 0.10 m/s) and
+  `formation.circle` (radius_m 0.85, center_xy, start_gate 0.15 / 0.20) → PlannerConfig `circle_settle_*`, `circle_center_xy`, `start_gate(task)`. Old flat keys
+  still work (same value in both = error). `_fixed_line` without an angle is now along x (was y). Offline sim: all 3 task settings COMPLETED.
+  **Flown: 213417 4-drone LINE + WAVE 18 s COMPLETED** (no in-flight faults; take-off 25 s, SLOW_LIFTOFF logged). Circle with this file not flown yet.
+- `drones:=` must be consecutive from D1 → to fly a subset, use a config that puts those drones in D1..Dn:
+  **Files named `m0` now fly marker 4** (tag 0 replaced by 4 on the same drone, 2026-12-02; names kept).
+  solo: `hardware_m0_alone` (marker 4), `hardware_d2_alone` (marker 1), `hardware_d3_alone` (marker 3);
+  pairs: `hardware_m2_m3` (D1=m2, D2=m3), `hardware_m2_m0` (D1=m2, D2=m0), `hardware_m1_m0` (D1=m1, D2=m0), `hardware_m1_m3`, `hardware_m0_m3` (D1=m0, D2=m3); trios `hardware_3drone_m0` (m2,m1,m0), `hardware_m1_m0_m3` (D1=m1, D2=m0, D3=m3); all four `hardware.yaml`.
+- Preflight: drones ≥ 0.55 m apart on the floor (refuses < 0.50), inside the start area; ACC calibration runs at
+  every launch — don't touch drones until `ACC_CAL DONE`; `ACC_CALIBRATION_FAILED ... armed` = drone was still armed.
+  (Was paused 04:55–05:54 on 2026-12-01 in the m2_m3 / m2_m3_m0 / m2_m0 files; re-enabled — now ON in every file.)
+
+
+- 2026-12-04 03:5x (tags cleandocs_034605 + cleanup34_035303) On request (cleanup 1/3/4): docs (README, RUN_GUIDE, HARDWARE_INTERFACE, FAILSAFE_SUPERVISOR, controller README, CLAUDE.md Commands) no longer reference the deleted config files (old Commands notes archived above); hardware.yaml link.command_delay_s 0.06 / link.max_round_trip_s 0.15 (launch args default ''), node parameters identical; controller.launch.py gets drones / params_file args; simulator defaults line / 18 s (launch + run_v4_mission.sh). 2 source-check tests updated for mission_timing. Undo: ./tools/revert_backup.sh cleanup34_035303 --apply (+ cleandocs_034605), rebuild.

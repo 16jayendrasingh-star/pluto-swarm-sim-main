@@ -52,7 +52,8 @@ def test_mission_yaml_holds_the_old_literals():
 def test_hardware_defaults_equal_the_old_launch_literals():
     for cfg in (build_config({'drones': {'D1': {}}}), load_hardware_config(os.path.join(CFG, 'hardware.yaml'))):
         assert cfg['link']['heading_max_age_s'] == 0.30
-        assert not {'max_age_s_d455', 'max_age_s_browser', 'ready_max_age_s'} & set(cfg['camera'])   # camera untouched
+        assert cfg['camera']['max_age_s_d455'] == 0.35 and cfg['camera']['max_age_s_browser'] == 0.18
+        assert cfg['camera']['ready_max_age_s'] == 0.35
         assert cfg['rc']['per_rad'] == 1000.0 and cfg['rc']['per_mps2_thrust'] == 75.0
         assert cfg['rc']['throttle']['fallback_below_hover_counts'] == 60.0
 
@@ -77,7 +78,7 @@ def test_bad_values_are_refused(tmp_path, text):
 
 
 @pytest.mark.parametrize('key,val', [('link.heading_max_age_s', 5.0), ('rc.per_rad', 10.0), ('rc.per_mps2_thrust', 0),
-                                     ('rc.throttle.fallback_below_hover_counts', -5)])
+                                     ('camera.max_age_s_d455', 0.0), ('rc.throttle.fallback_below_hover_counts', -5)])
 def test_bad_hardware_values_are_refused(key, val):
     data = {'drones': {'D1': {}}}
     node = data
@@ -157,3 +158,53 @@ def test_launch_hands_the_yaml_values_to_the_nodes(tmp_path, monkeypatch):
     # an explicit launch argument still overrides the YAML
     nodes = _launch_nodes(None, rc_per_rad='1200')
     assert nodes['controller_node']['rc_per_rad'] == 1200.0 and nodes['v4_supervisor_node']['rc_per_rad'] == 1200.0
+
+
+# ----------------------------------------------------------------------------------------------- 2026-12-04 tag cleanup34
+def test_link_delay_and_round_trip_from_hardware_yaml(monkeypatch):
+    for cfg in (build_config({'drones': {'D1': {}}}), load_hardware_config(os.path.join(CFG, 'hardware.yaml'))):
+        assert cfg['link']['command_delay_s'] == 0.06 and cfg['link']['max_round_trip_s'] == 0.15
+    monkeypatch.delenv('SWARM_HARDWARE_DRONES', raising=False)
+    nodes = _launch_nodes()
+    assert nodes['clock_sync_node']['max_round_trip_s'] == 0.15 and nodes['clock_sync_node']['max_uncertainty_s'] == 0.075
+    for k in ('controller_node', 'v4_executive_node', 'v4_supervisor_node', 'estimator_node'):
+        assert nodes[k]['command_delay_s'] == 0.06
+    nodes = _launch_nodes(None, command_delay_s='0.08', max_link_round_trip_s='0.2')       # overrides still work
+    assert nodes['controller_node']['command_delay_s'] == 0.08 and nodes['clock_sync_node']['max_round_trip_s'] == 0.2
+
+
+def _launch_defaults(name):
+    pytest.importorskip('launch_ros')
+    import importlib.util
+    from launch.actions import DeclareLaunchArgument
+    path = os.path.join(SRC, 'launch', name)
+    loader = importlib.machinery.SourceFileLoader('defaults_' + name.replace('.', '_'), path)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(mod)
+    return mod, {a.name: ''.join(getattr(t, 'text', '') for t in (a.default_value or []))
+                 for a in mod.generate_launch_description().entities if isinstance(a, DeclareLaunchArgument)}
+
+
+def test_simulation_defaults_match_hardware():
+    _, d = _launch_defaults('v4_mission.launch.py')
+    assert d['task'] == 'line' and float(d['wave_seconds']) == 18.0
+    sh = open(os.path.join(HERE, '..', 'run_v4_mission.sh'), encoding='utf-8').read()
+    assert 'TASK=line; WAVE=18.0' in sh
+
+
+def test_controller_launch_builds_drone_list_and_params_file():
+    from launch import LaunchContext
+    mod, d = _launch_defaults('controller.launch.py')
+    assert d == {'drones': '4', 'params_file': ''}
+    ctx = LaunchContext()
+    ctx.launch_configurations.update({'drones': '2', 'params_file': ''})
+    mod.get_package_share_directory = lambda name: SRC          # source tree instead of the install
+    (node,) = mod._start(ctx)
+    assert any(type(p).__name__ == 'ParameterFile' for p in node._Node__parameters)     # controller.yaml
+    extra = [p for p in node._Node__parameters if isinstance(p, dict)][0]
+    keys = {(''.join(getattr(t, 'text', str(t)) for t in k) if isinstance(k, (list, tuple)) else k): v
+            for k, v in extra.items()}
+    ids = keys['drone_ids']
+    flat = [''.join(getattr(t, 'text', '') for t in x) if isinstance(x, (list, tuple)) else getattr(x, 'text', x)
+            for x in ids]
+    assert [str(x).split('\n')[0] for x in flat] == ['D1', 'D2']      # launch YAML-encodes list items

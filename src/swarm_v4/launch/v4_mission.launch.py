@@ -190,8 +190,8 @@ def generate_launch_description():
         A('trail_len', default_value='150', description='how many path segments each trail keeps (PyBullet window)'),
         A('path_markers', default_value='',
           description='publish /swarm/viz/paths (desired vs actual) for RViz. Empty = on when rviz:=true'),
-        A('task', default_value='circle', description='circle | line | both (circle then line) | comma list'),
-        A('wave_seconds', default_value='10.0', description='travelling-wave duration per formation'),
+        A('task', default_value='line', description='line (default, as on hardware) | circle | both (circle then line) | comma list'),
+        A('wave_seconds', default_value='18.0', description='travelling-wave duration per formation (18 s = 3 cycles, as on hardware)'),
         A('params_file', default_value='',
           description='drone/mission parameter YAML (speeds, wave amplitude/period/wavelength, rotation, takeoff, '
                       'landing, PID). Empty = env SWARM_PARAMS_FILE, else config/mission.yaml for 1-4 drones and '

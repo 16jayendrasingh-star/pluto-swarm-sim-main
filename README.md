@@ -219,11 +219,9 @@ cd pluto-swarm-sim && source /opt/ros/jazzy/setup.bash && source install/setup.b
 ./kill.sh
 
 # T3 — mission
-ros2 launch swarm_v4 hardware_mission.launch.py drones:=D1,D2 vision:=d455 d455_port:=0 dry_run:=false \
-  task:=hover wave_seconds:=60 max_seconds:=110 \
-  hardware_config:=$PWD/src/swarm_v4/config/hardware.yaml \
-  params_file:=$PWD/src/swarm_v4/config/drone_params_d1_1m.yaml
-#   task:=hover | circle | line | both     (formations: wave_seconds:=15)
+ros2 launch swarm_v4 hardware_mission.launch.py drones:=4 dry_run:=false
+#   defaults: D455 tracker on this PC, task line, 18 s wave, config/mission.yaml + config/hardware.yaml
+#   task:=circle wave_seconds:=30 | task:=hover wave_seconds:=60 | task:=line,circle
 ```
 
 While it flies:
@@ -235,17 +233,16 @@ While it flies:
 
 ### Choosing which drones fly
 
-Drones are identified by their **ArUco marker** (and MAC); slot names `D1..Dn` in a config must be consecutive, so
-to fly a subset pick a config that puts those drones first:
+Drones are identified by their **ArUco marker** (and MAC). All of them live in ONE file, `config/hardware.yaml`;
+`drones:=` picks who flies (1–4 on hardware):
 
-| Config (`src/swarm_v4/config/`) | Drones |
+| `drones:=` | Flies |
 |:---|:---|
-| `hardware.yaml` | all four |
-| `hardware_3drone_m0.yaml`, `hardware_m2_m3_m0.yaml` | three |
-| `hardware_m2_m3.yaml`, `hardware_m1_m3.yaml` | pairs |
-| `hardware_m0_alone.yaml`, `hardware_d2_alone.yaml`, `hardware_d3_alone.yaml` | one drone (marker 0 / 1 / 3) |
+| `4` | the first four drones of hardware.yaml (D1..D4) |
+| `D1,D2` | those slots |
+| `m2,m3` | the drones with markers 2 and 3 (renumbered D1, D2 for this run) |
 
-Per-drone values (IP, marker, yaw offset, trims, hover-throttle line) must match in every file that contains that marker.
+A single drone flies `task:=hover` (line / circle need a formation).
 
 ### Hardware helper scripts
 
@@ -441,12 +438,9 @@ than `touchdown_speed_mps`, then disarm.
 
 | File | Used by | Contents |
 |:---|:---|:---|
-| `src/swarm_v4/config/drone_params.yaml` | simulation (old default) | flight limits, formation, wave, rotation, take-off, landing, PID, failsafe |
-| `src/swarm_v4/config/mission.yaml` | hardware and 1–4 drone simulation (default) | line + circle in one file, 3 × 3 m floor, hover 1.0 m |
+| `src/swarm_v4/config/mission.yaml` | hardware and 1–4 drone simulation (default) | line + circle in one file, 3 × 3 m floor, hover 1.0 m, flight limits, take-off, PID, failsafe, mission_timing, controller_timing |
 | `src/swarm_v4/config/sim_scaling.yaml` | 5–10 drone simulation (default) | `base: mission.yaml` with an 8 × 8 m arena |
-| `src/swarm_v4/config/drone_params_hardware.yaml` | hardware (old default) | same schema, small-arena values |
-| `src/swarm_v4/config/drone_params_d1_1m.yaml` | hardware (current flights) | 3 × 3 m arena, hover 1.0 m, z ceiling 2.0 m, soft z gains, take-off smoothing |
-| `src/swarm_v4/config/hardware*.yaml` | hardware | drone IPs/markers/yaw offsets/trims/hover-throttle lines, camera, arena, RC maps |
+| `src/swarm_v4/config/hardware.yaml` | hardware | drone IPs/markers/yaw offsets/trims/hover-throttle lines, camera, arena, RC maps, link |
 | `src/swarm_v4/config/controller.yaml` | both | controller defaults |
 | `scenarios/*.json` | simulation | fault scenarios |
 
@@ -454,7 +448,7 @@ than `touchdown_speed_mps`, then disarm.
 * **Strict validation**: misspelled keys or inconsistent values (e.g. a wave faster than `max_speed_mps`) fail at startup.
 * **Override**: `params_file:=/path/to/my_params.yaml` or `export SWARM_PARAMS_FILE=/path/to/my_params.yaml`.
 
-### Key sections (`drone_params.yaml`, simulation values)
+### Key sections (example values; the current ones are in `mission.yaml`)
 
 ```yaml
 flight:
@@ -560,7 +554,7 @@ pluto-swarm-sim/
 │   ├── launch/
 │   │   ├── v4_mission.launch.py         # simulation
 │   │   └── hardware_mission.launch.py   # real drones
-│   ├── config/                    # drone_params*.yaml, hardware*.yaml, controller.yaml, D455 calibration
+│   ├── config/                    # mission.yaml, sim_scaling.yaml, hardware.yaml, controller.yaml, D455 calibration
 │   ├── rviz/, models/pluto_1_2/   # RViz layout, Pluto meshes/URDF
 │   └── swarm_v4/
 │       ├── params.py, run_options.py, sim_pacing.py, swarm_size.py

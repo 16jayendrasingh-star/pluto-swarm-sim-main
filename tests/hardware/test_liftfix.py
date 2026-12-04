@@ -59,7 +59,11 @@ def test_marker_that_never_rises_still_fails_after_no_rise_limit():
 
 def test_executive_node_uses_late_alone_ok():
     src = open(os.path.join(HERE, '..', '..', 'src', 'swarm_v4', 'swarm_v4', 'nodes', 'v4_executive_node.py')).read()
-    assert 'late_alone_ok=True' in src and "'SLOW_LIFTOFF'" in src
+    # 2026-12-04 (tag mvyaml): late_alone_ok comes from mission.yaml mission_timing.takeoff_identity (true)
+    assert "late_alone_ok=ti['late_alone_ok']" in src and "'SLOW_LIFTOFF'" in src
+    from swarm_v4 import params as P
+    p = P.load_params(os.path.join(HERE, '..', '..', 'src', 'swarm_v4', 'config', 'mission.yaml'))
+    assert P.mission_timing(p)['takeoff_identity']['late_alone_ok'] is True
 
 
 def fa(z_seq, phases, dt=0.1, add=20.0):
