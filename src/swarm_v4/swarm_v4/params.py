@@ -63,7 +63,9 @@ SCHEMA = {
                 'floor_assist_rearm_below_m', 'floor_push_max_rc', 'floor_push_rate_rc_s', 'ground_effect_fold',
                 'full_down_windup_above_m'},
     'landing': {'sink_mps', 'touchdown_sink_mps', 'slowdown_height_m', 'start_ramp_s', 'max_lead_m',
-                'touchdown_height_m', 'touchdown_speed_mps', 'touchdown_dwell_s'},
+                'touchdown_height_m', 'touchdown_speed_mps', 'touchdown_dwell_s',
+                'style', 'descent_mps', 'descent_accel_mps2', 'touchdown_after_s', 'touchdown_vz_mps',
+                'touchdown_max_height_m', 'timeout_s'},     # 2026-12-04 tag fwland: firmware-style landing
     'pid': {'pos_kp', 'pos_ki', 'vel_kp', 'vel_ki', 'vel_kd', 'derivative_filter_tau_s', 'outer_hz',
             'int_accel_limit_xy', 'int_accel_limit_z', 'yaw_kp', 'yaw_rate_max_radps', 'sink_catch_kv'},
     'perception_loss': {'coast_s', 'hold_gap_s', 'lost_gap_s', 'hold_timeout_s'},
@@ -148,6 +150,16 @@ CONTROLLER_TIMING_SPEC = {
     'max_reference_age_s': (0.12, 0.02, 1.0),
     'compute_deadline_s': (0.035, 0.005, 0.2),
     'require_source_ages': (False, None),
+}
+# 2026-12-04 (tag fwland): firmware-style landing keys -> (default, min, max); style is 'profile' | 'firmware'
+LANDING_FW_SPEC = {
+    'style': ('firmware', None),       # default since 2026-12-04 (tag fwdefault)
+    'descent_mps': (0.50, 0.05, 1.0),
+    'descent_accel_mps2': (1.5, 0.1, 5.0),
+    'touchdown_after_s': (2.0, 0.0, 10.0),
+    'touchdown_vz_mps': (-0.08, -0.5, 0.2),
+    'touchdown_max_height_m': (0.15, 0.03, 0.5),
+    'timeout_s': (30.0, 5.0, 120.0),
 }
 PREFLIGHT_VALUES_SPEC = {
     'max_sigma_m': (0.06, 0.005, 0.30),
@@ -361,6 +373,12 @@ def validate(data: dict, where: str = 'params'):
                 sp = MISSION_TIMING_SPEC[k]
                 (_spec_resolve(sp, v, f'{where}: mission_timing.{k}') if isinstance(sp, dict)
                  else _spec_value(sp, v, f'{where}: mission_timing.{k}'))
+            elif sec == 'landing' and k in LANDING_FW_SPEC:
+                if k == 'style':
+                    if v not in ('profile', 'firmware'):
+                        raise ValueError(f"{where}: landing.style must be 'profile' or 'firmware', got {v!r}")
+                else:
+                    _spec_value(LANDING_FW_SPEC[k], v, f'{where}: landing.{k}')
             elif sec == 'controller_timing':
                 _spec_value(CONTROLLER_TIMING_SPEC[k], v, f'{where}: controller_timing.{k}')
             elif sec == 'preflight' and k in PREFLIGHT_VALUES_SPEC:
@@ -694,6 +712,12 @@ def supervisor_overrides(p: dict) -> dict:
     _put(out, la, 'touchdown_height_m', 'touchdown_z_m')
     _put(out, la, 'touchdown_speed_mps', 'touchdown_speed_mps')
     _put(out, la, 'touchdown_dwell_s', 'touchdown_dwell_s')
+    for k, attr in (('descent_mps', 'land_fw_descent_mps'), ('descent_accel_mps2', 'land_fw_accel_mps2'),
+                    ('touchdown_after_s', 'land_fw_touchdown_after_s'), ('touchdown_vz_mps', 'land_fw_touchdown_vz_mps'),
+                    ('touchdown_max_height_m', 'land_fw_touchdown_max_z_m'), ('timeout_s', 'land_fw_timeout_s')):
+        _put(out, la, k, attr)
+    if la.get('style') is not None:
+        out['land_style'] = str(la['style'])
     for k in ('coast_s', 'hold_gap_s', 'lost_gap_s', 'hold_timeout_s'):
         _put(out, pl, k, k)
     fs = p.get('failsafe', {}) or {}

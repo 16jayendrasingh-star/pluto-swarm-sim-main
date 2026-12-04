@@ -989,6 +989,18 @@ def process(args, incoming, outgoing, stop, log, comparison=None, localization=N
             outgoing.put(None)
 
 
+# 2026-12-04 (tag uptime, on request): tracker uptime on the console line and the window. It stops publishing to ROS after
+# ~23-30 min, so past UPTIME_WARN_S it says RESTART TRACKER.
+UPTIME_WARN_S = 20 * 60
+
+
+def uptime_text(seconds):
+    m, s = divmod(int(max(0.0, seconds)), 60)
+    h, m = divmod(m, 60)
+    up = f'up {h}:{m:02d}:{s:02d}' if h else f'up {m:02d}:{s:02d}'
+    return up + (' RESTART TRACKER' if seconds >= UPTIME_WARN_S else '')
+
+
 def panel(image, event, health, drops, processing_fps):
     if image is None:
         image = np.zeros((480,640,3),np.uint8)
@@ -1242,7 +1254,7 @@ def run(args, on_telemetry=None, *, localization=None):
             if now-last_print>=2:
                 state = event['calibration'] if event else 'WORLD INVALID'
                 detail = event.get('calibration_detail','') if event else ''
-                print(f"{health} | {state} | {fps:.1f} processed FPS | {detail}",file=sys.stderr)
+                print(f"{health} | {state} | {fps:.1f} processed FPS | {uptime_text(now-started)} | {detail}",file=sys.stderr)
                 log.info('UI health=%s state=%s processed_fps=%.2f dropped_diagnostics=%d',health,state,fps,diagnostic.dropped)
                 last_print = now
             if comparison is not None:
@@ -1254,11 +1266,11 @@ def run(args, on_telemetry=None, *, localization=None):
                     headless_trial_started = True
             if not args.headless:
                 if comparison is not None:
-                    view = comparison.panel(image,event,health,fps,now)
+                    view = comparison.panel(image,event,f'{health} | {uptime_text(now-started)}',fps,now)
                 elif localization is not None:
-                    view = localization.panel(image,event,health,fps,diagnostic.dropped,now)
+                    view = localization.panel(image,event,f'{health} | {uptime_text(now-started)}',fps,diagnostic.dropped,now)
                 else:
-                    view = panel(image,event,health,diagnostic.dropped,fps)
+                    view = panel(image,event,f'{health} | {uptime_text(now-started)}',diagnostic.dropped,fps)
                 cv2.imshow(window,view)
                 key = cv2.waitKey(10)&255
                 if key in (27,ord('q')) or cv2.getWindowProperty(window,cv2.WND_PROP_VISIBLE)<1:

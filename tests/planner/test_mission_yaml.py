@@ -44,11 +44,18 @@ def test_mission_yaml_equals_the_baseline_of_each_task(task, name, moved):
     lift4 = {'floor_assist_rearm_below_m': 0.10, 'floor_push_max_rc': 80.0, 'floor_push_rate_rc_s': 40.0,
              'ground_effect_fold': True, 'takeoff_full_down_windup_above_m': 0.05}   # 2026-12-03 tag lift4 (added on request)
     lift4['max_vel'] = 0.40      # 2026-12-04 tag vmax40 (on request): flight.max_speed_mps 0.35 -> 0.40
-    assert plain(P.controller_overrides(p)) == {**ref['controller'], **lift4} and plain(P.supervisor_overrides(p)) == ref['supervisor']
+    # 2026-12-04 tag axisturn (on request): world turned 90 deg -> fence x +-1.5 / y +-2.0, line along y at (0.05, 0)
+    lift4.update(min_xyz=[-1.5, -2.0, 0.42000000000000004], max_xyz=[1.5, 2.0, 2.0])
+    assert plain(P.controller_overrides(p)) == {**ref['controller'], **lift4}
+    fwland = {'land_style': 'firmware', 'land_fw_descent_mps': 0.50, 'land_fw_accel_mps2': 1.5,   # 2026-12-04 tag fwland
+              'land_fw_touchdown_after_s': 2.0, 'land_fw_touchdown_vz_mps': -0.08, 'land_fw_touchdown_max_z_m': 0.15,
+              'land_fw_timeout_s': 30.0}
+    assert plain(P.supervisor_overrides(p)) == {**ref['supervisor'], 'area': [-1.5, 1.5, -2.0, 2.0], **fwland}
     pc = planner_cfg('mission.yaml')
     now = plain({f.name: getattr(pc, f.name) for f in dataclasses.fields(pc)})
     new = {'circle_center_xy': [0.0, 0.0], 'circle_settle_tol_m': 0.15, 'circle_settle_speed_m_s': 0.20}
     rot28 = {'rotation_period_s': 28.0, 'velocity_max': 0.40}   # + tag vmax40      # 2026-12-04 tag rot28 (on request): 24 s + 0.20 m wave hit the speed limit
+    rot28.update(x_min=-1.5, x_max=1.5, y_min=-2.0, y_max=2.0, line_angle_deg=90.0, line_center_xy=[0.05, 0.0])  # axisturn
     assert now == {**ref['planner'], **new, **moved, **rot28}
     assert pc.start_gate(task) == (ref['planner']['settle_tol_m'], ref['planner']['settle_speed_m_s'])
 
@@ -87,8 +94,9 @@ def test_bad_sub_sections_rejected(bad):
 
 # ------------------------------------------------------------------------------------------------------ the planner
 def test_line_with_only_a_centre_runs_along_x():
+    # without an axis the fixed line runs along x through the centre; mission.yaml's centre is (0.05, 0) since tag axisturn
     f, _ = choose_formation(STARTS[:3], 'line', planner_cfg('mission.yaml', line_angle_deg=None))
-    assert f.angle == 0.0 and np.allclose(f.slots[:, 1], -0.05)
+    assert f.angle == 0.0 and np.allclose(f.slots[:, 1], 0.0)
 
 
 def test_circle_centre_is_used():

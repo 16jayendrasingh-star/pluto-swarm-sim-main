@@ -549,7 +549,7 @@ def test_short_rc_blip_is_only_logged():
 
 def _land_with_baro(baro_of_t, seconds):
     """D1 lands; its camera estimate sits on the ground; its own baro follows baro_of_t(t) (true height + offset)."""
-    sup = FaultSupervisor(IDS)
+    sup = FaultSupervisor(IDS, SupervisorConfig(land_style='profile'))   # old profile semantics (tag fwdefault)
     t = 0.0
     for _ in range(int(1.0 / DT)):  # healthy: offset learned at 1.0 m
         t += DT

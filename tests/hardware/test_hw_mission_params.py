@@ -1,6 +1,8 @@
 """The hardware mission parameters must describe a mission the planner can actually fly in the small arena."""
 import os
 
+import math
+
 import numpy as np
 import pytest
 
@@ -15,11 +17,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HW_PARAMS = os.path.normpath(os.path.join(HERE, '..', '..', 'src', 'swarm_v4', 'config', 'mission.yaml'))
 
 # D455: hardware.yaml mount height, 1280 x 720 calibration (fx 641 px = 89.9 deg)
-CAMERA = dict(camera_z_m=2.922, horizontal_fov_deg=89.9, marker_side_m=0.058, width=1280, height=720)
+# 2026-12-04 (tag axisturn): long image side along world y (the launch swaps for mount_yaw ~92 deg)
+_FX = 640.0 / math.tan(math.radians(89.9) / 2)
+CAMERA = dict(camera_z_m=2.922, horizontal_fov_deg=math.degrees(2 * math.atan(360.0 / _FX)), marker_side_m=0.058,
+              width=720, height=1280)
 STARTS = {
-    'corners': [(-0.9, -0.6), (0.9, -0.6), (-0.9, 0.6), (0.9, 0.6)],
-    'cluster': [(-0.4, -0.3), (0.3, -0.35), (-0.35, 0.3), (0.4, 0.25)],
-    'row': [(-0.9, 0.0), (-0.3, 0.1), (0.3, -0.1), (0.9, 0.0)],
+    'corners': [(-0.6, -0.9), (0.6, -0.9), (-0.6, 0.9), (0.6, 0.9)],      # turned with the world (tag axisturn)
+    'cluster': [(-0.3, -0.4), (-0.35, 0.3), (0.3, -0.35), (0.25, 0.4)],
+    'row': [(0.0, -0.9), (0.1, -0.3), (-0.1, 0.3), (0.0, 0.9)],
 }
 
 
@@ -35,12 +40,12 @@ def planner_config(tasks):
 def test_arena_section_reaches_planner_controller_and_supervisor():
     p = PR.load_params(HW_PARAMS)
     pc = PlannerConfig(**PR.mission_planner_kwargs(p))
-    assert (pc.x_min, pc.x_max) == pytest.approx((-2.0, 2.0))
-    assert (pc.y_min, pc.y_max) == pytest.approx((-1.5, 1.5)) and pc.z_max == pytest.approx(2.22)
+    assert (pc.x_min, pc.x_max) == pytest.approx((-1.5, 1.5))                 # tag axisturn: x short, y long
+    assert (pc.y_min, pc.y_max) == pytest.approx((-2.0, 2.0)) and pc.z_max == pytest.approx(2.22)
     c = Config(**PR.controller_overrides(p))
-    assert c.max_xyz == pytest.approx((2.0, 1.5, 2.00)) and c.min_xyz == pytest.approx((-2.0, -1.5, 0.42))
+    assert c.max_xyz == pytest.approx((1.5, 2.0, 2.00)) and c.min_xyz == pytest.approx((-1.5, -2.0, 0.42))
     s = SupervisorConfig(**PR.supervisor_overrides(p))
-    assert s.area == pytest.approx((-2.0, 2.0, -1.5, 1.5)) and s.z_range == pytest.approx((-0.10, 2.02))
+    assert s.area == pytest.approx((-1.5, 1.5, -2.0, 2.0)) and s.z_range == pytest.approx((-0.10, 2.02))
 
 
 def test_params_without_an_arena_keep_the_builtin_arena():

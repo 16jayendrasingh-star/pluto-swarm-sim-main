@@ -220,7 +220,9 @@ def update_mount(args, corners_px, K, up, height, colour, source):
     cam = (yaml.safe_load(open(args.config)) or {}).get('camera', {})
     mx, my = float(cam.get('mount_x_m', 0.0)), float(cam.get('mount_y_m', 0.0))
     yaw = np.radians(float(cam.get('mount_yaw_deg', 0.0)))
-    yaw_new = -rot
+    # 2026-12-04 (tag axisturn): camera.world_axis_turn_deg turns the flight frame by a fixed angle on top of the tape
+    # alignment (the square tape only fixes the axes modulo 90 deg). 90 = world +y along the camera's long image side.
+    yaw_new = -rot + np.radians(float(cam.get('world_axis_turn_deg', 0.0)))
     Rn = np.array([[np.cos(yaw_new), -np.sin(yaw_new)], [np.sin(yaw_new), np.cos(yaw_new)]])
     Ro = np.array([[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]])
     off = -Rn @ tc
@@ -398,7 +400,7 @@ def main():
                     lines.append(f'TAPE CENTRE in flight frame: x {w_c[0]*100:+5.1f} cm  y {w_c[1]*100:+5.1f} cm  (0 = aligned)')
                     lines.append('tape corners in flight frame: ' + '  '.join(f'({c[0]:+.2f},{c[1]:+.2f})' for c in w_corn))
                     lines.append(f'tape centre vs under-lens: x {tc[0]*100:+5.1f} cm  y {tc[1]*100:+5.1f} cm')
-                    yaw_new = -rot
+                    yaw_new = -rot + np.radians(float(cam.get('world_axis_turn_deg', 0.0)))   # tag axisturn
                     Rn = np.array([[np.cos(yaw_new), -np.sin(yaw_new)], [np.sin(yaw_new), np.cos(yaw_new)]])
                     off = -Rn @ tc
                     lines.append(f'  -> to align: mount_x_m {off[0]:+.3f}  mount_y_m {off[1]:+.3f}  mount_yaw_deg {np.degrees(yaw_new):+.2f}'

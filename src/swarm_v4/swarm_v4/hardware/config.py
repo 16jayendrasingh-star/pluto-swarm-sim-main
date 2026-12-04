@@ -255,6 +255,9 @@ DEFAULTS = {
         'mount_y_m': 0.0,
         'mount_height_m': 9 * FT_TO_M,
         'mount_yaw_deg': 0.0,          # rotation of the image about the optical axis (0: image right = world +x)
+        # 2026-12-04 (tag axisturn): fixed turn of the flight frame that tools/show_centres.py adds to the tape alignment
+        # (the tape square fixes the axes only modulo 90 deg). 90 = world +y along the long image side.
+        'world_axis_turn_deg': 0.0,
         'mount_tilt_deg': [0.0, 0.0],  # small tilt about the camera x / y axes
         'assumed_latency_s': 0.10,     # capture -> arrival when the browser sends no usable capture time
         'max_frame_age_s': 0.5,        # older frames are dropped
@@ -434,6 +437,7 @@ def validate(cfg: dict, require_complete: bool = False) -> list[str]:
     for p in ('rc.roll_gain', 'rc.pitch_gain', 'rc.yaw_gain'):
         _num(cfg, p, e, 0.05, 5.0)
     _num(cfg, 'rc.max_stick_counts', e, 20, 500, integer=True)
+    _num(cfg, 'camera.world_axis_turn_deg', e, -180.0, 180.0)
     for p, lo, hi in (('link.heading_max_age_s', 0.05, 2.0), ('link.command_delay_s', 0.0, 0.5),
                       ('link.max_round_trip_s', 0.02, 2.0), ('rc.per_rad', 100.0, 5000.0),
                       ('rc.per_mps2_thrust', 10.0, 300.0), ('rc.throttle.fallback_below_hover_counts', 0.0, 300.0),

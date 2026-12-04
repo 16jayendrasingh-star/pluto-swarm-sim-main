@@ -99,6 +99,20 @@ class SupervisorConfig:
     touchdown_z_m: float = 0.06
     touchdown_speed_mps: float = 0.05  # must be below land_touchdown_sink_mps: never disarm while still descending
     touchdown_dwell_s: float = 0.40
+    # 2026-12-04 (tag fwland, on request): 'firmware' = the Pluto firmware's own LAND logic (Magis command.cpp land() /
+    # altitudehold.cpp), flown on the CAMERA estimate: a constant descent speed (firmware 0.75 m/s; here land_fw_descent_mps)
+    # whose velocity target ramps in at land_fw_accel_mps2 (firmware ALT_VEL_ACCEL 1.5 m/s^2), no slow-down phase;
+    # touchdown = from land_fw_touchdown_after_s after LAND began, camera vertical speed above land_fw_touchdown_vz_mps
+    # (firmware: VelocityZ > -8 cm/s) -> disarm at once; added here: only below land_fw_touchdown_max_z_m (never in mid-air);
+    # land_fw_timeout_s in LAND -> disarm (firmware 30 s). 'profile' = the height-shaped descent above (default until
+    # 2026-12-04; 'firmware' is the default since then, on request, tag fwdefault).
+    land_style: str = 'firmware'
+    land_fw_descent_mps: float = 0.50
+    land_fw_accel_mps2: float = 1.5
+    land_fw_touchdown_after_s: float = 2.0
+    land_fw_touchdown_vz_mps: float = -0.08
+    land_fw_touchdown_max_z_m: float = 0.15
+    land_fw_timeout_s: float = 30.0
     # ---- RC link ---------------------------------------------------------------------------------------------------
     # link_ok already means "no uplink acknowledgement for ~0.25 s" (executive / plant telemetry). Acting on it:
     # link_ok False this long -> NO_LINK (uncommandable obstacle), swarm HOLD. 0.30 s + the ~0.25 s inside link_ok
@@ -346,6 +360,7 @@ class FaultSupervisor:
         self._land_t0 = {}
         self._land_last = {}
         self._land_align_t0 = {}
+        self._land_start = {}   # when the drone entered LAND (firmware-style touchdown / timeout; not reset by a rebase)
         self.faults = []
         self._latched = set()
         self._emerg_since = None
@@ -442,6 +457,7 @@ class FaultSupervisor:
             self.land_xy[d] = np.array(est.position[:2], float).copy()
             self.land_z_ref[d] = float(est.position[2])
             self._land_t0[d] = t
+            self._land_start[d] = t
             self._land_align_t0[d] = t
             self._land_last[d] = (t, 0.0)  # (time, sink rate) of the previous reference update
             self._ref_changed_t[d] = t
@@ -480,6 +496,18 @@ class FaultSupervisor:
             self._land_t0[d] = t
             self._land_last[d] = (t, 0.0)
             return zr, 0.0, 0.0
+        if c.land_style == 'firmware':
+            # firmware LAND: constant descent speed, velocity target slewed at land_fw_accel_mps2, no slow-down phase;
+            # the reference stops at land_floor_z_m (holds the drone down until the touchdown disarm)
+            v = min(c.land_fw_descent_mps, v_prev + c.land_fw_accel_mps2 * dt)
+            zr = max(zr - v * dt, c.land_floor_z_m)
+            if zr <= c.land_floor_z_m:
+                v = 0.0
+            zr = max(zr, z_est - c.land_max_lead_m)  # never far below a lagging drone
+            self.land_z_ref[d] = zr
+            self._land_last[d] = (t, v)
+            a = -(v - v_prev) / dt if dt > 0 else 0.0
+            return zr, -v, float(np.clip(a, -c.land_fw_accel_mps2, c.land_fw_accel_mps2))
         h = max(zr, 0.0)
         u = min(max((t - self._land_t0.get(d, t)) / max(c.land_start_ramp_s, 1e-6), 0.0), 1.0)
         fade = u * u * (3 - 2 * u)
@@ -961,7 +989,16 @@ class FaultSupervisor:
                 continue
             e = est[d]
             z = float(e.position[2])
-            est_down = z < c.touchdown_z_m and np.linalg.norm(e.velocity) < c.touchdown_speed_mps
+            if c.land_style == 'firmware':
+                t_land = t - self._land_start.setdefault(d, t)
+                if t_land >= c.land_fw_timeout_s:
+                    self._disarm_landed(t, d, f'LAND timeout {c.land_fw_timeout_s:g} s (firmware rule), z={z:.3f}', note)
+                    continue
+                # firmware: stopped descending (vz > -0.08 m/s) from 2 s into LAND -> disarm; camera height must be low
+                est_down = (t_land >= c.land_fw_touchdown_after_s and z < c.land_fw_touchdown_max_z_m
+                            and float(e.velocity[2]) > c.land_fw_touchdown_vz_mps)
+            else:
+                est_down = z < c.touchdown_z_m and np.linalg.norm(e.velocity) < c.touchdown_speed_mps
             # Cross-check with the drone's OWN barometer: a camera estimate on the ground while its baro says it is
             # still well up means the estimate belongs to another body (identity) -> never disarm on it.
             b = self._baro[d].height(t, c.baro_stale_s)
@@ -991,8 +1028,10 @@ class FaultSupervisor:
                 self._baro_ground.pop(d, None)
             if est_down:
                 self._touch_since.setdefault(d, t)
-                if t - self._touch_since[d] >= c.touchdown_dwell_s:
-                    self._disarm_landed(t, d, f'z={z:.3f}', note)
+                dwell = 0.0 if c.land_style == 'firmware' else c.touchdown_dwell_s      # firmware disarms at once
+                if t - self._touch_since[d] >= dwell:
+                    self._disarm_landed(t, d, f'z={z:.3f} vz={float(e.velocity[2]):+.3f}'
+                                        + (' (firmware rule)' if c.land_style == 'firmware' else ''), note)
             else:
                 self._touch_since.pop(d, None)
         # ---- keep-out columns ----------------------------------------------------------------------------------------------

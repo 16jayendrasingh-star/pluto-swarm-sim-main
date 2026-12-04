@@ -9,12 +9,12 @@ arena:
   max_height_m: 2.22             # planner ceiling [m]; controller limit 0.22 m lower, supervisor limit 0.20 m lower
 
 geofence:
-  half_x_m: 2.0                  # flight limit +-x from the centre [m]
-  half_y_m: 1.5                  # flight limit +-y from the centre [m]
+  half_x_m: 1.5                  # flight limit +-x from the centre [m] (short camera side since 2026-12-04 axisturn; was 2.0)
+  half_y_m: 2.0                  # flight limit +-y from the centre [m] (long camera side since 2026-12-04 axisturn; was 1.5)
 
 preflight:
-  start_inset_x_m: 0.0           # start area: distance inside the taped floor in x [m]
-  start_inset_y_m: 0.30          # start area: distance inside the taped floor in y [m]
+  start_inset_x_m: 0.30          # start area: distance inside the taped floor in x [m] (was 0.0, axisturn)
+  start_inset_y_m: 0.0           # start area: distance inside the taped floor in y [m] (was 0.30, axisturn)
   max_sigma_m: 0.06              # every drone must be localised better than this before arming [m]
   ground_tol_m: 0.15             # estimated height must be this close to the floor before arming [m]
   timeout_s: 8.0                 # marker discovery window [s]
@@ -81,8 +81,8 @@ formation:
   tracking_pause_m: 0.30         # pause the formation flight when a drone is this far from its reference [m]
   recovery_hold_height: true     # true = a paused drone returns to its planned height
   line:
-    axis: x                      # line direction: x, y or an angle from x [deg]
-    center_xy: [0.0, -0.05]      # line centre [m]; y = camera position
+    axis: y                      # line direction: x, y or an angle from x [deg] (y = long camera side, axisturn; was x)
+    center_xy: [0.05, 0.0]       # line centre [m] (= old (0, -0.05) turned +90 deg, axisturn)
     start_gate:                  # the wave starts when every drone is
       tol_m: 0.09                # this close to its slot [m]
       speed_m_s: 0.10            # and slower than this [m/s]
@@ -130,6 +130,15 @@ landing:
   touchdown_height_m: 0.08       # on the floor below this height [m]
   touchdown_speed_mps: 0.05      # and slower than this [m/s]
   touchdown_dwell_s: 0.40        # for this long [s]
+  # 2026-12-04 (tag fwland, on request): ALL landings use the Pluto firmware's LAND logic, flown on the camera estimate
+  # (sink_mps .. touchdown_dwell_s above only apply to style: profile)
+  style: firmware                # firmware | profile (height-shaped descent above)
+  descent_mps: 0.50              # constant descent speed [m/s] (firmware default 0.75)
+  descent_accel_mps2: 1.5        # the descent speed ramps in at this [m/s^2] (firmware 1.5)
+  touchdown_after_s: 2.0         # touchdown rule armed this long after LAND starts [s] (firmware ~2)
+  touchdown_vz_mps: -0.08        # disarm once the camera vertical speed is above this [m/s] (firmware -0.08) ...
+  touchdown_max_height_m: 0.15   # ... and the camera height below this [m] (never in mid-air; not in the firmware)
+  timeout_s: 30.0                # disarm after this long in LAND [s] (firmware 30)
 
 pid:                             # gains per axis [x, y, z]
   pos_kp: [2.0, 2.0, 0.80]       # position error to velocity [1/s]
