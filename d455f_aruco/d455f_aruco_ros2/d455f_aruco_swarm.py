@@ -1294,6 +1294,9 @@ def parse_args(argv, *, output_mode=None, extend_parser=None):
     p.add_argument('--full-every',type=int,default=5)
     p.add_argument('--min-samples',type=int,default=15)
     p.add_argument('--min-floor-points',type=int,default=60)
+    # 2026-12-05 (tag dashboard3_111346): opt-in read-only browser video (preview_stream.py); default off
+    from preview_stream import add_arguments as add_preview_arguments
+    add_preview_arguments(p)
     if extend_parser is not None:
         extend_parser(p)
     a = p.parse_args(argv)
@@ -1324,6 +1327,8 @@ def parse_args(argv, *, output_mode=None, extend_parser=None):
             or a.calibration_seconds<2 or a.floor_motion_deg<=0 or a.floor_motion_m<=0
             or a.sample_history<=a.stable_window or a.stale_seconds<=0 or a.plane_residual<=0):
         p.error('Invalid size, timing, range, or calibration parameters')
+    if not 0 <= a.preview_port <= 65535 or a.preview_fps <= 0 or not 64 <= a.preview_width <= 3840:
+        p.error('--preview-port must be 0..65535 (0 = off), --preview-fps > 0, --preview-width 64..3840')
     return a
 
 
@@ -1379,6 +1384,7 @@ def run(args, on_telemetry=None, *, localization=None):
     last_video_time = None
     headless_trial_started = False
     listener.start()
+    preview = None
     try:
         if not args.headless:
             cv2.namedWindow(window,cv2.WINDOW_AUTOSIZE)
@@ -1386,6 +1392,10 @@ def run(args, on_telemetry=None, *, localization=None):
         print(f'Diagnostics: {output}',file=sys.stderr)
         for worker in workers:
             worker.start()
+        if args.preview_port:
+            # opt-in read-only video: reads the mailboxes above in its own threads; this loop never waits for it
+            from preview_stream import start_from_args
+            preview = start_from_args(args,incoming,outgoing,status,log)
         while not args.seconds or time.monotonic()-started < args.seconds:
             seq, item = outgoing.get()
             _, health = status.get()
@@ -1460,6 +1470,8 @@ def run(args, on_telemetry=None, *, localization=None):
         pass
     finally:
         stop.set()
+        if preview is not None:
+            preview.close()
         for worker in workers:
             if worker.ident is not None:
                 worker.join()

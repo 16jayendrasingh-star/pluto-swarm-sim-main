@@ -111,6 +111,27 @@ analysis finds something new — update this file in the same turn:
   preflight.start_inset_y_m 0.30 (random starts at the fence -> tier-2 HOLD loop). `params.SIM_MISSION_FILE`; sim_scaling.yaml builds on it.
   Bench: `tools/sim_tune_bench.py` (controller core + realism plant, ~4 s/run). ROS: 7/7 line/circle runs seeds 3/5/7 COMPLETED, 0 pauses,
   wave z 2.6-6 cm, 88-104 %, lag ~0. NOT flown on hardware (real vel_kp z 1.9 swung in 2026-11); mission.yaml has start_inset_y 0.0 too.
+- **Web dashboard (`dashboard/`, on request; Step 1 tag dashboard1, Step 2 tag dashboard2_104354, 2026-12-05):** React + TS + Vite + R3F.
+  Live Demo = deterministic SAMPLE mission (seed 42). **Simulation tab** = Start/Stop `v4_mission.launch.py` via the adapter
+  `python3 dashboard/adapter/run_adapter.py` (stdlib only; own process group, never run_v4_mission.sh; sim on **ROS_DOMAIN_ID 88**, 42 refused,
+  localhost discovery; runs in `sim_logs/dash_*`), streams gt / est / desired_trajectory / health / telemetry / mission / supervisor / plant /
+  metrics over WebSocket. `--test-feed` = synthetic, no ROS (labelled so). Frontend `cd dashboard && npm run dev` → http://127.0.0.1:5173/#/simulation
+  (or `npm run build` and open :8765). Tests `tests/dashboard` (plain Python). **Not yet run against real ROS** (built on Windows without ROS):
+  first real nominal + occlusion run, topic schemas live, SIGINT stop are open. Undo: `./tools/revert_backup.sh dashboard2_104354 --apply`,
+  delete `dashboard/adapter`, `dashboard/src/sim`, `dashboard/src/telemetry`, `tests/dashboard`.
+  **Steps 3+4 (tag dashboard3_111346, 2026-12-05):** separate READ-ONLY hardware adapter `python3 dashboard/adapter/run_hw_adapter.py
+  [--launch-args "drones:=m3,m2 ..."] [--log-dir ~/swarm_hw_logs]` (port 8766, `/hw`, subscribe-only on $ROS_DOMAIN_ID/42, GET only, writes nothing;
+  `--fixture` = labelled test data, `--no-ros`) → tabs Mission Setup (effective YAML + browser-only take-off order preview), Live Demo hardware, Previous
+  Flights (replay of `record.jsonl`). Tracker: opt-in RGB-D preview `./run_d455_tracker.sh --preview-port 8092` (d455f_aruco_ros2/preview_stream.py, own
+  thread, encodes only while watched; off = unchanged; tracker rebuild needed). New runs get `<run>/manifest.json` (`swarm_v4/run_manifest.py`, written by
+  hw_recorder_node; colcon rebuild on kridega). **Not yet run against real ROS / camera.** Undo: `./tools/revert_backup.sh dashboard3_111346 --apply`, plus
+  `cp` the two `d455f_aruco/...bak_dashboard3_111346` files back, delete the new files (list in HISTORY.md).
+  **Step 5 (tag dashboard5_150200, 2026-12-05):** OFFLINE calibration preview in Mission Setup (`fit_hover_throttle.py` fit per PHYSICAL drone via its marker,
+  converted to the profile's hover_ref_v_per_cell, hardware.yaml diff downloaded for MANUAL review, never written) + Fleet Health under Previous Flights (hover
+  effort / battery drop / take-off vs the drone's own history; link + tracking apart; Typical / Watch / Insufficient data; evidence links open the replay).
+  `fit_hover_throttle.py` refactored (select_flights, fit_marker, patch_entry_text, flight_windows(detail)); CLI output byte-identical. Its `MARKERS` table is
+  stale (lists marker 0, not marker 4) — not changed. Not yet run on the real `~/swarm_hw_logs`. Undo: `./tools/revert_backup.sh dashboard5_150200 --apply`,
+  delete `dashboard/src/fleet`, `pluto_dashboard_adapter/{fleet,cal_fixture}.py`, `tests/dashboard/test_fleet.py`.
 
 ## Commands (give these to the user)
 ```bash

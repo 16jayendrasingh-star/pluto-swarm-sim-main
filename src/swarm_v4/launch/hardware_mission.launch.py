@@ -44,6 +44,9 @@ from swarm_v4.swarm_size import check_drone_count
 # limits and controller input ages are in mission.yaml (preflight, controller_timing).
 
 HARDWARE_MAX_DRONES = 4
+# launch arguments copied into the per-run manifest (tag dashboard3_111346)
+MANIFEST_LAUNCH_ARGS = ('task', 'wave_seconds', 'max_seconds', 'vision', 'd455_port', 'dry_run', 'drones', 'estimator',
+                        'params_file', 'hardware_config', 'link_schedule', 'skip_calibration', 'autostart')
 TASKS_ALLOWED = ('line', 'circle', 'hover', 'line,circle', 'circle,line')
 ARENA_MATCH_TOL_M = 0.01
 
@@ -313,10 +316,29 @@ def _start(context):
                           'floor_assist_per_drone_json': floor_assist_json(cfg)}]),
     ]
     if parse_bool(L('log')):
+        # 2026-12-05 (tag dashboard3_111346): per-run manifest (code revision, effective settings, camera mode, drone
+        # mapping) from the values loaded above; the recorder writes it as <run_dir>/manifest.json. Never stops a launch.
+        try:
+            from swarm_v4.params import takeoff as params_takeoff
+            from swarm_v4.run_manifest import build as build_manifest
+            manifest = build_manifest(
+                cfg, params, tasks=tasks, wave_s=float(L('wave_seconds')), max_s=float(L('max_seconds')),
+                camera={'mode': ('d455_tcp' if port > 0 else 'd455_local') if use_d455 else 'webcam', 'label': camera},
+                estimator='rgb' if use_rgb_estimator else 'legacy', dry_run=dry_run, selection=selection,
+                stagger_s=params_takeoff(params)[2],
+                overrides={'command_delay_s': lead, 'max_link_round_trip_s': max_rtt, 'preflight_max_sigma_m': pf_max_sigma,
+                           'preflight_ground_tol_m': pf_ground_tol, 'preflight_timeout_s': pf_timeout,
+                           'controller_max_sigma_m': ctl_max_sigma, 'rc_per_rad': rc_per_rad,
+                           'rc_per_mps2_thrust': rc_per_mps2},
+                launch_args={k: L(k) for k in MANIFEST_LAUNCH_ARGS},
+                repo_dirs=[os.path.dirname(config_path), os.getcwd(), os.path.dirname(os.path.realpath(__file__))])
+        except Exception as exc:  # noqa: BLE001
+            manifest = {'schema': 'pluto-run-manifest/1', 'error': f'manifest not built: {exc}'}
         nodes.append(Node(package='swarm_v4', executable='hw_recorder_node', name='swarm_hw_recorder',
                           output='screen', parameters=[{**common, 'run_dir': run_dir, 'config_json': json.dumps(
                               {'dry_run': dry_run, 'tasks': tasks, 'hardware_config': config_path,
-                               'params_file': params_file, 'command_delay_s': lead})}]))
+                               'params_file': params_file, 'command_delay_s': lead, 'manifest': manifest},
+                              default=str)}]))
     if parse_bool(L('rviz')):
         from ament_index_python.packages import get_package_share_directory
         rv = os.path.join(get_package_share_directory('swarm_v4'), 'rviz', 'v4_mission.rviz')
