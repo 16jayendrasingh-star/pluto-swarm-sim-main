@@ -814,8 +814,10 @@ def process(args, incoming, outgoing, stop, log, comparison=None, localization=N
                 for end,label in [(x,'X'),(y,'Y')]:
                     cv2.arrowedLine(display,tuple(o),tuple(end),(0,255,255),2)
                     cv2.putText(display,label,tuple(end),0,.45,(0,255,255),1)
-                if guide is not None and flight_frame is not None:
-                    guide.draw(display,pose,ci,flight_frame)        # tag guide: start spots for line / circle
+                # 2026-12-05 (tag noguide, on request): start spots (LINE / CIRCLE) no longer drawn in the window.
+                # Undo: uncomment the two lines below.
+                # if guide is not None and flight_frame is not None:
+                #     guide.draw(display,pose,ci,flight_frame)        # tag guide: start spots for line / circle
             for mid,size in zip(args.ids,args.marker_sizes):
                 d = found.get(mid)
                 measurement = marker_height = optical = error = delta = None
@@ -1255,6 +1257,9 @@ def parse_args(argv, *, output_mode=None, extend_parser=None):
     p.add_argument('--floor-height-hint',type=float,
                    help='Approximate camera height in metres for identifying a partially visible floor')
     p.add_argument('--reference-size',type=float,default=.30)
+    p.add_argument('--camera-source',default='usb',   # tag netcam: second, separate camera pipeline
+                   help='usb (default: the D455 on this PC) | listen:PORT (d455_stream_server.py --push connects '
+                        'here, e.g. inside Docker) | http://HOST:PORT (pull from d455_stream_server.py)')
     p.add_argument('--fps',type=int,choices=[15,30,60],default=30)
     p.add_argument('--long-range',action='store_true',
                    help='Request 1280x720 at 30 FPS, tune small-marker detection and upscale recovery')
@@ -1366,7 +1371,10 @@ def run(args, on_telemetry=None, *, localization=None):
     comparison = None
     if args.compare_id is not None:
         comparison = localization.make_comparison() if localization is not None else KalmanComparison(args)
-    workers = [Thread(target=capture,args=(args,incoming,status,stop,log)),
+    capture_fn = capture
+    if getattr(args,'camera_source','usb') not in ('','usb'):   # tag netcam: frames from the network
+        from network_source import capture_network as capture_fn
+    workers = [Thread(target=capture_fn,args=(args,incoming,status,stop,log)),
                Thread(target=process,args=(args,incoming,outgoing,stop,log,comparison,localization))]
     window = 'D455f Raw vs Kalman' if comparison is not None else 'D455f RGB and numeric telemetry'
     if localization is not None and comparison is None:

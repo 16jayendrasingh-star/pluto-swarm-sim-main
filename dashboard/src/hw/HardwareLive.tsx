@@ -5,7 +5,6 @@ import { DroneReadout } from '../components/DroneReadout';
 import { PlaybackBar } from '../components/PlaybackBar';
 import type { PlaybackClock } from '../playback/clock';
 import { EventLog, MissionTimeline } from '../sim/MissionTimeline';
-import { CameraPanel } from './CameraPanel';
 import { HW_STALE_S, hwDataState, hwSourceInfo, type HwSnapshot } from './client';
 import { deriveHw, modelFromHw, type HwModelOptions } from './model';
 
@@ -20,9 +19,9 @@ function StatusOverlay({ snap }: { snap: HwSnapshot }) {
   const ds = hwDataState(snap);
   if (ds === 'live') return null;
   const text: Record<string, [string, string]> = {
-    'no-adapter': ['Hardware adapter not connected', 'Start it with python3 dashboard/adapter/run_hw_adapter.py (read-only). Reconnecting…'],
+    'no-adapter': ['Hardware adapter not connected', 'Start the dashboard with ./dashboard.sh. Reconnecting…'],
     'no-ros': ['No ROS connection', snap.adapter?.rosReason ?? ''],
-    waiting: ['Waiting for hardware data', `No drone telemetry or estimate yet on ROS_DOMAIN_ID ${snap.adapter?.domainId ?? '?'}. Start the hardware dry run separately.`],
+    waiting: ['Waiting for hardware data', `No drone telemetry or estimate yet on ROS_DOMAIN_ID ${snap.adapter?.domainId ?? '?'}. Press Run (dry run) in the panel on the left.`],
     stale: ['Data stale', `No drone telemetry or estimate for more than ${HW_STALE_S} s. The stack may be stopped.`],
   };
   const [title, body] = text[ds]!;
@@ -99,9 +98,8 @@ export function HardwareLive({ snap, clock, selectedId, onSelect }: Props) {
         <div className={`source-banner src-${source.kind}`} role="note" title={source.detail}>
           <span className="source-dot" aria-hidden />
           <strong data-testid="hw-source">{source.label}</strong>
-          <span>· read-only · {status?.status.mission?.phase ?? 'no mission status'}</span>
+          <span>· {snap.adapter?.control ? 'run control on' : 'read-only'} · {status?.status.mission?.phase ?? 'no mission status'}</span>
         </div>
-        <CameraPanel snap={snap} />
       </section>
       <section className="panel playback-panel">
         <div className="focus-switch" role="group" aria-label="Drones shown">

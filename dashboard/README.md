@@ -82,6 +82,28 @@ The adapter serves `dashboard/dist` itself.
 - **Connection.** If the adapter disconnects, the page shows it and keeps the buffer. A run with no new message for
   3 s is shown as stale.
 
+## Run on hardware from the dashboard (tag hwrun)
+
+Start the camera tracker (`./run_d455_tracker.sh`, wait for TAPE ORIGIN SET), then **`./dashboard.sh`**: it sources ROS, starts
+the hardware adapter **with run control** (`run_hw_adapter.py --control`, ROS_DOMAIN_ID 42), the simulation adapter (domain 88)
+and the frontend, and opens http://127.0.0.1:5173/#/live. Ctrl+C stops all three (logs in `logs/dashboard/`).
+`./dashboard.sh --read-only` = the old read-only hardware view.
+
+**Live Demo → Run on hardware** (left panel):
+- **Drones:** click markers in take-off order (m3 then m2 → D1 = m3, D2 = m2). **Task** line / circle / hover (hover = 1 drone),
+  **Wave** seconds. The page builds `ros2 launch swarm_v4 hardware_mission.launch.py drones:=m3,m2 task:=line wave_seconds:=18
+  dry_run:=…` (dry_run last) and shows it under *Command*.
+- **Dry run** is the default (never arms). **REAL FLIGHT** needs three ticks (drones placed, area clear, KILL ready) and the word
+  **FLY** typed; the adapter checks the word too.
+- **Refused:** another hardware launch running; camera tracker not running; for a real flight also a running simulation or a
+  tracker older than 20 min (it stops publishing after ~23–30 min).
+- **LAND** = the `./operator.sh land` message (supervisor lands every drone), published by the adapter on domain 42.
+  **KILL** (click twice within 3 s) = `./kill.sh` (direct TCP disarm, motors stop, drones fall).
+- **Stop** = Ctrl+C of that launch. Refused while a drone is armed in a real flight (it would cut the RC link mid-air):
+  LAND first; a second click "Stop anyway" forces it.
+- The launch console (last lines), phase, armed drones and every operator action are shown in the panel; the console is
+  also written to `logs/dashboard_hw/<stamp>.log`. Flights are recorded as usual in `~/swarm_hw_logs`.
+
 ## Hardware views (Steps 3 and 4): read-only adapter
 
 A second adapter, `run_hw_adapter.py` (port **8766**, paths under `/hw`), serves Mission Setup, Live Demo (hardware)

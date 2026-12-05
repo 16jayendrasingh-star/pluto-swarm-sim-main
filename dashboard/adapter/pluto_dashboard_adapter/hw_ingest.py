@@ -86,6 +86,7 @@ class HwIngest:
         self._link = {}
         self._phase = None
         self._mission_t0 = None
+        self._armed = {}                  # run id -> (fw_armed, bridge armed) of the newest telemetry
         self.liftoff = {}                         # run id -> {'kind', 't', 'detail'} from executive events
         self.at_altitude = None                   # t of ALTITUDE_REACHED (swarm-wide)
         self.messages = 0
@@ -189,6 +190,7 @@ class HwIngest:
         with self.lock:
             self._touch(f'tel/{d}', t)
             self._set_dry(m.get('dry_run'))
+            self._armed[d] = (m.get('fw_armed'), bool(m.get('armed')))
             if self._keep('tel', d, t):
                 # [t, V/cell, V/cell smoothed, throttle sent, rtt ms, link_ok, armed (bridge), fw_armed, state]
                 self._add('tel', [_r(t, 3), _r(v, 3), _r(m.get('battery_v_per_cell_smoothed'), 3), _r(thr, 0),
@@ -336,6 +338,19 @@ class HwIngest:
                 self._det[d].append(now)
 
     # ------------------------------------------------------------------ output
+    def control_view(self):
+        """Phase / outcome / ARMED drones for the run control (hw_control.py). Armed = firmware flag when known, else
+        the bridge flag; in a dry run the bridge only pretends, so nothing counts as armed there."""
+        with self.lock:
+            mis = self.status.get('mission') or {}
+            armed = []
+            for d, (fw, br) in sorted(self._armed.items()):
+                if fw is True or (fw is None and br and self.dry_run is False):
+                    armed.append(d)
+            return {'phase': mis.get('phase'), 'outcome': mis.get('outcome'), 'stopReason': mis.get('stopReason'),
+                    'armed': armed, 'dryRun': self.dry_run,
+                    'missionRxWall': self.last_rx.get('mission')}
+
     def _ages(self, now):
         return {k: round(now - v, 2) for k, v in self.last_rx.items()}
 

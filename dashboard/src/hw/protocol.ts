@@ -8,7 +8,9 @@ export interface HwAdapterInfo {
   version: string;
   feed: 'ros' | 'fixture' | 'none';
   domainId: number;
-  readOnly: true;
+  /** false when the adapter runs with --control (Run panel, tag hwrun) */
+  readOnly: boolean;
+  control?: boolean;
   rosAvailable: boolean;
   rosReason: string;
   bridgeAlive: boolean;

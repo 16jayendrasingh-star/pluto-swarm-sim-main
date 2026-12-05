@@ -35,12 +35,23 @@ analysis finds something new — update this file in the same turn:
   is relative (config.py resolves it next to the hardware yaml). Keep it that way: never commit `/home/<user>/...` paths.
 - **New PC:** copy this repo + the tracker by USB (never online), then `bash setup_new_pc.sh` (Ubuntu 24.04: apt ROS Jazzy +
   RealSense 2.59 from librealsense.realsenseai.com (intel.com host is gone), udev, tracker venv + build, colcon build, checks paths; `--no-apt`, `--tests`).
-- Camera tracker is a SEPARATE repo, kept INSIDE this one at `<repo>/d455f_aruco/d455f_aruco_ros2` (git-ignored; only
-  `d455f_aruco/COLCON_IGNORE` is committed so the main colcon build skips it). `run_d455_tracker.sh`/`setup_new_pc.sh` look there
+- Camera tracker is a SEPARATE repo, kept INSIDE this one at `<repo>/d455f_aruco/d455f_aruco_ros2` (its SOURCE is tracked in git here, checked
+  2026-12-05; only its venv / ros2 build+install+log / logs are git-ignored; `d455f_aruco/COLCON_IGNORE` keeps the main colcon build out). `run_d455_tracker.sh`/`setup_new_pc.sh` look there
   first, then the old `~/d455f_aruco/d455f_aruco_ros2`; `D455_TRACKER_DIR` / `TRACKER_DIR` override. After moving it: rebuild its
-  venv + install (`bash setup_new_pc.sh --no-apt`), they hold absolute paths. `./run_d455_tracker.sh` starts it. It stops publishing to ROS after ~23–30 min (file log keeps running) → restart it before each mission if > 20 min old. Tracker window also draws the START SPOTS (tag guide): LINE = violet, CIRCLE = blue (+ circle outline), from mission.yaml with the planner's slot rules for len(--ids) drones, re-read on change (`--mission-config`); verified: flight (0,0) drawn on the tape-centre pixel (±0.1 px), tape corners → flight ±1.47–1.50. Since 2026-12-04 (tag flightaxes) the tracker WINDOW shows the FLIGHT frame: yellow X/Y arrows at flight (0,0) and per-drone `FLIGHT XYZ` / V / RPY yaw, the FRONT heading text (all window modes), from hardware.yaml camera.mount_x/y/yaw (`--flight-frame-config`, re-read when the tape calibration rewrites it); published points stay in the tracker frame (the bridge rotates them). Since 2026-12-04 (tag uptime) its 2 s console line and the window's top line show `up mm:ss`, plus `RESTART TRACKER` from 20 min (tracker runs from ros2/install_jazzy → rebuild the tracker package after editing its .py files).
+  venv + install (`bash setup_new_pc.sh --no-apt`), they hold absolute paths. `./run_d455_tracker.sh` starts it. It stops publishing to ROS after ~23–30 min (file log keeps running) → restart it before each mission if > 20 min old. Tracker window START SPOTS (tag guide, LINE violet / CIRCLE blue) are NO LONGER DRAWN since 2026-12-05 19:31 (tag noguide, on request: the `guide.draw` call in d455f_aruco_swarm.py commented out; PlacementGuide + `--mission-config` still load; flight axes etc. unchanged). Since 2026-12-04 (tag flightaxes) the tracker WINDOW shows the FLIGHT frame: yellow X/Y arrows at flight (0,0) and per-drone `FLIGHT XYZ` / V / RPY yaw, the FRONT heading text (all window modes), from hardware.yaml camera.mount_x/y/yaw (`--flight-frame-config`, re-read when the tape calibration rewrites it); published points stay in the tracker frame (the bridge rotates them). Since 2026-12-04 (tag uptime) its 2 s console line and the window's top line show `up mm:ss`, plus `RESTART TRACKER` from 20 min (tracker runs from ros2/install_jazzy → rebuild the tracker package after editing its .py files).
+- **Network camera = 2nd, separate camera pipeline for Docker (2026-12-05, tag netcam, on request; default unchanged = `./run_d455_tracker.sh`, USB):**
+  host `tools/d455_stream_server.py --push 127.0.0.1:8093` (Windows: `tools/run_d455_stream.ps1`; needs only pyrealsense2 + numpy, opencv optional; page :8094)
+  streams colour bgr8 + lossless z16 depth + intrinsics/extrinsics/depth scale → tracker `--camera-source listen:PORT | http://HOST:8094` (new
+  `network_source.py`, rebuilds real rs frames in a librealsense software device → detection/localization code unchanged; default `usb`).
+  Docker: service `netcam` (`docker/netcam_tracker.sh` = run_d455_tracker.sh args from hardware.yaml, NO tape calibration, --headless; tracker
+  venv /opt/tracker-venv, source copy /opt/d455_tracker), missions IN that container: `docker compose exec netcam swarm-fly drones:=m2,m1 task:=line`.
+  Verified on this PC with synthetic frames only: 30 fps, 4 tags exact to 3 mm, ~21–27 ms; /drone_N/pose on ROS ok; tests `tests/netcam` (9). REAL D455 (21:5x, 35 s, drones on the floor): 28–30 fps,
+  93 MB/s raw+zlib, 4 markers tracked, age median 54 ms, floor calibrated. NOT yet: `docker-compose build` with it (running), Windows/Docker Desktop, a flight. Browser depth probe page `/probe`
+  (`--probe-only`; untested in a browser). This PC has `docker-compose` (hyphen), not `docker compose`.
+  Undo: `./tools/revert_backup.sh netcam_212737 --apply` + `cp` back the 2 tracker files `d455f_aruco/.../{d455f_aruco_swarm.py,ros2/d455f_aruco_tracker/CMakeLists.txt}.bak_netcam_212737`, rebuild the tracker, delete tools/d455_stream_server.py, tools/d455_browser_probe.html,
+  tools/run_d455_stream.ps1, docker/netcam_tracker.sh, docker/fly.sh, tests/netcam, d455f_aruco/d455f_aruco_ros2/network_source.py.
 - Git: origin = PRIVATE GitHub repo `pluto-swarm-sim-main`, branch `main`, `core.filemode false`. Git-ignored:
-  `logs/` (tracker logs ~1 GB), `log/`, `.venv/`, `*.bak_*`, `d455f_aruco/*` (tracker), `Drone_Battery_Modelling/` (regenerate with
+  `logs/` (tracker logs ~1 GB), `log/`, `.venv/`, `*.bak_*`, the tracker's venv/build/install/logs, `Drone_Battery_Modelling/` (regenerate with
   `tools/export_battery_dataset.py`). NOT in the repo: flight logs `~/swarm_hw_logs/` and the tracker — a new
   machine has neither unless copied. Commit/push only when the user asks.
 - Tests: `ROS_DOMAIN_ID=77 python3 -m pytest -q -p no:cacheprovider tests/hardware tests/mission tests/controller tests/supervisor tests/planner`
@@ -119,6 +130,21 @@ analysis finds something new — update this file in the same turn:
   (or `npm run build` and open :8765). Tests `tests/dashboard` (plain Python). **Not yet run against real ROS** (built on Windows without ROS):
   first real nominal + occlusion run, topic schemas live, SIGINT stop are open. Undo: `./tools/revert_backup.sh dashboard2_104354 --apply`,
   delete `dashboard/adapter`, `dashboard/src/sim`, `dashboard/src/telemetry`, `tests/dashboard`.
+  **RUN ON HARDWARE FROM THE DASHBOARD (tag hwrun_205326, 2026-12-05, on request 'run button that starts everything'):** `./dashboard.sh`
+  = hardware adapter with `--control` + sim adapter + Vite (Ctrl+C stops all; `--read-only` = old view). Live Demo left panel: pick markers
+  (click order = take-off order), task, wave, Dry run (default) / REAL FLIGHT (3 ticks + type FLY), LAND (operator land message), KILL
+  (2 clicks → ./kill.sh), Stop (refused while armed in a real flight unless forced). Refuses: other launch, no tracker; real flight also
+  sim running / tracker > 20 min. Code: `pluto_dashboard_adapter/hw_control.py` (separate from the 6 read-only modules, which test_hw_readonly
+  still checks), `src/hw/HwRunPanel.tsx`, tests `tests/dashboard/test_hw_control.py`. Verified: unit tests + dashboard.sh start + GET /hw/api/run
+  live; **no launch has been started from the panel yet** (first use: a dry run). Undo: `./tools/revert_backup.sh hwrun_205326 --apply`, delete
+  `dashboard.sh`, `hw_control.py`, `HwRunPanel.tsx`, `test_hw_control.py`.
+  **Live Demo camera panel removed (tag nocam_210025, on request: camera shown on a separate screen)**: HardwareLive.tsx no longer renders
+  CameraPanel (file kept). Undo: `./tools/revert_backup.sh nocam_210025 --apply`.
+  **Sim camera in the Simulation tab (tag simcam_201142, 2026-12-05, on request):** adapter `GET /api/camera.jpg` = newest `/camera/rgbd/overlay`
+  frame as JPEG (≤ 720 px, `pluto_dashboard_adapter/camera.py`), subscribed ONLY while the page polls (~5 fps; dropped 3 s after); shown in the camera inset.
+  **REVERTED 2026-12-05 20:18 (`revert_backup.sh simcam_201142 --apply`, not by Claude)**: camera.py / useSimCamera.ts / test_sim_camera.py are
+  left unused (2 tests in test_sim_camera.py fail until it is re-applied or they are deleted). Pre-existing: `RosBridge.close()` does not
+  join its thread → core dump at adapter exit. Undo: `./tools/revert_backup.sh simcam_201142 --apply`, delete `camera.py`, `src/sim/useSimCamera.ts`, `tests/dashboard/test_sim_camera.py`.
   **Steps 3+4 (tag dashboard3_111346, 2026-12-05):** separate READ-ONLY hardware adapter `python3 dashboard/adapter/run_hw_adapter.py
   [--launch-args "drones:=m3,m2 ..."] [--log-dir ~/swarm_hw_logs]` (port 8766, `/hw`, subscribe-only on $ROS_DOMAIN_ID/42, GET only, writes nothing;
   `--fixture` = labelled test data, `--no-ros`) → tabs Mission Setup (effective YAML + browser-only take-off order preview), Live Demo hardware, Previous
@@ -570,5 +596,11 @@ All drone values live in `hardware.yaml` only. Refit with `./fit_throttle.sh --m
    (NOT moved into the integrator, unlike base_offset) while I unwinds at ¼ rate (TAKEOFF + 6 s SETTLE) → az stayed +0.2…+0.57 with D3 6–28 cm ABOVE target → overshoot.
    D term (kd 0.4 on measured accel) was ±0.1–0.2 m/s² and acted as designed; it is not the brake here. 225517 27 s+: climbing 0.35 m/s at az −0.37 = thrust jump of the plant on top.
    → fixed by tag lift4 (see Key settings, untested in flight).
+25. **Flights 2026-12-05 18:50–19:04 (4 drones, none completed):** 185025 line: WAVE 22 s, then D3 (3.78 V) battery reading jumped +0.13 V mid-air
+   (3.777 → 3.908) → hover line fell 38 counts in ~3 s while its integrator was still at −50 → sank 0.25 m → ALTITUDE_DEFICIT (same as 211151 → in-flight
+   V-rise filter still proposed); D4 landing fell 0.98 → floor in 1.5 s while its target waited at 0.39 m (landing column) → TRACKING_DIVERGES. 190100 circle:
+   D3 overshot to 1.2–1.4 m (−50…−67 under its line) at x −0.85…−0.98 → out of the camera's x view → PERCEPTION_LOST in TAKEOFF (circle r 0.85 along x sits at
+   the x view edge). 190210 circle: RC link holds at t 14.0 / 29.4 / 44.7 / 60.1 s (= the 15.36 s AP cycle, 0.3–1.0 s each, 1–2 drones) + D3 sank 0.45 m below
+   ref at 58.5 s with throttle +43…+74 (thrust dip) → REPLAN_REQUIRED → TOO_MANY_RESUMES → land; D4 ran +30…+75 over its line (line ~40 low at 4.0 V).
 7. 0.45 m spacing would need planner separation changes (formula floor, sigma factor); planner separation lowered to 0.40
    on 2026-12-02 (spacing still 0.75). Offline sim `mission/executive.py` now takes `image_size` and `floor_tags` for the real D455 setup.

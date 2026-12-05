@@ -40,6 +40,10 @@ ground start → clock sync → overhead camera → ArUco (+ depth) perception �
   yaw, so drones translate in any direction without yawing first.
 * **GCS ↔ drone clock sync** (`clock_sync_node`): NTP-style probes bound latency and offset before arming.
 * **Two camera pipelines**: RGB-D (depth back-projection) or RGB-only (pixel ray + marker-size range + barometer).
+* **D455 over the network (for Docker)**: a small host streamer sends colour + lossless 16-bit depth + calibration into
+  the container, where the same tracker code runs. The normal USB tracker stays the default ([details](#d455-camera-three-ways-to-connect-it)).
+* **Web dashboard**: live view of a real flight (arena, heights, battery, phases), a Run panel (dry run / real flight,
+  LAND, KILL), simulation start/stop, previous-flight replays ([details](#web-dashboard)).
 * **Viewers**: Gazebo Harmonic (default when installed) or PyBullet, with arena, axes, camera and path trails.
 * **Offline tools**: pure-Python fault matrix for all 34 scenarios, planner benchmark, flight-log index and a
   battery/thrust dataset exporter.
@@ -49,11 +53,14 @@ ground start → clock sync → overhead camera → ArUco (+ depth) perception �
 
 ## Table of Contents
 
+- [Setup & Deployment for Hardware Evaluation](#setup--deployment-for-hardware-evaluation)
 - [What This Project Does](#what-this-project-does)
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
 - [Quick Start (Your First Simulation)](#quick-start-your-first-simulation)
 - [Flying Real Drones](#flying-real-drones)
+- [D455 camera: three ways to connect it](#d455-camera-three-ways-to-connect-it)
+- [Web dashboard](#web-dashboard)
 - [Camera Modes: RGB-D or RGB-only](#camera-modes-rgb-d-or-rgb-only)
 - [System Architecture](#system-architecture)
 - [Parameters & Configuration Files](#parameters--configuration-files)
@@ -71,6 +78,142 @@ ground start → clock sync → overhead camera → ArUco (+ depth) perception �
 - [Working on This Repo with Claude Code](#working-on-this-repo-with-claude-code)
 - [Imports & Starting v5](#imports--starting-v5)
 - [License](#license)
+
+---
+
+## Setup & Deployment for Hardware Evaluation
+
+Complete path from an empty PC to a real flight. Two ways to install; both fly the same code with the same
+configuration files. **Option A (native Ubuntu)** is the setup the drones were tuned and flown with. **Option B
+(Docker image)** runs everything in a container on Windows or Ubuntu.
+
+### 1. Hardware you need
+
+| Item | Requirement |
+|:---|:---|
+| Drones | 1–4 Drona Aviation **Pluto** quadrotors (MSP over TCP port 23, Wi-Fi), charged packs (≥ 4.0 V/cell resting is best; never fly < 3.85 V) |
+| Markers | one ArUco tag per drone on top, **DICT_4X4_50**, black square **58 mm**, ids **2, 1, 3, 4** (printable PNGs: `d455f_aruco/d455f_aruco_ros2/aruco_markers/`) |
+| Camera | **Intel RealSense D455 / D455F**, USB 3 port, mounted **looking straight down at ~2.9 m** above the floor |
+| Arena | **3 m × 3 m** floor area marked by a **white tape square** (5 cm tape); world origin = its centre; room height ≥ 3 m |
+| Network | one Wi-Fi router/AP for drones + PC; the PC can be wired to it. Every drone needs a fixed (DHCP-reserved) IP |
+| PC | Ubuntu 24.04 (Option A) or Windows 10/11 / Ubuntu with Docker (Option B); 8 GB RAM, ~15 GB free disk |
+
+### 2a. Option A — native Ubuntu 24.04 (reference setup)
+
+```bash
+# copy the project folder (including d455f_aruco/, the camera tracker) to the PC, e.g. ~/DRONA/pluto-swarm-sim
+bash setup_new_pc.sh            # apt: ROS 2 Jazzy, RealSense SDK 2.59 + udev rules, tracker venv + build, colcon build
+                                #   (--no-apt = only rebuild; --tests = also run the quick tests)
+# log out and in once (camera permission group)
+```
+
+Every terminal then starts with:
+```bash
+cd ~/DRONA/pluto-swarm-sim && source /opt/ros/jazzy/setup.bash && source install/setup.bash && export ROS_DOMAIN_ID=42
+```
+
+### 2b. Option B — Docker image
+
+The image contains ROS 2 Jazzy, the full swarm code (built), Gazebo, and the D455 tracker with its own Python
+environment. Only the camera stays on the host (Docker cannot open USB on Windows): a small streamer sends its frames
+into the container.
+
+**Get the image** — either load the delivered file or build it from the project folder:
+```bash
+docker load -i pluto-swarm.tar.gz                 # delivered image  ->  pluto-swarm:latest
+docker compose build                              # or build it (Ubuntu with older Docker: docker-compose build)
+```
+(The project owner creates the file with `docker save pluto-swarm:latest | gzip > pluto-swarm.tar.gz`.)
+
+Run the compose commands from the project folder: `docker-compose.yml` mounts it, so `src/swarm_v4/config/*.yaml`
+edited on the host are used by the container without rebuilding.
+
+**Host side (once):** install Python 3.10–3.12 and `pip install pyrealsense2 numpy opencv-python`
+(Windows: `tools\run_d455_stream.ps1` does it in `tools\.venv_stream`). Plug the D455 into USB 3.
+
+**Each session:**
+```bash
+# host, terminal 1: camera streamer  (page http://127.0.0.1:8094/ shows live colour + depth)
+powershell -ExecutionPolicy Bypass -File tools\run_d455_stream.ps1          # Windows
+python3 tools/d455_stream_server.py --push 127.0.0.1:8093                     # Ubuntu
+# terminal 2: tracker in the container (floor calibration ~8 s, then TRACKING)
+docker compose up netcam
+# terminal 3: kill switch, ready before every flight
+docker compose exec netcam ./kill.sh
+# terminal 4: mission
+docker compose exec netcam swarm-fly drones:=m2,m1 task:=line                 # DRY RUN (never arms)
+docker compose exec netcam swarm-fly drones:=4 task:=line dry_run:=false      # REAL flight (dry_run:=false LAST)
+docker compose exec netcam ./operator.sh land                                 # gentle land of all drones
+```
+Flight logs: Docker volume `hw_logs` (`docker compose exec netcam ls ~/swarm_hw_logs`). Only one program may use
+the camera: stop the streamer before running `./run_d455_tracker.sh` natively, and the other way round.
+In Docker the floor-tape calibration is not run at tracker start, so `camera.mount_x/y/yaw` (below) must already be set.
+More: [README_DOCKER.md](README_DOCKER.md).
+
+### 3. Configuration for your site (`src/swarm_v4/config/`)
+
+All drone and camera facts are in **`hardware.yaml`**; mission behaviour is in **`mission.yaml`**. Edits apply at the
+next launch (no rebuild on a symlink install / Docker bind mount). Values to check or set:
+
+**`hardware.yaml` → `drones:`** (one entry per drone, `D1`..`D4`)
+
+| Key | Meaning | How to get it |
+|:---|:---|:---|
+| `ip`, `port` | drone address, MSP port 23 | router DHCP list, or `./update_ips.sh` (finds drones by MAC) |
+| `marker_id` | ArUco id on that drone | the printed tag (2, 1, 3, 4) |
+| `marker_yaw_offset_deg` | tag rotation vs the drone's nose (0 = tag top edge to the nose, CCW +) | how the tag was stuck on |
+| `hover_throttle`, `hover_counts_per_volt`, `hover_ref_v_per_cell` | battery-compensated hover line `hover = hover_throttle + counts_per_volt × (4.13 − V)` | `./fit_throttle.sh --marker N --last 6 --write` after a few flights; start with ~1620 / 250 |
+| `roll_trim`, `pitch_trim` | stick trims (counts) | 0 first; adjust if a drone drifts the same way at every lift-off |
+
+**`hardware.yaml` → `arena:` / `camera:`**
+
+| Key | Meaning |
+|:---|:---|
+| `arena.size_x_m / size_y_m / height_m` | tape square and room height (3.0 / 3.0 / 3.048); must match `mission.yaml arena` (the launch refuses > 1 cm difference) |
+| `camera.calibration_file` | lens calibration, relative name: `d455_rgb_1280x720.yaml` (in the same folder) |
+| `camera.mount_height_m` | lens height above the floor (~2.92) |
+| `camera.mount_x_m / mount_y_m / mount_yaw_deg`, `world_axis_turn_deg` | where flight (0,0) and +x/+y are in the camera image. **Native: set automatically** by `./run_d455_tracker.sh` from the tape square at every start. Docker: copy the values from a native run, or set them by hand |
+| `camera.mount_tilt_deg` | camera tilt from straight down (`python3 tools/calibrate_d455.py`) |
+
+**`mission.yaml`** (defaults are the evaluated ones): hover height and wave (`wave:` amplitude 0.20 m, period 6 s),
+formations (`formation.line` along y, spacing 0.75 m; `formation.circle` radius 0.85 m), speed limit
+`flight.max_speed_mps` 0.40, separation (`separation:`), geofence ±1.5 m, take-off/landing, PID gains, failsafes
+(`failsafe:`). The camera tracker's height hint is `CAMERA_HEIGHT` in `run_d455_tracker.sh` (2.94).
+
+Network: one PC per drone network — two PCs on `ROS_DOMAIN_ID=42` at once would both command the drones.
+
+### 4. Evaluation run (native commands; Docker: see 2b)
+
+```bash
+./battery.sh                                   # 0. every drone answers, packs ≥ 4.0 V/cell
+./run_d455_tracker.sh                          # T1 camera; wait for "=== TAPE ORIGIN SET ===" and TRACKING
+./kill.sh                                      # T2 emergency disarm, typed and ready (motors stop, drone falls)
+ros2 launch swarm_v4 hardware_mission.launch.py drones:=m2,m1 task:=line                 # T3 dry run first
+ros2 launch swarm_v4 hardware_mission.launch.py drones:=4 dry_run:=false                 # line + 18 s wave
+ros2 launch swarm_v4 hardware_mission.launch.py drones:=4 task:=circle wave_seconds:=30 dry_run:=false
+./operator.sh land                             # gentle land at any time
+```
+Or from the web page: `./dashboard.sh` → Live Demo → Hardware → Run panel ([Web dashboard](#web-dashboard)).
+
+Before each flight: drones on the floor **≥ 0.55 m apart**, within **x ±0.85 m** of the centre (camera view), near
+their slots (line along y); do not touch them until `ACC_CAL DONE`; tracker started < 20 min ago (restart it otherwise).
+After a landing, if a drone stays armed, press `./kill.sh` before the next launch.
+
+### 5. What a run produces
+
+`~/swarm_hw_logs/live_<YYYYmmdd_HHMMSS>/`: `mission_v4_n<N>_report.json` (outcome `COMPLETED` / stop reason,
+events, faults), `record.jsonl` (all telemetry, estimates, references), `manifest.json` (launch arguments and
+config). One-line summaries: `python3 tools/flight_log_index.py --since live_<stamp>`; replays: dashboard → Previous Flights.
+
+### 6. Quick checks if something refuses
+
+| Message | Fix |
+|:---|:---|
+| `PREFLIGHT_REJECTED ACC_CALIBRATION_FAILED ... armed` | a drone was still armed from the last run: `./kill.sh`, relaunch |
+| `PREFLIGHT_GROUND_GEOFENCE` / separation refusal | move drones inside the start area, ≥ 0.55 m apart |
+| `PERCEPTION_LOST` / marker not seen | tag flat and visible; nudge a resting drone a few cm; tracker < 20 min old |
+| `RC_LINK_LOSS_PERSISTS` | Wi-Fi: check the drone answers `./battery.sh`; keep the PC near the AP |
+| `IDENTITY_MISMATCH` | wrong `marker_id` ↔ `ip` pairing in `hardware.yaml` (or a weak pack: charge it) |
 
 ---
 
@@ -264,6 +407,55 @@ estimates, RC candidates, mission status, detections) and `mission_v4_n<N>_repor
 
 ---
 
+## D455 camera: three ways to connect it
+
+All three run the **same tracker code** and feed the mission the same data (`vision:=d455`, the launch default).
+Only ONE program may use the camera at a time.
+
+| Setup | Camera runs in | How | When |
+|:---|:---|:---|:---|
+| **Ubuntu, no Docker (default)** | this PC, USB | `./run_d455_tracker.sh`, then `ros2 launch swarm_v4 hardware_mission.launch.py ...` | normal flying |
+| **Docker (Windows or Ubuntu)** | host streams it into the container | host: `tools\run_d455_stream.ps1` (Windows) or `python3 tools/d455_stream_server.py --push 127.0.0.1:8093`; then `docker compose up netcam` | everything in Docker |
+| Tracker on a Windows host, results by TCP | Windows | `tools\run_d455_windows.ps1` + launch `d455_port:=8091` | older Windows path |
+
+**Network camera (Docker):** `tools/d455_stream_server.py` needs only Python + `pip install pyrealsense2 numpy`
+(opencv optional) on the host. It sends colour (bgr8), **lossless 16-bit depth** and the camera's own calibration
+(intrinsics, extrinsics, depth scale) to the tracker, which rebuilds real RealSense frames from them
+(`--camera-source listen:PORT`; default `usb`). Its page http://127.0.0.1:8094/ shows live colour and depth.
+In the container:
+
+```bash
+docker compose up netcam                                         # tracker: floor calibration ~8 s, then TRACKING
+docker compose exec netcam swarm-fly drones:=m2,m1 task:=line    # dry run
+docker compose exec netcam swarm-fly drones:=4 dry_run:=false    # REAL flight (dry_run:=false LAST)
+docker compose exec netcam ./kill.sh                             # emergency disarm
+```
+
+Not done in Docker: the floor-tape calibration at tracker start (it needs the camera itself), so the
+`camera.mount_x/y/yaw` values in hardware.yaml stay as last calibrated on Ubuntu. Measured with the real D455F
+(network mode, drones on the floor): ~28 fps, 93 MB/s on the host, all 4 markers tracked, camera-to-pose 54 ms median.
+Browser experiment: `--probe-only` serves http://127.0.0.1:8094/probe, which reports whether that browser can read
+real 16-bit D455 depth. Full Docker guide: [README_DOCKER.md](README_DOCKER.md).
+
+---
+
+## Web dashboard
+
+```bash
+./run_d455_tracker.sh        # camera first, as always
+./dashboard.sh               # hardware adapter (Run panel) + simulation adapter + web page; Ctrl+C stops all
+```
+
+Opens http://127.0.0.1:5173. Tabs: **Live Demo → Hardware** (live arena, heights, battery, throttle, phase; left
+panel = Run: pick markers in take-off order, task, wave, Dry run / REAL FLIGHT (checklist + type FLY), LAND, KILL,
+Stop), **Simulation** (start/stop a simulated mission, ROS domain 88), **Mission Setup** (effective configuration),
+**Previous Flights** (replay of `~/swarm_hw_logs`, fleet health). `./dashboard.sh --read-only` = view only, no Run panel.
+The camera image is not shown in the dashboard (show it on a separate screen).
+After a flight, press **Stop** before the next Run; if a drone is still armed after landing, press KILL first.
+Details: [dashboard/README.md](dashboard/README.md).
+
+---
+
 ## Camera Modes: RGB-D or RGB-only
 
 Both pipelines publish the same topics, so planner, controller, supervisor and executive are identical.
@@ -279,9 +471,10 @@ Both pipelines publish the same topics, so planner, controller, supervisor and e
 CAMERA_MODE=rgb ./run_scenario.sh sensor_baro_jump_one
 ```
 
-On hardware, `vision:=d455` uses the D455 tracker (`d455_port:=0` = ROS topics from `run_d455_tracker.sh`, or a TCP
-port for `tools/d455_windows_sender.py` when the camera is on Windows); `vision:=browser` (default) serves a webcam
-page on `http://localhost:8080/`. The hardware estimator defaults to `estimator:=rgb` (`legacy` = original EKF).
+On hardware, `vision:=d455` (default) uses the D455 tracker (`d455_port:=0` = ROS topics from `run_d455_tracker.sh`
+or the Docker network camera, or a TCP port for `tools/d455_windows_sender.py`; see
+[D455 camera](#d455-camera-three-ways-to-connect-it)); `vision:=browser` serves a webcam page on `http://localhost:8080/`.
+With the D455 the estimator is always `legacy`; with the browser camera `estimator:=auto` picks `rgb`.
 
 A monocular camera measures direction well and distance poorly, so the RGB estimator keeps the pixel ray and the
 marker-size range apart, takes height mainly from the barometer and propagates height uncertainty into x/y.
@@ -526,12 +719,13 @@ pluto-swarm-sim/
 ├── run_scenario.sh                # 🧪 Fault/disturbance scenarios
 ├── watch_phase_offset_90deg.sh    # 👁️ Demo: one drone 90° out of phase
 ├── run_d455_tracker.sh            # 📷 HW: start the D455 ArUco tracker (separate repo)
+├── dashboard.sh, dashboard/       # 🖥️ web dashboard (React + Python adapters)
 ├── kill.sh                        # 🛑 HW: emergency disarm of every drone
 ├── operator.sh                    # HW: land / kill via the supervisor
 ├── battery.sh, update_ips.sh, fit_throttle.sh   # HW helpers
 ├── calibrate_pluto.py             # HW: accelerometer calibration helper
 ├── RUN_GUIDE.md, FLIGHT_GUIDE.md  # HW flight procedures
-├── README_DOCKER.md, Dockerfile, docker-compose.yml, docker/
+├── README_DOCKER.md, Dockerfile, docker-compose.yml, docker/   # docker/netcam_tracker.sh, fly.sh = network camera
 ├── CLAUDE.md, docs/claude/        # Context for Claude Code sessions
 ├── rosgraph.png
 │
@@ -548,6 +742,7 @@ pluto-swarm-sim/
 │   ├── battery_check.py, emergency_disarm.py, update_drone_ips.py, tilt_check.py
 │   ├── pluto_acc_calibrate.py, pluto_throttle_cal.py, calibrate_d455.py
 │   ├── d455_windows_sender.py, run_d455_windows.ps1   # D455 attached to a Windows host
+│   ├── d455_stream_server.py, run_d455_stream.ps1, d455_browser_probe.html   # network camera (Docker)
 │   └── estimator_probe.py, rgb_estimator_bench.py, rgb_replay.py
 │
 ├── src/swarm_v4/                  # 📦 ROS 2 package
@@ -938,11 +1133,11 @@ Known pre-existing failure: `tests/hardware/test_bridge_core_and_web_camera.py::
 | `params_file` | `""` → `mission.yaml` | Mission/controller parameters |
 | `drones` | all in the config (`SWARM_HARDWARE_DRONES`) | Consecutive subset, e.g. `D1,D2` |
 | `dry_run` | **true** | `false` = arm and fly |
-| `vision` | `browser` | `browser` (webcam page :8080) or `d455` |
-| `d455_port` | 8091 | `0` = ROS topics from `run_d455_tracker.sh`; else TCP port of the Windows sender |
-| `estimator` | `rgb` | `rgb` or `legacy` |
-| `task` | `circle` | `hover`, `circle`, `line`, `both` or a comma list |
-| `wave_seconds` / `max_seconds` | 10.0 / 120.0 | Wave (or hover hold) duration; mission time limit |
+| `vision` | `d455` | `d455` (D455 tracker) or `browser` (webcam page :8080) |
+| `d455_port` | 0 | `0` = ROS topics from `run_d455_tracker.sh` / the Docker netcam tracker; else TCP port of the Windows sender |
+| `estimator` | `auto` | `auto`, `rgb` or `legacy` (the D455 always uses `legacy`) |
+| `task` | `line` | `line`, `circle`, `hover`, `line,circle` or `circle,line` |
+| `wave_seconds` / `max_seconds` | 18.0 / 120.0 | Wave (or hover hold) duration; mission time limit |
 | `command_delay_s` | 0.06 | Prediction lead for the controller → drone delay |
 | `max_link_round_trip_s` | 0.15 | Slower drones count as not synchronised |
 | `preflight_max_sigma_m`, `preflight_ground_tol_m`, `preflight_timeout_s` | 0.06, 0.15, 8.0 | Preflight thresholds |

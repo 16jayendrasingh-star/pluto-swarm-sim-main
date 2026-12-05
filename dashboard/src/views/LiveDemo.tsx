@@ -7,6 +7,7 @@ import { PlaybackBar } from '../components/PlaybackBar';
 import type { MissionRecording } from '../data/types';
 import type { HwSnapshot } from '../hw/client';
 import { HardwareLive } from '../hw/HardwareLive';
+import { HwRunPanel } from '../hw/HwRunPanel';
 import type { PlaybackClock } from '../playback/clock';
 import { modelFromRecording } from '../telemetry/fromRecording';
 
@@ -61,7 +62,7 @@ export function LiveDemo({ rec, selectedId, onSelect, mode, onMode, hwSnap, hwCl
     <main className="live">
       <div className="mode-switch" role="group" aria-label="Live Demo data">
         <button type="button" aria-pressed={mode === 'hardware'} onClick={() => onMode('hardware')} data-testid="mode-hardware">
-          Hardware (read-only)
+          Hardware
         </button>
         <button type="button" aria-pressed={mode === 'sample'} onClick={() => onMode('sample')} data-testid="mode-sample">
           Sample preview
@@ -70,7 +71,12 @@ export function LiveDemo({ rec, selectedId, onSelect, mode, onMode, hwSnap, hwCl
       {mode === 'sample' ? (
         <SamplePreview rec={rec} selectedId={selectedId} onSelect={onSelect} />
       ) : (
-        <HardwareLive snap={hwSnap} clock={hwClock} selectedId={selectedId} onSelect={onSelect} />
+        <div className="hw-with-run">
+          <aside className="panel sim-controls" aria-label="Run on hardware">
+            <HwRunPanel snap={hwSnap} />
+          </aside>
+          <HardwareLive snap={hwSnap} clock={hwClock} selectedId={selectedId} onSelect={onSelect} />
+        </div>
       )}
     </main>
   );
