@@ -95,6 +95,8 @@ def main(args=None):
                          ('drone_clock_offset_s', [0.0]),
                          # only drawn by the Gazebo window (overhead camera above the world origin)
                          ('camera_height_m', 5.01), ('hfov_deg', 100.0),
+                         # image height / width = world y / world x of the drawn view (fov87: 58 x 87 deg -> 1.711)
+                         ('camera_aspect', 0.75),
                          # real-drone effects (simulation/realism.py, config/sim_realism.yaml); '' = the default file
                          ('realism', False), ('realism_file', ''),
                          # 'plant' = this node integrates the drones (default); 'gazebo' = Gazebo (DART) does the rigid-body
@@ -116,7 +118,8 @@ def main(args=None):
                                   bounds=spawn_bounds(load_params(g('params_file'))))
             # what the windows draw: arena, geofence, overhead camera and its view (tag scale)
             from .gazebo_viewer import scene_from_params
-            self.scene = scene_from_params(load_params(g('params_file')), float(g('camera_height_m')), float(g('hfov_deg')))
+            self.scene = scene_from_params(load_params(g('params_file')), float(g('camera_height_m')), float(g('hfov_deg')),
+                                           float(g('camera_aspect')))
             self.realism_cfg = load_realism(str(g('realism_file'))) if bool(g('realism')) else None
             self.q = QuadParameters(**(physics_overrides(self.realism_cfg) if self.realism_cfg else {})).validate()
             link = LinkModel(delay_s=float(g('link_delay_s')), jitter_s=float(g('link_jitter_s')),

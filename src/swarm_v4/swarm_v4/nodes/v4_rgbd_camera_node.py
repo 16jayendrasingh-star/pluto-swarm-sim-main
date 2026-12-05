@@ -8,7 +8,10 @@ Ported from swarm_v4.mission/executive.py (_build_camera, calibrate, scene_at) a
     (55 +- 8 ms latency, drops, burst dropouts)
   * camera-side faults: camera_blackout, marker_occlusion, depth_bias, identity_swap; hide_camera (anti-leak test)
 
-Calibration (chessboard intrinsics, floor-tag PnP extrinsics, floor-plane depth bias) runs ONLY on rendered images
+Calibration (chessboard intrinsics, PnP extrinsics, floor-plane depth bias) runs ONLY on rendered images. Extrinsics
+(2026-12-06, tag tapecal): calibration_target 'tape' (default) = the 8 corners of the white floor TAPE SQUARE on the arena
+edge, no floor tags anywhere in the image (as the real rig); 'tiles' = the old 8 floor ArUco tiles (also drawn every frame).
+Calibration
 and publishes the ESTIMATED camera model; it is cached in ~/.ros/swarm_v4/ because it takes ~1 min.
 The truth this node reads (/swarm/<id>/ground_truth) is the scene the camera looks at; nothing it publishes to
 the GCS contains truth.
@@ -26,7 +29,7 @@ import multiprocessing as mp
 
 import numpy as np
 
-from .v4_common import (FLOOR_TAGS, FLOOR_TAGS_CAMERA_HEIGHT_M, parse_faults, quat_to_euler, json_msg, latched_qos, image_msg)
+from .v4_common import (sim_floor_tags, parse_faults, quat_to_euler, json_msg, latched_qos, image_msg)
 
 CAMERA_FAULTS = ('camera_blackout', 'marker_occlusion', 'depth_bias', 'identity_swap')
 
@@ -65,6 +68,10 @@ def main(args=None):
                          ('depth_systematic_bias_m', 0.0), ('calibration_views', 14), ('calibration_cache', True),
                          ('render_workers', 4), ('hide_camera', False), ('faults_json', ''),
                          ('frame_id', 'rgbd_camera_optical'),
+                         # extrinsic calibration target (tag tapecal): 'tape' = floor tape square (arena edge, half
+                         # sizes below, centred on the tape), 'tiles' = old floor ArUco tiles
+                         ('calibration_target', 'tape'), ('tape_half_x_m', 1.5), ('tape_half_y_m', 1.5),
+                         ('tape_width_m', 0.05),
                          # real-camera problems (simulation/realism.py CameraRealism, config/sim_realism.yaml camera:)
                          ('realism', False), ('realism_file', '')]:
                 self.declare_parameter(k, v)
@@ -94,11 +101,20 @@ def main(args=None):
             dic = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
             self.textures = {i: P.marker_plate_texture(dic, i) for i in range(self.n)}
             self.marker_of = {d: i for i, d in enumerate(self.ids)}      # physical marker table (identity_swap fault)
-            # floor calibration tags scale with the camera height (layout made for the 5.01 m camera): the camera sees
-            # them at the same image positions at any height (2026-12-05, tag scale: 10 ft camera, 5-10 drone arenas)
-            k = float(g('camera_height_m')) / FLOOR_TAGS_CAMERA_HEIGHT_M
-            self.tags = [(x * k, y * k) for x, y in FLOOR_TAGS]
-            self.floor = P.floor_tag_scene(self.tags).quads
+            # floor calibration tags scale with the camera (layout made for the 5.01 m, 100 deg 4:3 camera): the camera
+            # sees them at the same image positions at any height (2026-12-05, tag scale) and field of view, x and y
+            # separately (2026-12-06, tag fov87: 58 x 87 deg portrait image)
+            self.tags = sim_floor_tags(float(g('camera_height_m')), float(g('hfov_deg')),
+                                       float(g('height')) / float(g('width')))
+            # what lies on the floor (drawn in every frame and used for the extrinsics): the tape square, or the tiles
+            self.cal_target = str(g('calibration_target')).strip().lower()
+            if self.cal_target not in ('tape', 'tiles'):
+                raise ValueError("calibration_target must be 'tape' or 'tiles'")
+            self.tape = (float(g('tape_half_x_m')), float(g('tape_half_y_m')), float(g('tape_width_m')))
+            if self.cal_target == 'tape':
+                self.floor = P.tape_square_scene(*self.tape).quads
+            else:
+                self.floor = P.floor_tag_scene(self.tags).quads
             self.hist = {d: deque(maxlen=60) for d in self.ids}
             self.cam_real = None
             if bool(g('realism')):
@@ -152,7 +168,9 @@ def main(args=None):
         def _cache_path(self, views):
             key = json.dumps(dict(intr=asdict(self.true_intr), C=self.true_pose.C.tolist(),
                                   tilt=self.true_pose.tilt_rotvec.tolist(), views=views, seed=self.seed,
-                                  noise=asdict(self.noise), tags=self.tags, v=1), sort_keys=True)
+                                  noise=asdict(self.noise),
+                                  **({'target': 'tape', 'tape': list(self.tape), 'v': 2} if self.cal_target == 'tape'
+                                     else {'tags': self.tags, 'v': 1})), sort_keys=True)
             h = hashlib.sha1(key.encode()).hexdigest()[:16]
             return os.path.join(os.path.expanduser('~/.ros/swarm_v4'), f'rgbd_calibration_{h}.json')
 
@@ -168,11 +186,17 @@ def main(args=None):
                 except (OSError, ValueError):
                     est_d = None
             if est_d is None:
+                what = ('floor TAPE SQUARE PnP (half %.2f x %.2f m, %.0f mm tape, no floor tiles)' % (
+                    self.tape[0], self.tape[1], 1e3 * self.tape[2]) if self.cal_target == 'tape' else 'floor-tile PnP')
                 self.get_logger().info(f'calibrating RGB-D camera on rendered targets ({views} chessboard views, '
-                                       f'floor-tag PnP, floor depth bias) -- about a minute, cached afterwards')
+                                       f'{what}, floor depth bias) -- about a minute, cached afterwards')
                 intr, di = P.calibrate_intrinsics(self.sim, n_views=views, seed=self.seed)
-                est = P.calibrate_extrinsics(self.sim, intr, self.tags, seed=self.seed)
-                fl = P.floor_tag_scene(self.tags)
+                if self.cal_target == 'tape':
+                    est = P.calibrate_extrinsics_tape(self.sim, intr, *self.tape, seed=self.seed)
+                    fl = P.tape_square_scene(*self.tape)
+                else:
+                    est = P.calibrate_extrinsics(self.sim, intr, self.tags, seed=self.seed)
+                    fl = P.floor_tag_scene(self.tags)
                 cal_sensor = RGBDSensor(self.sim, DepthNoiseModel(**asdict(self.noise)),
                                         SensorTiming(latency_s=0, latency_jitter_s=0), seed=self.seed + 777)
                 cal_sensor.next_t = 0.0
@@ -212,7 +236,8 @@ def main(args=None):
                 f.result()       # spawn + warm every worker (ray table) before the first real frame
             self.calibrated = True
             self.get_logger().info(
-                f'RGB-D camera calibrated: rot err {self.calib_eval["camera_rotation_error_deg"]:.3f} deg, '
+                f'RGB-D camera calibrated on the {self.cal_target}: '
+                f'rot err {self.calib_eval["camera_rotation_error_deg"]:.3f} deg, '
                 f'pos err {1e3*np.linalg.norm(self.calib_eval["camera_position_error_m"]):.1f} mm '
                 f'(evaluation only); streaming at {1/self.period:.0f} Hz with {self.workers} render workers')
 

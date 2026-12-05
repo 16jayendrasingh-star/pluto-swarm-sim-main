@@ -52,11 +52,12 @@ def test_cycle_missing_base_and_too_many_levels(tmp_path):
     with pytest.raises(FileNotFoundError, match=r'm\.yaml: base file not found: .*nope\.yaml'):
         P.load_params(write(tmp_path, 'm.yaml', 'base: nope.yaml\n'))
     write(tmp_path, 'l1.yaml', 'wave: {amplitude_m: 0.1}\n')
-    for i in (2, 3, 4):
+    for i in (2, 3, 4, 5):
         write(tmp_path, f'l{i}.yaml', f'base: l{i - 1}.yaml\n')
-    assert P.load_params(str(tmp_path / 'l3.yaml'))['wave'] == {'amplitude_m': 0.1}
-    with pytest.raises(ValueError, match='more than 3 levels'):
-        P.load_params(str(tmp_path / 'l4.yaml'))
+    # 4 levels allowed since 2026-12-06 (gzdefault fix: generated gazebo n>4 file -> gazebo -> sim_mission -> mission)
+    assert P.load_params(str(tmp_path / 'l4.yaml'))['wave'] == {'amplitude_m': 0.1}
+    with pytest.raises(ValueError, match='more than 4 levels'):
+        P.load_params(str(tmp_path / 'l5.yaml'))
 
 
 @pytest.mark.parametrize('value', ['3', '[a.yaml]', "''", 'null'])
@@ -121,10 +122,23 @@ def launch_actions(monkeypatch, **args):
 
 def test_launch_start_line_and_defaults(monkeypatch, tmp_path):
     default, lines = launch_actions(monkeypatch)
-    assert default == '4' and 'simulation: 4 drones, params sim_mission.yaml (arena 3.0 x 3.0 m)' in lines
+    # physics:=gazebo is the default since 2026-12-06 (tag gzdefault): 1-4 drones then fly sim_mission_gazebo.yaml;
+    # without Gazebo Harmonic the launch falls back to the plant and sim_mission.yaml
+    try:
+        import gz.sim8  # noqa: F401
+        want = 'sim_mission_gazebo.yaml'
+    except Exception:  # noqa: BLE001
+        want = 'sim_mission.yaml'
+    assert default == '4' and f'simulation: 4 drones, params {want} (arena 3.0 x 3.0 m)' in lines
+    assert ('simulation: 4 drones, params sim_mission.yaml (arena 3.0 x 3.0 m)'
+            in launch_actions(monkeypatch, physics='plant')[1])
     with open(os.path.join(ROOT, 'run_v4_mission.sh')) as f:
         assert '\nDRONES=4;' in f.read()                                 # the script's default agrees
-    assert 'simulation: 6 drones, params sim_scaling_n6.yaml (arena 4.5 x 4.5 m)' in launch_actions(monkeypatch, drones='6')[1]
+    assert ('simulation: 6 drones, params sim_scaling_n6.yaml (arena 4.5 x 4.5 m)'
+            in launch_actions(monkeypatch, drones='6', physics='plant')[1])
+    if want == 'sim_mission_gazebo.yaml':        # default gazebo, 5-10 drones: generated file on top of the gazebo gains
+        assert ('simulation: 6 drones, params sim_params_gazebo_n6.yaml (arena 4.5 x 4.5 m)'
+                in launch_actions(monkeypatch, drones='6', log_dir=str(tmp_path / 'run6'))[1])
     own = write(tmp_path, 'own.yaml', 'wave: {amplitude_m: 0.1}\n')               # no arena section: the built-in 6 m arena
     assert ('simulation: 6 drones, params own.yaml (arena 6.0 x 6.0 m)'
             in launch_actions(monkeypatch, drones='6', params_file=own)[1])

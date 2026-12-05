@@ -57,16 +57,39 @@ analysis finds something new — update this file in the same turn:
   (REAL ranges built in). Tuned 4-drone line/circle: all metrics inside the real ranges; scattered starts can still livelock in ACQUIRE
   (RECOVERY on close pairs, like 041925) — start near the slots. Only `RigidBodyQuad` hooks (neutral defaults) changed; unit tests
   `tests/simulation/test_realism.py`. Never run `run_v4_mission.sh` during a live launch (it `pkill -9`s node names).
-- **Optional Gazebo physics (2026-12-05, tag gzphys): `./run_v4_mission.sh physics:=gazebo`** (default `physics:=plant`). `simulation/gz_physics.py`:
+- **Sim ends by itself (2026-12-06, tag autoexit, on request)**: ~3 s after MISSION_END (report written) the sim executive exits
+  (node param `exit_after_done_s`, default -1 = never → hardware launch unchanged) and the sim launch's OnProcessExit → Shutdown stops every
+  node (logger writes summary.txt / index.txt, plant closes Gazebo); `./run_v4_mission.sh` then returns. `exit_on_end:=false` = stay open
+  until Ctrl-C (old). An executive crash also ends the sim. Undo: `./tools/revert_backup.sh autoexit_035653 --apply` + `chmod +x run_v4_mission.sh`.
+- **Gazebo physics = SIM DEFAULT since 2026-12-06 (tag gzdefault, on request)**: `./run_v4_mission.sh` uses it with no argument (launch arg
+  `physics` default `gazebo`; 1-4 drones auto-use `sim_mission_gazebo.yaml`); `physics:=plant` = our own 6-DoF plant (old default). If gz.sim8 does not
+  import (Gazebo Harmonic not installed: setup_new_pc.sh / docker don't install it) the launch prints a WARNING and falls back to plant.
+  5-10 drones + gazebo used to FAIL at launch ('more than 3 levels of base files': generated file → sim_mission_gazebo → sim_mission →
+  mission) → `params.MAX_BASE_LEVELS` 3 → 4 (2026-12-06, in tag tapecal).
+  Undo: `./tools/revert_backup.sh gzdefault_032426 --apply` then `chmod +x run_v4_mission.sh`.
+- **Gazebo physics (2026-12-05, tag gzphys)**. `simulation/gz_physics.py`:
   gz-sim 8 server IN the plant process (TestFixture), DART 2 ms, gravity, free Pluto models (models/pluto_1_2), floor friction + drone-drone
   collisions, stepped in lockstep (5 steps per 10 ms tick). GzBody = RigidBodyQuad interface (link, faults, realism hooks unchanged); Pluto FC
   emulator (pluto_dynamics.fc_step) -> motor lag -> rotor thrust/torque + rotor drag (3e-6) as one add_world_wrench per drone. With gui the
   window is `gz sim -g` on that world (no path trails). ~1.1x real time alone. Line s3: same as plant (z 1.9-2.5 cm, 94-97 %); circle s3: xy
   2.6-2.7 cm (plant 0.5-0.7: rotor drag). Not supported: tilt_kick, mass/inertia_scale. Tests tests/simulation/test_gz_physics.py.
-- **Scaled sim + 10 ft camera + drawn geofence (2026-12-05, tag scale)**: camera_height_m '' = auto (params.sim_camera_height: >= 10 ft,
-  whole fence in view at the wave top): n 1-4 3x3 m / 3.05 m, 5-6 `sim_scaling_n6.yaml` 4.5 m / 3.90, 7-8 `sim_scaling_n8.yaml` 6.0 / 4.75,
-  9-10 `sim_scaling.yaml` 7.5 (was 8.0) / 5.60; scaled files fly to slots at 0.30 m/s (0.18 -> 10-line planned 49 s > 45 s NO_PROGRESS).
-  Camera floor tags scale with height (FLOOR_TAGS x h/5.01). Windows (Gazebo, PyBullet, Gazebo physics) draw arena, geofence box (posts +
+- **Sim camera 87 x 58 deg (2026-12-06, tag fov87, on request)**: 87 deg along world y (the line axis), 58 deg along x; image 720 x 1232 px
+  (width = world x; launch args `hfov_deg` 58 = x, `fov_y_deg` 87, `image_width` 720; params SIM_CAMERA_FOV_X/Y_DEG, sim_camera_image()). Height:
+  **1-4 drones fixed 3.05 m** (user: keep 10 ft) → sees x ±1.03 / y ±1.76 at the wave top (x fence NOT fully in view, like the real rig);
+  5-10 auto (whole fence in view): 5-6 → 5.55 m, 7-8 → 6.90, 9-10 → 8.25 (were 3.90 / 4.75 / 5.60 with 100 deg 4:3). Floor tags keep their old IMAGE
+  positions per axis (`v4_common.sim_floor_tags`). Offline tools (mission/executive.py, integrated_flight, v4_standalone, rgb/synth) still 100 deg 4:3.
+  Undo: `./tools/revert_backup.sh fov87_031317 --apply`.
+- **Sim camera calibrated on the floor TAPE SQUARE, no tiles (2026-12-06, tag tapecal, on request)**: the sim floor now shows only a white
+  tape square (5 cm, centred on the arena edge: ±1.5 m for 1-4 drones, the scaled arena edge for 5-10; `rgbd_perception.tape_square_scene`);
+  the 8 ArUco floor tiles are gone from every frame. Extrinsics = `calibrate_extrinsics_tape`: tape mask → outer + inner ring → 4 fitted
+  sides each (undistorted) → 8 corners → solvePnP; 90° symmetry resolved by the nominal nadir mount. Lens (intrinsics) still from the
+  rendered chessboard; depth bias on the tape floor. Launch args `calibration_target` tape|tiles (tiles = old way), `tape_width_m` 0.05.
+  Offline check vs true pose (est. lens): 3.05 m tape 4.6 mm / 0.14° (tiles 9.9 mm / 0.12°); 5.55 m 12.5 mm / 0.05° (tiles 13.0 / 0.06);
+  **8.25 m (9-10 drones) both ~9-11 cm off: the chessboard LENS calibration is poor there (tape with the true lens 4 mm)** — not fixed.
+  Undo: `./tools/revert_backup.sh tapecal_033837 --apply`, delete tests/simulation/test_tape_calibration.py.
+- **Scaled sim + drawn geofence (2026-12-05, tag scale)**: arenas n 1-4 3x3 m, 5-6 `sim_scaling_n6.yaml` 4.5 m, 7-8 `sim_scaling_n8.yaml` 6.0,
+  9-10 `sim_scaling.yaml` 7.5 (was 8.0); camera heights: see fov87 above; scaled files fly to slots at 0.30 m/s (0.18 -> 10-line planned 49 s > 45 s NO_PROGRESS).
+  Windows (Gazebo, PyBullet, Gazebo physics) draw arena, geofence box (posts +
   ceiling), camera + frustum + its view at the wave top (static, scene_from_params). Sim executive plans in a child PROCESS
   (param planner_process, sim launch only; hardware default off): 10-line CBS ~16 s in a thread starved the reference stream ->
   REFERENCE_EXECUTION_TIME_MISMATCH -> SWARM_LAND. Verified: n 4/6/8/10 line+circle COMPLETED, 99-100 % within 10 cm.
@@ -83,7 +106,7 @@ analysis finds something new — update this file in the same turn:
   wave z RMS 1.7-2.7 cm, 90-98 %, xy 0.4-0.7 cm, 100 % within 10 cm, no pauses. Remaining: z ~0.12 s ahead of the reference (also in the old ideal
   sim; wave.z_lead_s cannot be negative).
 - **Simulator params = `config/sim_mission.yaml` (2026-12-05, tag simtune; user decision: sim-only, real drones keep mission.yaml)**:
-  `base: mission.yaml` + overrides tuned on the realism plant (realism file unchanged): pid z pos 1.3 / vel 2.0 / ki 0.8, x/y vel_kd 0.5;
+  `base: mission.yaml` + overrides tuned on the realism plant (realism file unchanged): pid z pos 1.0 / vel 1.6 / ki 0.65 (now; 1.3/2.0/0.8 at simtune, lowered by simperfect), x/y vel_kd 0.5;
   formation.safety_early_margin_m 0.04 (0.10: planned 0.55 m crossings + realistic closing jitter -> endless RECOVERY);
   preflight.start_inset_y_m 0.30 (random starts at the fence -> tier-2 HOLD loop). `params.SIM_MISSION_FILE`; sim_scaling.yaml builds on it.
   Bench: `tools/sim_tune_bench.py` (controller core + realism plant, ~4 s/run). ROS: 7/7 line/circle runs seeds 3/5/7 COMPLETED, 0 pauses,

@@ -143,9 +143,15 @@ def main(args=None):
                          ('planner_sigma_axes', 'xyz'),
                          # plan / transition / recovery re-plan in a child PROCESS instead of a thread (sim launch: on;
                          # default off = hardware unchanged). See planner/process_job.py (tag scale, 2026-12-05)
-                         ('planner_process', False)]:
+                         ('planner_process', False),
+                         # >= 0: exit this node that many seconds (wall clock) after MISSION_END and the report; the
+                         # sim launch then shuts the whole simulation down (2026-12-06, tag autoexit). Default -1 =
+                         # keep running (hardware unchanged)
+                         ('exit_after_done_s', -1.0)]:
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
+            self.exit_after_done_s = float(g('exit_after_done_s'))
+            self.exit_timer = None
             self.ids = sorted(g('drone_ids'))
             self.n = check_drone_count(len(self.ids), 'v4_executive_node')
             self.tasks = [str(t) for t in g('tasks')]
@@ -899,6 +905,16 @@ def main(args=None):
             self.set_phase('DONE')
             self.event('MISSION_END', f'{outcome} {reason or ""}')
             self.write_report()
+            if self.exit_after_done_s >= 0 and self.exit_timer is None:
+                # wall-clock timer: the simulated /clock may stop once the mission is over
+                from rclpy.clock import Clock, ClockType
+                self.get_logger().info(f'mission over: executive exits in {self.exit_after_done_s:g} s '
+                                       f'(simulation shuts down; exit_on_end:=false keeps it open)')
+                self.exit_timer = self.create_timer(self.exit_after_done_s, self._exit_now,
+                                                    clock=Clock(clock_type=ClockType.STEADY_TIME))
+
+        def _exit_now(self):
+            raise SystemExit(0)
 
         # Serializes comprehensive mission events, timing, supervisor statistics, and flight metrics to JSON.
         def write_report(self):

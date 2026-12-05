@@ -238,7 +238,16 @@ SIM_MISSION_MAX_DRONES = 4
 SIM_CAMERA_MIN_HEIGHT_M = 3.048                # 10 ft
 SIM_CAMERA_VIEW_MARGIN_M = 0.15                # fence edge -> image edge at the wave top
 SIM_CAMERA_STEP_M = 0.05                       # heights rounded up to this (few distinct camera calibrations)
-MAX_BASE_LEVELS = 3          # files in a `base:` chain, the first one included
+# 2026-12-06 (tag fov87, on request): simulated camera field of view 87 x 58 deg (D455-like). The 87 deg side lies along
+# world y, the axis the drones form their line on (as the real camera, turned 90 deg); 58 deg along world x. Convention
+# everywhere in the sim: image WIDTH = world x, so hfov_deg = 58 (x) and the image is portrait (720 x 1232 px).
+SIM_CAMERA_FOV_X_DEG = 58.0                    # across the line (world x, image width)
+SIM_CAMERA_FOV_Y_DEG = 87.0                    # along the line (world y, image height)
+SIM_CAMERA_WIDTH_PX = 720                      # image width (world x); the height follows from the two angles
+SIM_CAMERA_SMALL_SWARM_HEIGHT_M = 3.05         # 1-4 drones (3 x 3 m arena): fixed 10 ft, on request (fov87)
+MAX_BASE_LEVELS = 4          # files in a `base:` chain, the first one included. 4 since 2026-12-06 (gzdefault fix): the
+                             # launch's generated sim_params_gazebo_n<N>.yaml -> sim_mission_gazebo.yaml -> sim_mission.yaml
+                             # -> mission.yaml (5-10 drones with physics:=gazebo, now the default) is 4 deep
 # Simulated ground layouts are drawn in +-SPAWN_HALF_M (unchanged), cut to the start area minus SPAWN_MARGIN_M
 # (position estimate noise at preflight).
 SPAWN_HALF_M = 2.15
@@ -277,10 +286,31 @@ def sim_params_path(n: int, explicit: str = '') -> str:
     return str(path)
 
 
-def sim_camera_height(p: dict, hfov_deg: float = 100.0, aspect: float = 0.75) -> float:
-    """Height of the simulated overhead camera for params p: at least 10 ft, and high enough that the whole geofence
-    (x and y) is inside the image at the top of the wave (hover + amplitude) with SIM_CAMERA_VIEW_MARGIN_M to spare.
-    aspect = image height / width (1280 x 960 -> 0.75). 3 x 3 m -> 3.05 m; 4.5 -> 3.90; 6 -> 4.75; 7.5 -> 5.60 m."""
+def sim_camera_aspect(fov_x_deg: float = SIM_CAMERA_FOV_X_DEG, fov_y_deg: float = SIM_CAMERA_FOV_Y_DEG) -> float:
+    """Image height / width (= world y / world x) of a square-pixel camera with these two fields of view."""
+    return math.tan(math.radians(fov_y_deg) / 2.0) / math.tan(math.radians(fov_x_deg) / 2.0)
+
+
+def sim_camera_image(fov_x_deg: float = SIM_CAMERA_FOV_X_DEG, fov_y_deg: float = SIM_CAMERA_FOV_Y_DEG,
+                     width_px: int = SIM_CAMERA_WIDTH_PX) -> tuple[int, int]:
+    """(width, height) in pixels: width along world x, height (even) from the two angles. 58 x 87 deg -> 720 x 1232."""
+    w = int(width_px)
+    return w, int(round(w * sim_camera_aspect(fov_x_deg, fov_y_deg) / 2.0)) * 2
+
+
+def sim_camera_height(p: dict, hfov_deg: float = SIM_CAMERA_FOV_X_DEG, aspect: float | None = None,
+                      n_drones: int | None = None) -> float:
+    """Height of the simulated overhead camera for params p.
+    1-4 drones (n_drones <= SIM_MISSION_MAX_DRONES): fixed SIM_CAMERA_SMALL_SWARM_HEIGHT_M (3.05 m, 10 ft; fov87): with
+    87 x 58 deg it sees x +-1.03 / y +-1.76 m at the wave top (1.20 m), so the x fence is NOT fully in view.
+    Otherwise (n_drones None or > 4): at least 10 ft, and high enough that the whole geofence (x and y) is inside the
+    image at the top of the wave (hover + amplitude) with SIM_CAMERA_VIEW_MARGIN_M to spare.
+    hfov_deg = field of view along world x (image width); aspect = image height / width (None = sim_camera_aspect()).
+    87 x 58 deg: 4.5 m -> 5.55 m; 6 m -> 6.90; 7.5 m -> 8.25 (was 3.90 / 4.75 / 5.60 with 100 deg 4:3)."""
+    if n_drones is not None and int(n_drones) <= SIM_MISSION_MAX_DRONES:
+        return SIM_CAMERA_SMALL_SWARM_HEIGHT_M
+    if aspect is None:
+        aspect = sim_camera_aspect()
     th = math.tan(math.radians(hfov_deg) / 2.0)
     tv = th * aspect
     hx, hy = geofence_half(p)

@@ -13,13 +13,17 @@ import json
 import os
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction, SetEnvironmentVariable
+from launch.actions import (DeclareLaunchArgument, EmitEvent, LogInfo, OpaqueFunction, RegisterEventHandler,
+                            SetEnvironmentVariable)
+from launch.event_handlers import OnProcessExit
+from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 from swarm_v4.run_options import parse_speed, parse_bool
 from swarm_v4.swarm_size import check_drone_count, MIN_DRONES, MAX_DRONES
 
+EXIT_DELAY_S = 3.0        # exit_on_end: seconds between MISSION_END (report written) and the shutdown (tag autoexit)
 
 # config/fastdds_sim_shm.xml next to this launch file's real (source) location
 _SHM_PROFILE = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'config', 'fastdds_sim_shm.xml')
@@ -58,7 +62,13 @@ def _start(context):
     gui = _b(L('gui'))
     viewer = L('viewer') if gui else 'none'
     run_dir = L('log_dir') or os.path.expanduser(f'~/swarm_sim_logs/v4_n{n}_seed{seed}')
+    # camera field of view (fov87): hfov_deg = along world x (image width), fov_y_deg = along world y (image height,
+    # the line axis); square pixels, so the image size follows from the two angles (58 x 87 deg -> 720 x 1232 px)
+    from swarm_v4.params import sim_camera_image
     hfov = float(L('hfov_deg'))
+    fov_y = float(L('fov_y_deg'))
+    img_w, img_h = sim_camera_image(hfov, fov_y, int(L('image_width')))
+    cam_aspect = img_h / img_w
     camera_mode = L('camera_mode').strip().lower()      # rgbd (default, unchanged pipeline) | rgb (RGB-only pipeline)
     if camera_mode not in ('rgbd', 'rgb'):
         raise ValueError(f"camera_mode must be 'rgbd' or 'rgb' (got {camera_mode!r})")
@@ -73,7 +83,19 @@ def _start(context):
     from swarm_v4.params import load_params, sim_params_path, arena_box
     from swarm_v4.params import config_file, sim_camera_height, geofence_half
     pf = L('params_file')
-    gz_default = (L('physics').strip().lower() == 'gazebo' and not pf.strip()
+    # physics (2026-12-06, tag gzdefault, on request): Gazebo (DART) is the DEFAULT; physics:=plant = our own 6-DoF plant.
+    # Without Gazebo Harmonic's Python bindings (gz.sim8; setup_new_pc.sh / docker do not install them) fall back to
+    # the plant with a warning instead of crashing the plant node.
+    physics = L('physics').strip().lower()
+    physics_note = ''
+    if physics == 'gazebo':
+        try:
+            import gz.sim8  # noqa: F401
+        except Exception as e:  # noqa: BLE001
+            physics = 'plant'
+            physics_note = (f'WARNING physics:=gazebo needs Gazebo Harmonic (python3 gz.sim8, not importable: {e}); '
+                            f'using physics:=plant instead. Install: sudo apt install gz-harmonic')
+    gz_default = (physics == 'gazebo' and not pf.strip()
                   and not os.environ.get('SWARM_PARAMS_FILE', '').strip())
     if gz_default and n <= 4:
         gzp = config_file('sim_mission_gazebo.yaml')       # Gazebo mode: x/y gains tuned for its rotor drag (simfast)
@@ -98,18 +120,33 @@ def _start(context):
         params = load_params(gen)
     params_file = os.path.abspath(params['_path'])
     box = arena_box(params) or (3.0, 3.0)                 # no arena section = the built-in 6 x 6 m arena
-    # overhead camera: '' = automatic (10 ft for the 3 x 3 m arena, raised with bigger arenas; params.sim_camera_height)
+    # overhead camera: '' = automatic (3.05 m fixed for 1-4 drones; 5-10 drones raised until the whole fence is in view;
+    # params.sim_camera_height)
     cam_txt = L('camera_height_m').strip()
-    cam_h = float(cam_txt) if cam_txt else sim_camera_height(params, hfov)
+    cam_h = float(cam_txt) if cam_txt else sim_camera_height(params, hfov, cam_aspect, n_drones=n)
     fx, fy = geofence_half(params)
     start_line = (f'simulation: {n} drone{"" if n == 1 else "s"}, params {os.path.basename(params_file)} '
                   f'(arena {2 * box[0]:.1f} x {2 * box[1]:.1f} m)')
     start_line2 = (f'geofence x +-{fx:.2f} m, y +-{fy:.2f} m, ceiling {box[2] if len(box) > 2 else 0:.2f} m | overhead camera '
-                   f'{cam_h:.2f} m ({cam_h / 0.3048:.1f} ft){" (auto)" if not cam_txt else ""}')
+                   f'{cam_h:.2f} m ({cam_h / 0.3048:.1f} ft){" (auto)" if not cam_txt else ""}, '
+                   f'fov {hfov:g} (x) x {fov_y:g} (y) deg, {img_w} x {img_h} px | physics {physics}')
 
+    # end of the simulation (2026-12-06, tag autoexit): with exit_on_end (default) the executive exits EXIT_DELAY_S
+    # after MISSION_END + its report, and its exit shuts the whole launch down (every node gets SIGINT: the logger
+    # writes summary.txt / index.txt, the plant closes Gazebo). exit_on_end:=false = stay open until Ctrl-C (old).
+    exit_on_end = _b(L('exit_on_end'))
+    executive = Node(package='swarm_v4', executable='v4_executive_node', name='swarm_v4_executive', output='screen',
+                     parameters=[{**common, 'tasks': tasks, 'wave_seconds': wave, 'max_seconds': max_s,
+                                  'command_delay_s': lead,
+                                  'camera_height_m': cam_h, 'hfov_deg': hfov, 'image_width': img_w, 'image_height': img_h,
+                                  'report_dir': run_dir,
+                                  'faults_json': faults, 'params_file': params_file, 'planner_process': True,
+                                  'exit_after_done_s': EXIT_DELAY_S if exit_on_end else -1.0,
+                                  **({'preflight_max_sigma_m': 0.04, 'planner_sigma_axes': 'xy'} if rgb else {})}])
     nodes = [
         LogInfo(msg=start_line),
         LogInfo(msg=start_line2),
+        *([LogInfo(msg=physics_note)] if physics_note else []),
         Node(package='swarm_v4', executable='v4_plant_node', name='swarm_v4_plant', output='screen',
              parameters=[{**common, 'use_sim_time': False, 'seed': seed,
                           'real_time_factor': rtf, 'starts_json': starts, 'params_file': params_file,
@@ -126,16 +163,21 @@ def _start(context):
                           'baro_report_sigma_m': float(L('baro_report_sigma_m')),
                           'heading_zero': _b(L('heading_zero')),
                           'drone_clock_offset_s': clock_offsets, 'camera_height_m': cam_h, 'hfov_deg': hfov,
+                          'camera_aspect': cam_aspect,
                           'gust_sd_mps': float(L('gust_sd_mps')),
                           'realism': _b(L('realism')), 'realism_file': L('realism_file'),
-                          'physics': L('physics')}]),
+                          'physics': physics}]),
         # GCS <-> drone clock synchronisation: must report `synced` before the executive starts the mission
         Node(package='swarm_v4', executable='clock_sync_node', name='swarm_clock_sync', output='screen',
              parameters=[common]),
         Node(package='swarm_v4', executable='v4_rgbd_camera_node', name='swarm_v4_rgbd_camera', output='screen',
              parameters=[{**common, 'seed': seed, 'camera_hz': float(L('camera_hz')), 'camera_height_m': cam_h,
                           'latency_s': float(L('camera_latency_s')), 'latency_jitter_s': 0.0,  # zero-latency camera (emulates per-drone parallel capture)
-                          'hfov_deg': hfov, 'render_workers': int(L('render_workers')),
+                          'hfov_deg': hfov, 'width': img_w, 'height': img_h,
+                          # extrinsics from the white tape square on the arena edge (tag tapecal; 'tiles' = old way)
+                          'calibration_target': L('calibration_target'), 'tape_half_x_m': float(box[0]),
+                          'tape_half_y_m': float(box[1]), 'tape_width_m': float(L('tape_width_m')),
+                          'render_workers': int(L('render_workers')),
                           'hide_camera': _b(L('hide_camera')), 'faults_json': faults,
                           'realism': _b(L('realism')), 'realism_file': L('realism_file')}]),
         # camera_mode:=rgbd (default) -> the RGB-D perception + estimator, exactly as before.
@@ -150,11 +192,7 @@ def _start(context):
             Node(package='swarm_v4', executable='estimator_node', name='swarm_gcs_v4', output='screen',
                  parameters=[{**common, 'command_delay_s': lead, 'v4_mode': True,
                               'ready_max_xy_age_s': 0.25, 'ready_max_z_age_s': 0.25}])])),
-        Node(package='swarm_v4', executable='v4_executive_node', name='swarm_v4_executive', output='screen',
-             parameters=[{**common, 'tasks': tasks, 'wave_seconds': wave, 'max_seconds': max_s, 'command_delay_s': lead,
-                          'camera_height_m': cam_h, 'hfov_deg': hfov, 'report_dir': run_dir,
-                          'faults_json': faults, 'params_file': params_file, 'planner_process': True,
-                          **({'preflight_max_sigma_m': 0.04, 'planner_sigma_axes': 'xy'} if rgb else {})}]),
+        executive,
         Node(package='swarm_v4', executable='v4_supervisor_node', name='swarm_v4_supervisor', output='screen',
              parameters=[{**common, 'command_delay_s': lead, 'params_file': params_file}]),
         # v4 executive builds the controller with flight_ready forced True and no source-age gate: the core's own
@@ -177,7 +215,7 @@ def _start(context):
                    faults=faults, starts=starts, hide_camera=_b(L('hide_camera')), camera_hz=float(L('camera_hz')),
                    link_delay_s=float(L('link_delay_s')), link_jitter_s=float(L('link_jitter_s')),
                    link_loss_prob=float(L('link_loss_prob')), simulator='v4_rigid_body', viewer=viewer, camera_mode=camera_mode,
-                   command_delay_s=lead, params_file=params_file, physics=L('physics'))
+                   command_delay_s=lead, params_file=params_file, physics=physics)
         nodes.insert(0, Node(package='swarm_v4', executable='logger_node', name='swarm_sim_logger',
                              output='screen', parameters=[{**common, 'run_dir': run_dir,
                                                            'config_json': json.dumps(cfg)}]))
@@ -201,6 +239,10 @@ def _start(context):
     if _b(L('image_view')):
         nodes.append(Node(package='rqt_image_view', executable='rqt_image_view', name='overlay_view',
                           arguments=['/camera/rgbd/overlay'], output='log'))
+    if exit_on_end:
+        nodes.append(RegisterEventHandler(OnProcessExit(target_action=executive, on_exit=[
+            LogInfo(msg='mission executive finished: shutting the simulation down (exit_on_end:=false keeps it open)'),
+            EmitEvent(event=Shutdown(reason='mission ended'))])))
     return nodes
 
 
@@ -256,9 +298,22 @@ def generate_launch_description():
           description='rgbd = depth-camera pipeline (default, unchanged); rgb = RGB-only camera (e.g. Logitech C920): '
                       'ray + marker-size range + barometer estimator, depth image never used'),
         A('camera_height_m', default_value='',
-          description='overhead camera height [m]; empty = automatic: 3.05 m (10 ft) for 1-4 drones (3 x 3 m), raised with '
-                      'the arena for 5-10 drones so the whole geofence stays in view (params.sim_camera_height)'),
-        A('hfov_deg', default_value='100.0'),
+          description='overhead camera height [m]; empty = automatic: 3.05 m (10 ft) fixed for 1-4 drones (3 x 3 m; '
+                      'sees x +-1.03 / y +-1.76 m at the wave top), raised with the arena for 5-10 drones so the whole '
+                      'geofence stays in view (params.sim_camera_height)'),
+        A('hfov_deg', default_value='58.0',
+          description='camera field of view along world x = image width [deg] (fov87: 58, was 100)'),
+        A('fov_y_deg', default_value='87.0',
+          description='camera field of view along world y = image height [deg], the axis the line is formed on (87)'),
+        A('exit_on_end', default_value='true',
+          description='true = the simulation shuts itself down ~3 s after the mission ends (report written, logs '
+                      'closed); false = it stays open until Ctrl-C (the old behaviour)'),
+        A('calibration_target', default_value='tape', choices=['tape', 'tiles'],
+          description='camera extrinsic calibration: tape = the white tape square on the arena edge only (no floor '
+                      'tiles in the image, like the real rig; default since 2026-12-06); tiles = the old 8 floor ArUco tiles'),
+        A('tape_width_m', default_value='0.05', description='width of the simulated floor tape [m]'),
+        A('image_width', default_value='720',
+          description='image width [px] along world x; the height follows from the two angles (720 -> 1232)'),
         A('render_workers', default_value='4', description='renderer processes (one frame ~60 ms)'),
         A('link_delay_s', default_value='0.03'), A('link_jitter_s', default_value='0.01'),
         A('link_loss_prob', default_value='0.0'),
@@ -275,14 +330,16 @@ def generate_launch_description():
           description='real-drone effects in the plant/camera (config/sim_realism.yaml: battery, ground effect, '
                       'per-drone differences, downwash, room air, Wi-Fi drops, camera). false = the old ideal plant'),
         A('realism_file', default_value='', description='realism YAML; empty = config/sim_realism.yaml'),
-        A('physics', default_value='plant', choices=['plant', 'gazebo'],
-          description='plant = our 6-DoF plant (default); gazebo = Gazebo (DART) rigid-body physics with floor/drone '
-                      'collisions, stepped in lockstep; with gui the Gazebo window shows that physics world'),
+        A('physics', default_value='gazebo', choices=['plant', 'gazebo'],
+          description='gazebo = Gazebo (DART) rigid-body physics with floor/drone collisions, stepped in lockstep '
+                      '(DEFAULT since 2026-12-06; falls back to plant if Gazebo Harmonic is not installed); with gui the '
+                      'Gazebo window shows that physics world. plant = our own 6-DoF plant (the old default)'),
         A('wind_x', default_value='0.0'), A('wind_y', default_value='0.0'), A('gust_sd_mps', default_value='0.0'),
         A('compute_deadline_s', default_value='0.035', description='controller tick compute deadline'),
         A('gui', default_value='true', description='3-D viewer window'),
         A('viewer', default_value='gazebo', choices=['none', 'pybullet', 'pybullet-direct', 'gazebo', 'gazebo-direct'],
-          description='3-D window (render only; physics is always the v4 plant). gazebo = Gazebo Harmonic window, '
+          description='3-D window (render only; with physics:=gazebo the Gazebo window is the physics world itself). '
+                      'gazebo = Gazebo Harmonic window, '
                       'gazebo-direct = Gazebo server without a window'),
         A('rviz', default_value='false', description='also start RViz with the v4 layout'),
         A('image_view', default_value='false', description='rqt_image_view on the detection overlay'),
