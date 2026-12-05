@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Inter IIT Swarm -- v4 full mission in ROS 2 (ground start, RGB-D perception, supervisor, landing).
+# Pluto Swarm -- v4 full mission in ROS 2 (ground start, RGB-D perception, supervisor, landing).
 #
 # USAGE
 #   ./run_v4_mission.sh [FLAGS] [launch args as key:=value ...]

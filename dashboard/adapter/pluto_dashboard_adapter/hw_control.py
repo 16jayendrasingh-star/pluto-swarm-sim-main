@@ -25,7 +25,7 @@ from . import repo
 from .process import ACTIVE, RUNNING, STARTING, SimProcess
 
 TASKS = ('line', 'circle', 'hover', 'line,circle', 'circle,line')
-TRACKER_MAX_AGE_S = 20 * 60          # CLAUDE.md: the tracker stops publishing after ~23-30 min -> restart before > 20
+TRACKER_MAX_AGE_S = 20 * 60          # the tracker stops publishing after ~23-30 min -> restart before > 20
 WAVE_RANGE_S = (5.0, 120.0)
 FLY_WORD = 'FLY'
 LAND_TOPIC = '/swarm/supervisor_request'
@@ -192,7 +192,7 @@ class HwControl:
         norm = {'markers': markers, 'task': task, 'waveSeconds': wave, 'dryRun': dry}
         argv = ['ros2', 'launch', 'swarm_v4', 'hardware_mission.launch.py',
                 'drones:=' + ','.join(f'm{m}' for m in markers), f'task:={task}', f'wave_seconds:={wave:g}',
-                f'dry_run:={"true" if dry else "false"}']            # dry_run LAST (CLAUDE.md)
+                f'dry_run:={"true" if dry else "false"}']            # dry_run LAST
         return argv, errs, norm
 
     def launch(self, req: dict, known_markers: list):

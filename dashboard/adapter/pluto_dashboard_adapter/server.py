@@ -30,7 +30,7 @@ from .launch_inputs import InputError, build_plan, options
 from .process import SimProcess, child_env
 from .websocket import OP_CLOSE, OP_PING, OP_PONG, accept_key, encode_frame, read_frame
 
-LIVE_FLIGHT_DOMAIN = 42             # CLAUDE.md: live flights use ROS_DOMAIN_ID=42; tests use 77
+LIVE_FLIGHT_DOMAIN = 42             # live flights use ROS_DOMAIN_ID=42; tests use 77
 DEFAULT_DOMAIN = 88
 FLUSH_S, HEARTBEAT_S = 0.05, 1.0
 DIST_DIR = os.path.join(os.path.dirname(repo.ADAPTER_DIR), 'dist')
@@ -328,7 +328,7 @@ def main(argv=None):
                     help='extra browser origin allowed to call the API (default: the dashboard dev server)')
     a = ap.parse_args(argv)
     if a.domain == LIVE_FLIGHT_DOMAIN:
-        ap.error(f'ROS_DOMAIN_ID {LIVE_FLIGHT_DOMAIN} is the live-flight domain (CLAUDE.md); pick another --domain')
+        ap.error(f'ROS_DOMAIN_ID {LIVE_FLIGHT_DOMAIN} is the live-flight domain; pick another --domain')
     if not 0 <= a.domain <= 101:
         ap.error('--domain must be 0..101')
     origins = ['http://127.0.0.1:5173', 'http://localhost:5173', f'http://127.0.0.1:{a.port}',

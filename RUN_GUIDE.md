@@ -187,4 +187,3 @@ Tuning hints:
   `python3 tools/pluto_acc_calibrate.py --ip <drone ip>`.
 * slides the same way every flight (in the drone's own frame) even after that -> `roll_trim` / `pitch_trim`
   in steps of 10, or a bent frame / weak motor.
-* Old D1 (marker 0, IP 10.224.31.181) settings: `hardware.yaml.bak_20261129_d1old`.

@@ -1,7 +1,7 @@
 # FULL REALISM (all effects as tuned 2026-12-05 against the real logs). Use: realism_file:=<repo>/src/swarm_v4/config/sim_realism_full.yaml
 # plus params_file:=... if wanted. The default sim_realism.yaml is the near-perfect set (downwash + small touches).
 # Real-drone effects for the SIMULATION ONLY (v4_plant_node + v4_rgbd_camera_node, launch arg realism:=true default).
-# Read by swarm_v4/simulation/realism.py. Numbers come from the real-flight analyses (CLAUDE.md / HISTORY.md);
+# Read by swarm_v4/simulation/realism.py. Numbers come from the real-flight log analyses;
 # the log id or source is given next to each. Every section has its own `enabled` switch.
 # Turn everything off with launch arg realism:=false (= the old ideal plant). Added 2026-12-04, tag simreal.
 
@@ -29,7 +29,7 @@ drones:                           # (8) per-drone differences, in drone order D1
   need_tau_s: 1.5                 # time scale of the erratic thrust
   generic: {line_base: 1660, line_slope: 260, need_base: 1640, need_slope: 260, need_sd_rc: 4}
   profiles:
-    # line = hardware.yaml hover line; need = fitted steady-hover need (CLAUDE.md drone table); need_sd_rc = erratic part of the needed
+    # line = hardware.yaml hover line; need = fitted steady-hover need (from flight logs); need_sd_rc = erratic part of the needed
     # throttle sd (normal drones 6-8 counts, D3 16-23); lean / yaw drift / wobble from the 33-log D3 flaw pattern
     - {name: m2, line_base: 1625, line_slope: 256, need_base: 1617, need_slope: 237, need_sd_rc: 4, wobble_scale: 0.8}
     - {name: m1, line_base: 1625, line_slope: 250, need_base: 1598, need_slope: 283, need_sd_rc: 4, wobble_scale: 1.0}
@@ -68,7 +68,7 @@ turbulence:                       # (2) wobble: solo level + wakes of the other 
   tau_s: 0.04                    # fast shake: same tilt with less velocity jitter (offline calibration)
   highpass_s: 0.20                # remove the slow part of the shake (it would push the drone sideways)
   yaw_shake_frac: 0.3             # yaw part of the shake (x the roll/pitch one)
-  alpha_per_tilt_deg: 2.2         # calibration: disturbance per degree of target tilt sd (see HISTORY.md)
+  alpha_per_tilt_deg: 2.2         # calibration: disturbance per degree of target tilt sd (fitted to flight logs)
   lateral_tau_s: 1.0
   lateral_mps2_per_tilt_deg: 0.01
   vertical_mps2_per_tilt_deg: 0.02

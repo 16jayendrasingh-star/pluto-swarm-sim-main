@@ -1,4 +1,4 @@
-# Inter IIT Pluto Swarm — Cascaded PID and Coupled Safety (ROS 2)
+# Pluto Swarm — Cascaded PID and Coupled Safety (ROS 2)
 
 **Status: research/prototype, preview-only. NOT FLIGHT-READY. Does not arm, land, control motors, transmit MSP, or publish `/drone_command`.** Do not connect it to physical rotors until you have characterized the Pluto's channel signs and nonlinear actuator response, verified the actual flight mode, bounded worst-case network and estimation latency, flight-tested gain stability on one isolated drone, and provided independent onboard failsafes plus an operator emergency override.
 

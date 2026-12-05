@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare a simulation run with the numbers measured on the real drones (CLAUDE.md flight-log analyses).
+"""Compare a simulation run with the numbers measured on the real drones (flight-log analyses).
 
     python3 tools/sim_realism_check.py sim_logs/<run_dir> [<run_dir> ...]
 
@@ -7,7 +7,7 @@ Reads <run_dir>/timeseries.csv (10 Hz truth + reference, written by logger_node)
 Per drone: lift-off time (TAKEOFF start -> first above 0.15 m and 0.50 m, minus its stagger), take-off peak, tilt
 sd in ACQUIRE/WAVE, z / xy / 3-D RMS vs the reference in WAVE, % of WAVE within 10 cm (3-D), wave amplitude
 (sine fit of z vs the reference's sine fit) and sinks (> 0.20 m below the reference). The REAL column is the range
-seen in real flights (best LINE + WAVE runs 052000 / 223418 / 213417, circle 012756 / 051649), see CLAUDE.md.
+seen in real flights (best LINE + WAVE runs 052000 / 223418 / 213417, circle 012756 / 051649).
 """
 import csv
 import glob

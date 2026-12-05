@@ -1,6 +1,6 @@
 """Real-drone effects for the simulated plant (SIMULATION ONLY, 2026-12-04, tag simreal).
 
-Every number here comes from the real-flight analyses in CLAUDE.md / docs/claude/HISTORY.md (Pluto drones + D455
+Every number here comes from the real-flight log analyses (Pluto drones + D455
 camera), see config/sim_realism.yaml for the values and where each one was measured. Each effect has its own
 `enabled` switch so it can be turned on and checked one at a time:
 

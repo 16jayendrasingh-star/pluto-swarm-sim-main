@@ -33,8 +33,8 @@ ground start → clock sync → overhead camera → ArUco (+ depth) perception �
   a leaky-bucket controller-block accumulator, camera + baro touchdown cross-check and an independent fallback RC channel.
 * **CBS+ Acquisition Planner**: a tiered ladder (`direct` → `cbs` → `cbs_deep` → `prioritized` → v4 A*) for
   collision-free transitions from the ground layout into formation.
-* **Centralized parameters (`drone_params*.yaml`)**: flight limits, formation, wave, rotation, take-off, landing,
-  PID gains and failsafe thresholds in one validated file. Edits apply on the next run, **no rebuild**.
+* **Centralized parameters (`mission.yaml` + `hardware.yaml`)**: flight limits, formation, wave, rotation, take-off, landing,
+  PID gains and failsafe thresholds in `mission.yaml`; every drone and camera fact in `hardware.yaml`. Edits apply on the next run, **no rebuild**.
 * **Smooth exponential landing** and **smoothed take-off** (z-command low-pass during TAKEOFF/SETTLE on hardware).
 * **Heading-aligned cascaded PID**: desired world accelerations are rotated into the body frame using the measured
   yaw, so drones translate in any direction without yawing first.
@@ -49,10 +49,25 @@ ground start → clock sync → overhead camera → ArUco (+ depth) perception �
   battery/thrust dataset exporter.
 * **~500 offline tests** covering estimator, planner, controller, supervisor, hardware bridge, physics and viewers.
 
+![Pluto Swarm web dashboard: Live Demo with the 3-D view of a 4-drone circle wave and per-drone telemetry](dashboard.png)
+
+*Web dashboard (`./dashboard.sh`, see [Web dashboard](#web-dashboard)), Live Demo tab (sample preview): 4-drone circle wave in 3-D with the planned wave, mission timeline, and per-drone altitude, xy error, link RTT and camera age.*
+
+---
+
+## Report & Video Demonstration
+
+| What | Where |
+|:---|:---|
+| Technical documentation (28 pages): architecture and software design, swarm algorithms and trajectory planning, simulation and hardware integration, external positioning and drift correction, safety and testing methodology, scalability | [`report/5709_technical_report.pdf`](report/5709_technical_report.pdf) |
+| Performance and testing report (10 pages): test setup, formation accuracy, synchronisation and wave tracking, safety and separation, localisation and drift correction, mission reliability and simulation, failure analysis | [`report/5709_performance_report.pdf`](report/5709_performance_report.pdf) |
+| Video demonstration: Task 1 (line + wave) and Task 2 (circle + wave), each in Gazebo simulation and on the real drones | [`video_demonstration/README.md`](video_demonstration/README.md) (video files and download link) |
+
 ---
 
 ## Table of Contents
 
+- [Report & Video Demonstration](#report--video-demonstration)
 - [Setup & Deployment for Hardware Evaluation](#setup--deployment-for-hardware-evaluation)
 - [What This Project Does](#what-this-project-does)
 - [Prerequisites](#prerequisites)
@@ -75,7 +90,6 @@ ground start → clock sync → overhead camera → ArUco (+ depth) perception �
 - [Troubleshooting & FAQs](#troubleshooting--faqs)
 - [Where to Change What](#where-to-change-what)
 - [Known Limitations & Open Issues](#known-limitations--open-issues)
-- [Working on This Repo with Claude Code](#working-on-this-repo-with-claude-code)
 - [Imports & Starting v5](#imports--starting-v5)
 - [License](#license)
 
@@ -725,8 +739,10 @@ pluto-swarm-sim/
 ├── battery.sh, update_ips.sh, fit_throttle.sh   # HW helpers
 ├── calibrate_pluto.py             # HW: accelerometer calibration helper
 ├── RUN_GUIDE.md, FLIGHT_GUIDE.md  # HW flight procedures
+├── report/                        # technical + performance report (PDF)
+├── video_demonstration/           # demo videos: Task 1 line, Task 2 circle (sim + hardware)
 ├── README_DOCKER.md, Dockerfile, docker-compose.yml, docker/   # docker/netcam_tracker.sh, fly.sh = network camera
-├── CLAUDE.md, docs/claude/        # Context for Claude Code sessions
+├── dashboard/, dashboard.sh, dashboard.png   # web dashboard (React) + its adapters
 ├── rosgraph.png
 │
 ├── scenarios/                     # 34 fault scenarios (JSON) + README
@@ -1210,7 +1226,7 @@ Charge packs and check with `./battery.sh`.
 
 | Want to change… | Edit |
 |:---|:---|
-| Flight limits, formation, wave, PID, take-off/landing, failsafe values | `src/swarm_v4/config/drone_params*.yaml` |
+| Flight limits, formation, wave, PID, take-off/landing, failsafe values | `src/swarm_v4/config/mission.yaml` |
 | Drone IPs, markers, trims, yaw offsets, hover-throttle lines, camera, arena | `src/swarm_v4/config/hardware*.yaml` |
 | Hold / land / disarm rules | `controller/supervisor.py` (logic), `nodes/v4_supervisor_node.py` (wiring) |
 | PID, heading alignment, safety QP, take-off smoothing | `controller/core.py` |
@@ -1243,7 +1259,7 @@ Charge packs and check with `./battery.sh`.
 * In-flight identity swaps are caught only partly (the `IdentityMonitor` is strongest at take-off).
 * The safety QP is a sampled linear approximation, not a certified barrier function.
 
-**Hardware** (current list kept in [CLAUDE.md](CLAUDE.md))
+**Hardware**
 
 1. Touchdown is often not detected after landing; drones stay armed near hover throttle.
 2. Low batteries cause falls; the battery-land threshold (`batt_land_v`) is probably too low.
@@ -1251,15 +1267,6 @@ Charge packs and check with `./battery.sh`.
 4. Wi-Fi RC link can drop right after arming on low packs (`RC_LINK_LOSS_PERSISTS` → swarm land).
 5. Take-off can still overshoot on some drones (feed-forward surplus + ground effect).
 6. The planner's camera-bounds check ignores the camera mount offset.
-
----
-
-## Working on This Repo with Claude Code
-
-[CLAUDE.md](CLAUDE.md) is loaded automatically by Claude Code and holds the short, current context: safety rules,
-commands, per-drone values, key settings, how to read flight logs and the open issues. Longer history (what was tried,
-what was reverted, evidence log ids) is in [docs/claude/HISTORY.md](docs/claude/HISTORY.md). Both are updated with
-every change, so a fresh session on another machine starts with the full context.
 
 ---
 
