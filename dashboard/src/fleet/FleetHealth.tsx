@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getJson } from '../hw/client';
+import { UI } from '../theme';
 import { replayHref, STATUS_LABEL, type FleetHealthData, type HealthDrone, type HealthMetric, type HealthStatus } from './types';
 
 /**
@@ -33,10 +34,10 @@ function Spark({ m }: { m: HealthMetric }) {
   return (
     <svg className="spark" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${m.label} per flight, oldest to newest`}>
       {m.baseline && (
-        <rect x={0} width={W} y={y(m.baseline.median + m.baseline.band)} height={Math.max(1, y(m.baseline.median - m.baseline.band) - y(m.baseline.median + m.baseline.band))} fill="#ffffff" opacity={0.06} />
+        <rect x={0} width={W} y={y(m.baseline.median + m.baseline.band)} height={Math.max(1, y(m.baseline.median - m.baseline.band) - y(m.baseline.median + m.baseline.band))} fill={UI.text} opacity={0.06} />
       )}
       {m.series.map((s, i) => (
-        <circle key={s.flight} cx={x(i)} cy={y(s.value)} r={trig.has(s.flight) ? 3.6 : 2.4} fill={trig.has(s.flight) ? '#f0b44c' : '#a9c4e8'}>
+        <circle key={s.flight} cx={x(i)} cy={y(s.value)} r={trig.has(s.flight) ? 3.6 : 2.4} fill={trig.has(s.flight) ? UI.warning : UI.accent}>
           <title>{`${s.flight} (${s.runId}): ${fmt(s.value, m.unit)}`}</title>
         </circle>
       ))}
@@ -84,7 +85,7 @@ function DroneCard({ d }: { d: HealthDrone }) {
     <article className="hdrone" data-testid={`health-${d.physical}`} aria-label={`Health of ${d.physical}`}>
       <header>
         <h3>
-          {d.physical} <span className="muted small">marker {d.markerId ?? '—'} · {d.flights} comparable flight(s)</span>
+          {d.physical} <span className="muted small">marker {d.markerId ?? '—'} · {d.flights} comparable {d.flights === 1 ? 'flight' : 'flights'}</span>
         </h3>
       </header>
       <section aria-label="Aircraft health">
@@ -108,7 +109,12 @@ function DroneCard({ d }: { d: HealthDrone }) {
         {d.limitations.map((l) => (
           <li key={l.text}>
             Data limitation: {l.text}
-            {l.flights.length > 0 && <span className="muted small"> ({l.flights.join(', ')})</span>}
+            {l.flights.length > 0 && (
+              <details className="hlimit-flights">
+                <summary className="muted small">Show the {l.flights.length} flight{l.flights.length === 1 ? '' : 's'}</summary>
+                <span className="muted small">{l.flights.join(', ')}</span>
+              </details>
+            )}
           </li>
         ))}
       </ul>
@@ -132,13 +138,13 @@ export function FleetHealth() {
   return (
     <section className="panel fleet-health" aria-labelledby="health-title" data-testid="fleet-health">
       <h2 id="health-title" className="panel-title">
-        Fleet Health <span className="muted small">each drone against its own history · offline</span>
+        Fleet health <span className="muted small">each drone against its own history · offline</span>
         <button type="button" className="ghost-btn" onClick={() => setVersion((v) => v + 1)}>
           Refresh
         </button>
       </h2>
       {!data && <p className="muted">Reading the flight logs…</p>}
-      {data?.error && <p className="warn-text" data-testid="health-error">Fleet Health not available ({data.error}).</p>}
+      {data?.error && <p className="warn-text" data-testid="health-error">Fleet health is not available ({data.error}).</p>}
       {h && (
         <>
           <p className="muted small">

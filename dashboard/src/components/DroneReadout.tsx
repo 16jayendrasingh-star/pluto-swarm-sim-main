@@ -1,4 +1,4 @@
-import { formatClock } from '../format';
+import { formatClock, humanMessage } from '../format';
 import { useClock, useClockState } from '../playback/hooks';
 import type { ReadoutRow, TelemetryModel } from '../telemetry/model';
 import { droneColor } from '../theme';
@@ -66,7 +66,7 @@ export function DroneReadout({ model, selectedId, onSelect, recentEvents = 3 }: 
                 <span className="event-time">{formatClock(e.t)}</span>
                 <span className="event-msg">
                   {e.severity !== 'info' && <span className="event-sev">{e.severity === 'fault' ? 'Fault' : 'Warning'} · </span>}
-                  {e.message}
+                  {humanMessage(e.message, e.code)}
                 </span>
               </button>
             </li>

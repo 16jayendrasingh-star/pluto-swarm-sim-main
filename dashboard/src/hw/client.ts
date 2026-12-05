@@ -54,12 +54,12 @@ export function hwSourceInfo(s: Pick<HwSnapshot, 'adapter' | 'status'>): DataSou
   const dry = s.status?.dryRun;
   const where = s.adapter ? `ROS_DOMAIN_ID ${s.adapter.domainId}` : 'the hardware ROS domain';
   if (dry === true) {
-    return { kind: 'dryrun', label: 'Dry run', detail: `Hardware stack in dry run (dry_run:=true, reported on /swarm/Dn/telemetry): never armed, no stick commands. Subscribed read-only on ${where}.`, live: true };
+    return { kind: 'dryrun', label: 'Dry run', detail: `Dry run: the drones are never armed and get no stick commands. Read-only on ${where}.`, live: true };
   }
   if (dry === false) {
-    return { kind: 'hardware', label: 'Hardware', detail: `Hardware stack, dry_run false: drones may be armed and flown. Subscribed read-only on ${where}.`, live: true };
+    return { kind: 'hardware', label: 'Hardware', detail: `Live flight: drones may be armed and flown. The dashboard only listens (read-only on ${where}).`, live: true };
   }
-  return { kind: 'hardware', label: 'Hardware (dry run unknown)', detail: `No telemetry yet, so dry_run is not known. Read-only on ${where}.`, live: true };
+  return { kind: 'offline', label: 'No flight running', detail: `No drone telemetry yet (read-only on ${where}). Shows Hardware or Dry run once a launch is running.`, live: true };
 }
 
 export class HwClient {
@@ -120,7 +120,7 @@ export class HwClient {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       this.emit({ setup: (await r.json()) as MissionSetupResponse, setupError: null });
     } catch (e) {
-      this.emit({ setupError: `Hardware adapter not reachable (${String(e)}). Start: python3 dashboard/adapter/run_hw_adapter.py` });
+      this.emit({ setupError: `The hardware adapter is not reachable (${String(e)}). Start it: python3 dashboard/adapter/run_hw_adapter.py` });
     }
   }
 

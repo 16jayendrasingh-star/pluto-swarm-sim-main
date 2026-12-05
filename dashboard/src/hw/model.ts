@@ -4,6 +4,7 @@
  * Every comparison is time-aligned: the command is interpolated at each estimate stamp (sim/analysis.errorSeries),
  * only between samples at most ALIGN_MAX_GAP_S apart. Missing or stale samples stay gaps; nothing is filled in.
  */
+import { fixed, humanCode } from '../format';
 import type { DataSourceInfo, MissionEvent, Vec3 } from '../data/types';
 import { ALIGN_MAX_GAP_S, errorSeries, posAt, valueAt, type ErrorSeries } from '../sim/analysis';
 import type { Series } from '../sim/store';
@@ -39,6 +40,8 @@ export interface HwModelOptions {
   identity: Record<string, { marker: string; physical: string; certain: boolean }>;
   /** Extra readout rows (live status from the stack). */
   extraRows?: (id: string, t: number) => ReadoutRow[];
+  /** Time window shown by charts, timeline and scrubber [s]; default the whole recording (audit fix: replay zoom). */
+  window?: [number, number];
 }
 
 export interface Separation {
@@ -49,7 +52,7 @@ export interface Separation {
   instants: number;
 }
 
-const f = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toFixed(d));
+const f = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : fixed(v, d));
 
 function intervals(s: Series, pred: (i: number) => boolean, end: number): [number, number][] {
   const out: [number, number][] = [];
@@ -91,6 +94,24 @@ export function closestSeparation(store: HwStore, ids: string[]): Separation | n
   return best ? { ...best, instants } : null;
 }
 
+/** Before take-off nothing moves; after DONE the recorder may keep logging for minutes. */
+const IDLE_PHASES = new Set(['WAIT_SENSORS', 'DISCOVER', 'PREFLIGHT', 'IDLE', 'STARTING', 'WAITING']);
+
+/**
+ * The part of a recording worth looking at: from 3 s before the first active phase (take-off) to 8 s after the
+ * mission reached DONE (or the end of the recording). Null when the log has no phases (then show everything).
+ */
+export function flightWindow(store: HwStore): [number, number] | null {
+  const events: MissionEvent[] = store.events.map((e) => ({ ...e, phase: e.code === 'PHASE' ? e.message.replace(/^Phase /, '') : e.phase }));
+  const phases = phasesFrom(events, store.latest);
+  const active = phases.find((p) => !IDLE_PHASES.has(p.phase));
+  if (!active) return null;
+  const done = phases.find((p) => p.phase === 'DONE' && p.t0 > active.t0);
+  const t0 = Math.max(0, active.t0 - 3);
+  const t1 = Math.min(store.latest, (done ? done.t0 : store.latest) + 8);
+  return t1 - t0 > 5 ? [t0, t1] : null;
+}
+
 function phasesFrom(events: MissionEvent[], end: number): TimelinePhase[] {
   const out: TimelinePhase[] = [];
   for (const e of events) {
@@ -129,7 +150,7 @@ export function modelFromHw(store: HwStore, derived: HwDerived, o: HwModelOption
   const hasCmd = store.hasCommand();
   const show = (id: string) => o.focus === 'fleet' || id === o.selectedId;
   const one = o.focus === 'one';
-  const tEnd = Math.max(10, store.latest);
+  const tEnd = o.window ? o.window[1] : Math.max(10, store.latest);
   const estAt = (id: string, t: number) => posAt(D(id).est, t, ALIGN_MAX_GAP_S, o.holdS);
   const cmdAt = (id: string, t: number) => posAt(D(id).cmd, t, ALIGN_MAX_GAP_S, o.holdS);
   const telAt = (id: string, k: number, t: number) => {
@@ -162,7 +183,7 @@ export function modelFromHw(store: HwStore, derived: HwDerived, o: HwModelOption
   ]);
   const notTracking: Band[] = ids.filter(show).flatMap((id) =>
     intervals(D(id).health, (i) => D(id).healthStatus[D(id).health.cols[3]![i]!] !== 'TRACKING', store.latest).map(([t0, t1]) => ({
-      t0, t1, droneId: id, kind: 'warning' as const, label: 'Estimator not TRACKING',
+      t0, t1, droneId: id, kind: 'warning' as const, label: 'Camera tracking lost',
     })),
   );
 
@@ -252,7 +273,7 @@ export function modelFromHw(store: HwStore, derived: HwDerived, o: HwModelOption
       key: 'thr',
       title: 'Throttle sent',
       unit: 'RC',
-      note: thrRecorded ? 'rc_sent[2]' : o.dryRun ? 'dry run: nothing sent' : 'not recorded',
+      note: thrRecorded ? 'sent to the drone' : o.dryRun ? 'dry run: nothing sent' : 'not recorded',
       weight: 1,
       domain: [Math.floor(tLo / 100) * 100, Math.ceil(tHi / 100) * 100],
       ticks: [Math.floor(tLo / 100) * 100, Math.ceil(tHi / 100) * 100],
@@ -265,7 +286,7 @@ export function modelFromHw(store: HwStore, derived: HwDerived, o: HwModelOption
       key: 'rtt',
       title: 'Link RTT',
       unit: 'ms',
-      note: 'MSP round trip',
+      note: 'round trip to the drone',
       weight: 1,
       domain: [0, rttMax],
       ticks: [0, rttMax / 2, rttMax],
@@ -293,7 +314,7 @@ export function modelFromHw(store: HwStore, derived: HwDerived, o: HwModelOption
     version: store.version,
     source: o.source,
     droneIds: ids,
-    tStart: 0,
+    tStart: o.window ? o.window[0] : 0,
     tEnd,
     timeLabel: o.timeLabel,
     chartLeftPx: 150,
@@ -301,11 +322,11 @@ export function modelFromHw(store: HwStore, derived: HwDerived, o: HwModelOption
     legend: [
       { style: 'solid', label: 'Estimate' },
       ...(hasCmd ? [{ style: 'dashed' as const, label: 'Command' }] : []),
-      { style: 'band', label: 'Not tracking / link not OK' },
+      { style: 'band', label: 'Camera not tracking / link down' },
     ],
     events,
     phases,
-    phaseMarks: phases.slice(1).map((p) => ({ t: p.t0, label: p.phase.replace('_', ' ') })),
+    phaseMarks: phases.slice(1).map((p) => ({ t: p.t0, label: humanCode(p.phase) })),
     arena: { arena: o.arena, geofence: o.geofence, floorPath: null },
     phaseAt,
     bodyAt: (id, t) => (show(id) ? estAt(id, t) : null),
@@ -342,7 +363,7 @@ export function modelFromHw(store: HwStore, derived: HwDerived, o: HwModelOption
       if (lo && loT !== null && loT <= t) {
         lift = lo.kind === 'SLOW_LIFTOFF' ? 'detected, late (SLOW_LIFTOFF)' : 'identity mismatch';
         liftWarn = lo.detail;
-      } else if (altT !== null && altT <= t) lift = 'swarm at altitude (ALTITUDE_REACHED)';
+      } else if (altT !== null && altT <= t) lift = 'all drones at hover height';
       let armedText = '—';
       let armedWarn: string | undefined;
       if (o.dryRun) armedText = armed === 1 ? 'pretend (dry run, not armed)' : armed === 0 ? 'no (dry run)' : '—';
@@ -353,15 +374,15 @@ export function modelFromHw(store: HwStore, derived: HwDerived, o: HwModelOption
       } else if (armed === 0) armedText = 'no';
       const rows: ReadoutRow[] = [
         { label: 'Identity', value: idn ? `marker ${idn.marker} · ${idn.physical}` : '—', unit: '', warn: idn && !idn.certain ? 'Mapping not recorded with certainty' : undefined, testId: 'ro-identity' },
-        { label: 'Altitude (est)', value: f(e?.z), unit: 'm', testId: 'ro-est-z', warn: estAge !== null && estAge > FRESH_S + o.holdS ? `No estimate for ${estAge.toFixed(1)} s` : undefined },
-        { label: 'Altitude (cmd)', value: hasCmd ? f(c?.z) : 'not recorded', unit: hasCmd ? 'm' : '', testId: 'ro-cmd-z' },
-        { label: 'XY error (est−cmd)', value: e && c ? Math.hypot(e.x - c.x, e.y - c.y).toFixed(3) : '—', unit: 'm', testId: 'ro-track' },
+        { label: 'Altitude, estimate', value: f(e?.z), unit: 'm', testId: 'ro-est-z', warn: estAge !== null && estAge > FRESH_S + o.holdS ? `No estimate for ${estAge.toFixed(1)} s` : undefined },
+        { label: 'Altitude, command', value: hasCmd ? f(c?.z) : 'not recorded', unit: hasCmd ? 'm' : '', testId: 'ro-cmd-z' },
+        { label: 'XY error vs command', value: e && c ? Math.hypot(e.x - c.x, e.y - c.y).toFixed(3) : '—', unit: 'm', testId: 'ro-track' },
         { label: 'Tracking', value: st ?? 'no status', unit: '', warn: st && st !== 'TRACKING' ? `Estimator ${st}` : st === null ? 'No fresh estimator health' : undefined, testId: 'ro-status' },
         { label: 'Camera XY age', value: f(age, 0), unit: 'ms', testId: 'ro-age' },
         { label: 'Battery', value: f(v), unit: 'V/cell', testId: 'ro-batt', warn: telAge !== null && telAge > FRESH_S + o.holdS ? `No telemetry for ${telAge.toFixed(1)} s` : undefined },
         { label: 'Throttle sent', value: thr === null ? (o.dryRun ? 'none (dry run)' : '—') : thr.toFixed(0), unit: thr === null ? '' : 'RC', testId: 'ro-thr' },
         { label: 'Link RTT', value: f(rtt, 0), unit: 'ms', testId: 'ro-rtt' },
-        { label: 'Link', value: ok === null ? '—' : ok ? 'OK' : 'NOT OK', unit: '', warn: ok === 0 ? 'No reply within link_ok_timeout_s' : undefined, testId: 'ro-link' },
+        { label: 'Link', value: ok === null ? '—' : ok ? 'OK' : 'Down', unit: '', warn: ok === 0 ? 'No reply from the drone within the link timeout' : undefined, testId: 'ro-link' },
         { label: 'Armed', value: armedText, unit: '', warn: armedWarn, testId: 'ro-armed' },
         { label: 'Lift-off', value: lift, unit: '', warn: liftWarn, testId: 'ro-liftoff' },
         { label: 'Closest separation', value: sep ? `${sep.d.toFixed(2)} m ${sep.a}–${sep.b}` : 'needs 2 fresh estimates', unit: '', testId: 'ro-sep' },

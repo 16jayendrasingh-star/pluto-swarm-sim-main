@@ -1,13 +1,12 @@
 import { useRef } from 'react';
-import { formatClock } from '../format';
-import { useClock, useClockState } from '../playback/hooks';
+import { formatClock, humanCode, humanMessage } from '../format';
+import { useClock, useClockState, useClockTimeQuantized } from '../playback/hooks';
 import type { TelemetryModel } from '../telemetry/model';
 import { droneColor } from '../theme';
 
 /** Phases as bands, events as markers (drone colour + severity), on the same time axis as the charts. Click to jump. */
 export function MissionTimeline({ model }: { model: TelemetryModel }) {
   const clock = useClock();
-  const { t } = useClockState();
   const box = useRef<HTMLDivElement>(null);
   const t0 = model.tStart;
   const span = Math.max(1e-6, model.tEnd - t0);
@@ -31,7 +30,7 @@ export function MissionTimeline({ model }: { model: TelemetryModel }) {
             title={`${p.phase} ${formatClock(p.t0)}–${formatClock(p.t1)}`}
             data-phase={p.phase}
           >
-            <span>{p.phase.replace('_', ' ')}</span>
+            <span>{humanCode(p.phase)}</span>
           </div>
         ))}
         {shown.map((e, i) => {
@@ -54,16 +53,23 @@ export function MissionTimeline({ model }: { model: TelemetryModel }) {
             </button>
           );
         })}
-        <div className="tl-cursor" style={{ left: pct(t) }} aria-hidden />
+        <TimelineCursor t0={t0} span={span} />
       </div>
     </div>
   );
 }
 
-/** Full event list of the run (newest last), click to jump. */
+/** Only the cursor follows the clock every frame (transform, no layout); the bands and events above stay put. */
+function TimelineCursor({ t0, span }: { t0: number; span: number }) {
+  const { t } = useClockState();
+  const f = Math.min(1, Math.max(0, (t - t0) / span));
+  return <div className="tl-cursor" style={{ transform: `translateX(${f * 100}%)` }} aria-hidden />;
+}
+
+/** Full event list of the run (newest last), click to jump. Re-renders at 4 Hz, not every frame. */
 export function EventLog({ model }: { model: TelemetryModel }) {
   const clock = useClock();
-  const { t } = useClockState();
+  const t = useClockTimeQuantized(0.25);
   return (
     <div className="event-log">
       <h3>Mission log</h3>
@@ -75,8 +81,8 @@ export function EventLog({ model }: { model: TelemetryModel }) {
               <button type="button" onClick={() => clock.seek(e.t)}>
                 <span className="event-time">{formatClock(e.t)}</span>
                 {di >= 0 && <span className="ev-drone" style={{ background: droneColor(di) }} aria-hidden />}
-                <span className="event-code">{e.code}</span>
-                <span className="event-msg">{e.message}</span>
+                <span className="event-code" title={e.code}>{humanCode(e.code)}</span>
+                <span className="event-msg" title={e.message}>{humanMessage(e.message, e.code)}</span>
               </button>
             </li>
           );

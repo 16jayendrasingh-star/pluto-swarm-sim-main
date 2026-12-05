@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { UI } from './theme';
+import { prefersReducedMotion } from './playback/reducedMotion';
 import { snapshotAt } from './data/query';
 import { getMissionSource } from './data/source';
 import type { MissionRecording } from './data/types';
@@ -16,9 +18,9 @@ import { SimulationView } from './sim/SimulationView';
 type TabId = 'simulation' | 'mission' | 'live' | 'flights';
 const TABS: { id: TabId; label: string }[] = [
   { id: 'simulation', label: 'Simulation' },
-  { id: 'mission', label: 'Mission Setup' },
-  { id: 'live', label: 'Live Demo' },
-  { id: 'flights', label: 'Previous Flights' },
+  { id: 'mission', label: 'Mission setup' },
+  { id: 'live', label: 'Live demo' },
+  { id: 'flights', label: 'Previous flights' },
 ];
 const PREVIEW_START_S = 42;
 
@@ -50,9 +52,9 @@ function Logo() {
         [8, 22],
         [22, 22],
       ].map(([cx, cy]) => (
-        <circle key={`${cx}${cy}`} cx={cx} cy={cy} r="5.2" fill="none" stroke="#7fd6ec" strokeWidth="2.2" />
+        <circle key={`${cx}${cy}`} cx={cx} cy={cy} r="5.2" fill="none" stroke={UI.brand} strokeWidth="2.2" />
       ))}
-      <rect x="12" y="12" width="6" height="6" rx="1.5" fill="#7fd6ec" />
+      <rect x="12" y="12" width="6" height="6" rx="1.5" fill={UI.brand} />
     </svg>
   );
 }
@@ -146,7 +148,7 @@ export default function App() {
         setRec(r);
         setSelectedId(r.meta.droneIds[0] ?? 'D1');
         setClock(c);
-        c.play();
+        if (!prefersReducedMotion()) c.play(); // reduced motion: start paused
         if (import.meta.env.DEV) {
           // Dev-only handle for automated preview checks (not in production builds).
           (window as unknown as Record<string, unknown>).__plutoPreview = { clock: c, rec: r, snapshotAt };

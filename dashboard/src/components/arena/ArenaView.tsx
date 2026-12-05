@@ -4,8 +4,9 @@ import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { ArenaSpec, TelemetryModel } from '../../telemetry/model';
-import { droneColor, UI } from '../../theme';
+import { droneColor, SCENE, UI } from '../../theme';
 import { DroneNode, DRONE_VISUAL_SCALE } from './DroneNode';
+import { useReducedMotion } from '../../playback/reducedMotion';
 import { DroneTrails, TRAIL_SECONDS } from './DroneTrails';
 import { WaveRibbon } from './WaveRibbon';
 
@@ -31,11 +32,11 @@ function outline(hx: number, hy: number, y: number, color: string, dashed: boole
 
 function Floor({ spec }: { spec: ArenaSpec }) {
   const { arena, geofence, floorPath } = spec;
-  const fence = useMemo(() => outline(arena.halfXM, arena.halfYM, 0.001, '#3a5578', false), [arena.halfXM, arena.halfYM]);
+  const fence = useMemo(() => outline(arena.halfXM, arena.halfYM, 0.001, SCENE.arenaEdge, false), [arena.halfXM, arena.halfYM]);
   const fenceDiffers =
     geofence !== undefined && (Math.abs(geofence.halfXM - arena.halfXM) > 0.01 || Math.abs(geofence.halfYM - arena.halfYM) > 0.01);
   const geo = useMemo(
-    () => (fenceDiffers ? outline(geofence!.halfXM, geofence!.halfYM, 0.0015, '#55698a', true) : null),
+    () => (fenceDiffers ? outline(geofence!.halfXM, geofence!.halfYM, 0.0015, SCENE.geofence, true) : null),
     [fenceDiffers, geofence],
   );
 
@@ -45,7 +46,7 @@ function Floor({ spec }: { spec: ArenaSpec }) {
     if (floorPath.closed) pts.push(pts[0]!.clone());
     const line = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(pts),
-      new THREE.LineDashedMaterial({ color: '#8ea3bf', dashSize: 0.05, gapSize: 0.045, transparent: true, opacity: 0.7 }),
+      new THREE.LineDashedMaterial({ color: SCENE.floorPath, dashSize: 0.05, gapSize: 0.045, transparent: true, opacity: 0.7 }),
     );
     line.computeLineDistances();
     return line;
@@ -57,9 +58,9 @@ function Floor({ spec }: { spec: ArenaSpec }) {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.001, 0]}>
         <planeGeometry args={[size, size]} />
-        <meshStandardMaterial color="#0a1626" roughness={0.95} metalness={0} />
+        <meshStandardMaterial color={SCENE.floor} roughness={0.95} metalness={0} />
       </mesh>
-      <gridHelper args={[size, size * 4, '#16263b', '#122033']} position={[0, 0, 0]} />
+      <gridHelper args={[size, size * 4, SCENE.gridMajor, SCENE.gridMinor]} position={[0, 0, 0]} />
       <primitive object={fence} />
       {geo && <primitive object={geo} />}
       {path && <primitive object={path} />}
@@ -95,11 +96,17 @@ export function ArenaView({ model, selectedId, onSelect, bodyLabel = 'Drone at e
   const labels = useRef<Record<string, HTMLElement | null>>({});
   const getLabel = useCallback((id: string) => labels.current[id] ?? null, []);
   const resetView = () => controls.current?.reset();
+  const reduced = useReducedMotion();
   const trailColors = useMemo(() => model.droneIds.map((_, i) => droneColor(i)), [model.droneIds]);
 
   return (
     <div className="arena">
+      <p id="arena-desc" className="visually-hidden">
+        3-D view of {model.droneIds.length} {model.droneIds.length === 1 ? 'drone' : 'drones'} ({model.droneIds.join(', ')}). The coloured line is
+        the commanded wave. The same positions and heights are in the readout and charts below; use the time slider to move through the run.
+      </p>
       <Canvas
+        aria-describedby="arena-desc"
         dpr={[1, 2]}
         camera={{ position: cam.pos, fov: 34, near: 0.05, far: 60 * Math.max(1, half / 1.5) }}
         gl={{ antialias: true }}
@@ -108,9 +115,9 @@ export function ArenaView({ model, selectedId, onSelect, bodyLabel = 'Drone at e
           scene.fog = new THREE.Fog(UI.bg, 5.5 * Math.max(1, half / 1.5), 11 * Math.max(1, half / 1.5));
         }}
       >
-        <hemisphereLight args={['#cfe0ff', '#0a1424', 1.4]} />
+        <hemisphereLight args={[SCENE.skyLight, SCENE.groundLight, 1.4]} />
         <directionalLight position={[2, 4, 3]} intensity={2.2} />
-        <directionalLight position={[-3, 2, -2]} intensity={0.8} color="#9fb8ff" />
+        <directionalLight position={[-3, 2, -2]} intensity={0.8} color={SCENE.fillLight} />
         <Floor spec={model.arena} />
         <WaveRibbon model={model} />
         <DroneTrails ids={model.droneIds} colors={trailColors} bodyAt={model.bodyAt} />
@@ -130,7 +137,7 @@ export function ArenaView({ model, selectedId, onSelect, bodyLabel = 'Drone at e
           ref={controls}
           target={TARGET}
           enablePan={false}
-          enableDamping
+          enableDamping={!reduced}
           minDistance={1.6}
           maxDistance={cam.max}
           maxPolarAngle={Math.PI * 0.47}
@@ -170,7 +177,7 @@ export function ArenaView({ model, selectedId, onSelect, bodyLabel = 'Drone at e
             <span className="swatch-ring" aria-hidden /> {ghostLabel}
           </span>
         )}
-        <span className="legend-item legend-note">Models drawn {DRONE_VISUAL_SCALE}× size · drag to orbit</span>
+        <span className="legend-item legend-note">Drones shown {DRONE_VISUAL_SCALE}× size · drag to rotate</span>
       </div>
       {children}
       <button type="button" className="ghost-btn arena-reset" onClick={resetView}>

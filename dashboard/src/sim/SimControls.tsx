@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatClock } from '../format';
+import { formatClock, humanCode } from '../format';
 import { dataState, isActive, type SimClient, type SimSnapshot } from './client';
 import type { LaunchOptions, ScenarioOption, StartRequest } from './protocol';
 
@@ -89,6 +89,8 @@ export function SimControls({ client, snap, options }: Props) {
   const nowWall = p?.endedWall ?? snap.heartbeat?.wall ?? null;
   const runtime = p?.startedWall && nowWall ? Math.max(0, nowWall - p.startedWall) : null;
 
+  // the mission is over but the launch has not exited yet: say so instead of 'Running'
+  const finishing = p?.state === 'running' && !!p.missionOutcome;
   return (
     <div className="sim-controls-inner">
       <h2 className="panel-title">Simulation</h2>
@@ -216,10 +218,10 @@ export function SimControls({ client, snap, options }: Props) {
         </ul>
       )}
 
-      <section className={`proc proc-${p?.state ?? 'idle'}`} aria-live="polite">
+      <section className={`proc proc-${finishing ? 'finishing' : (p?.state ?? 'idle')}`} aria-live="polite">
         <div className="proc-head">
           <span className="proc-chip" data-testid="proc-state">
-            {STATE_LABEL[p?.state ?? 'idle']}
+            {finishing ? 'Finished · shutting down' : STATE_LABEL[p?.state ?? 'idle']}
           </span>
           <span className={`data-chip data-${ds}`} data-testid="data-state">
             {DATA_LABEL[ds]}
@@ -247,7 +249,7 @@ export function SimControls({ client, snap, options }: Props) {
           {p?.missionOutcome && (
             <>
               <dt>Outcome</dt>
-              <dd>{p.missionOutcome}</dd>
+              <dd title={p.missionOutcome}>{humanCode(p.missionOutcome)}</dd>
             </>
           )}
           {p?.exitCode !== null && p?.exitCode !== undefined && (

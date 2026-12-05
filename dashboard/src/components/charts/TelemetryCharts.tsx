@@ -54,6 +54,25 @@ function computeLayout(plots: PlotSpec[], width: number, height: number, t0: num
   };
 }
 
+/** Width reserved for the y-tick labels left of the plot [px], and the average title character width (14 px font). */
+const TICK_COL_PX = 46;
+const TITLE_CHAR_PX = 7.6;
+const NOTE_CHAR_PX = 5.9;
+const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, Math.max(1, n - 1))}…`);
+
+function wrapWords(text: string, maxChars: number): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (const w of text.split(' ')) {
+    if (cur && (cur + ' ' + w).length > maxChars) {
+      out.push(cur);
+      cur = w;
+    } else cur = cur ? `${cur} ${w}` : w;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
 const yOf = (row: Row, v: number) => {
   const [d0, d1] = row.def.domain;
   const f = Math.min(1, Math.max(0, (v - d0) / (d1 - d0)));
@@ -155,17 +174,34 @@ const StaticLayer = memo(function StaticLayer({
         );
         return (
           <g key={row.def.key}>
-            <text className="plot-title" x={12} y={row.y0 + 13}>
-              {row.def.title}
-            </text>
-            <text className="plot-unit" x={12} y={row.y0 + 29}>
-              ({row.def.unit})
-            </text>
-            {row.def.note && row.h >= 58 && (
-              <text className="plot-note" x={12} y={row.y0 + 44}>
-                {row.def.note}
-              </text>
-            )}
+            {(() => {
+              // Title column = left margin minus the y-tick column, so titles never run into the tick labels
+              // (audit fix 2026-12-05). Long titles wrap onto a second line.
+              const lines = wrapWords(row.def.title, Math.max(6, Math.floor((layout.left - 12 - TICK_COL_PX) / TITLE_CHAR_PX)));
+              const shown = row.h >= 46 ? lines.slice(0, 2) : lines.slice(0, 1);
+              const yUnit = row.y0 + 13 + 16 * shown.length;
+              return (
+                <>
+                  <text className="plot-title" x={12} y={row.y0 + 13}>
+                    {shown.map((l, i) => (
+                      <tspan key={i} x={12} dy={i === 0 ? 0 : 16}>
+                        {l}
+                      </tspan>
+                    ))}
+                    <title>{row.def.title}</title>
+                  </text>
+                  <text className="plot-unit" x={12} y={yUnit}>
+                    ({row.def.unit})
+                  </text>
+                  {row.def.note && row.h >= yUnit - row.y0 + 18 && (
+                    <text className="plot-note" x={12} y={yUnit + 15}>
+                      {clip(row.def.note, Math.floor((layout.left - 12 - TICK_COL_PX) / NOTE_CHAR_PX))}
+                      <title>{row.def.note}</title>
+                    </text>
+                  )}
+                </>
+              );
+            })()}
             {(row.h < 80 ? [row.def.ticks[0]!, row.def.ticks[row.def.ticks.length - 1]!] : row.def.ticks).map((v) => (
               <g key={v}>
                 <line x1={layout.left} x2={layout.left + layout.plotW} y1={yOf(row, v)} y2={yOf(row, v)} stroke={UI.grid} strokeWidth={1} />
@@ -186,7 +222,7 @@ const StaticLayer = memo(function StaticLayer({
                   width={Math.max(2, x1 - x0) + 2}
                   y={row.y0}
                   height={row.h}
-                  fill={b.kind === 'fault' ? '#ff6b6b' : UI.warning}
+                  fill={b.kind === 'fault' ? UI.danger : UI.warning}
                   opacity={b.droneId && b.droneId !== selectedId ? 0.05 : 0.12}
                   data-band={b.droneId ?? 'all'}
                 >

@@ -50,7 +50,7 @@ export function HardwareLive({ snap, clock, selectedId, onSelect }: Props) {
       const mk = seen ?? sess[id]?.markerId;
       const ph = mk === undefined ? undefined : s?.drones.find((d) => d.markerId === mk)?.physical;
       out[id] = {
-        marker: mk === undefined ? '?' : `${mk}${seen === undefined ? ' (from launch args)' : ''}`,
+        marker: mk === undefined ? '?' : `${mk}${seen === undefined ? ' (from launch settings)' : ''}`,
         physical: ph ?? '?',
         certain: seen !== undefined,
       };

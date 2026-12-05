@@ -17,7 +17,8 @@ export function PlaybackBar({ events, streaming = false, tStart = 0 }: Props) {
   const { t, playing, rate, duration, live } = useClockState();
   const marks = events.filter((e) => e.phase || e.severity !== 'info');
   const span = Math.max(1e-6, duration - tStart);
-  const pct = (v: number) => `${Math.min(100, Math.max(0, ((v - tStart) / span) * 100))}%`;
+  const frac = (v: number) => Math.min(1, Math.max(0, (v - tStart) / span));
+  const pct = (v: number) => `${frac(v) * 100}%`;
   const browsing = streaming && !live;
 
   return (
@@ -46,7 +47,7 @@ export function PlaybackBar({ events, streaming = false, tStart = 0 }: Props) {
       </span>
       <div className="scrubber">
         <div className="scrubber-track" aria-hidden>
-          <div className="scrubber-fill" style={{ width: pct(t) }} />
+          <div className="scrubber-fill" style={{ transform: `scaleX(${frac(t)})` }} />
           {marks.map((e, i) => (
             <span key={i} className={`scrubber-mark ${e.severity}`} style={{ left: pct(e.t) }} />
           ))}

@@ -100,8 +100,9 @@ class SimProcess:
         with self._lock:
             if self.state in ACTIVE and self.mission_end is None:
                 self.mission_end = (outcome or 'ENDED', reason or '')
-                self._set(RUNNING, f'mission ended: {self.mission_end[0]} {self.mission_end[1]}'.strip()
-                          + '; the launch shuts down by itself')
+                end = f'{self.mission_end[0]} {self.mission_end[1]}'.strip()
+                self._set(RUNNING, f'Mission finished ({end}). The simulator is shutting down; '
+                                   'press Stop if it keeps running.')
 
     def stop(self, wait: bool = False) -> bool:
         """Stop this adapter's simulation. Returns False when nothing was running.

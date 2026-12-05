@@ -2,6 +2,7 @@
  * Simulation tab: the buffered ROS run as a TelemetryModel for the shared arena / charts / readout.
  * Ground truth, estimate and command stay separate streams; errors are computed at ROS stamps.
  */
+import { fixed, humanCode } from '../format';
 import type { DataSourceInfo, MissionEvent, Vec3 } from '../data/types';
 import type { Band, PlotSpec, ReadoutRow, RibbonShape, SeriesLine, TelemetryModel, TimelinePhase } from '../telemetry/model';
 import { waveRibbon } from '../telemetry/ribbon';
@@ -149,7 +150,7 @@ export function derive(store: RunStore): DerivedRun {
   return { tracking, estimation };
 }
 
-const f2 = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toFixed(d));
+const f2 = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : fixed(v, d));
 
 export function modelFromLiveStore(store: RunStore, run: RunInfo, adapter: AdapterInfo | null, derived: DerivedRun): TelemetryModel {
   const ids = store.droneIds;
@@ -206,7 +207,7 @@ export function modelFromLiveStore(store: RunStore, run: RunInfo, adapter: Adapt
   const rcMax = niceMax(rcTop * 1.1, [20, 50, 100, 200, 300, 500, 1000, 2000]);
   const linkBands: Band[] = ids.flatMap((id) =>
     intervals(S(id).link, (i) => S(id).link.cols[0]![i] === 0, store.latest).map(([t0, t1]) => ({
-      t0, t1, droneId: id, kind: 'warning' as const, label: 'RC link not OK (no packet for 0.25 s)',
+      t0, t1, droneId: id, kind: 'warning' as const, label: 'Link down (no packet for 0.25 s)',
     })),
   );
   const linkOkAt = (id: string, t: number) => {
@@ -229,7 +230,7 @@ export function modelFromLiveStore(store: RunStore, run: RunInfo, adapter: Adapt
   const estBands: Band[] = ids.flatMap((id) => {
     const h = S(id);
     return intervals(h.health, (i) => h.healthStatus[h.health.cols[3]![i]!] !== 'TRACKING', store.latest).map(([t0, t1]) => ({
-      t0, t1, droneId: id, kind: 'warning' as const, label: 'Estimator not TRACKING',
+      t0, t1, droneId: id, kind: 'warning' as const, label: 'Camera tracking lost',
     }));
   });
 
@@ -238,7 +239,7 @@ export function modelFromLiveStore(store: RunStore, run: RunInfo, adapter: Adapt
       key: 'alt',
       title: 'Altitude',
       unit: 'm',
-      note: 'truth · cmd · est',
+      note: 'truth · command · estimate',
       weight: 2.2,
       domain: [0, altMax],
       ticks: range(altMax, altMax > 1.6 ? 0.4 : 0.2),
@@ -298,7 +299,7 @@ export function modelFromLiveStore(store: RunStore, run: RunInfo, adapter: Adapt
     },
     {
       key: 'age',
-      title: 'Camera XY obs. age',
+      title: 'Camera position age',
       unit: 'ms',
       note: 'estimator health',
       weight: 1,
@@ -345,11 +346,11 @@ export function modelFromLiveStore(store: RunStore, run: RunInfo, adapter: Adapt
       { style: 'solid', label: 'Ground truth' },
       { style: 'dashed', label: 'Command' },
       { style: 'dotted', label: 'Estimate (selected)' },
-      { style: 'band', label: 'Estimator not tracking / RC link not OK' },
+      { style: 'band', label: 'Camera not tracking / link down' },
     ],
     events,
     phases,
-    phaseMarks: phases.slice(1).map((p) => ({ t: p.t0, label: p.phase.replace('_', ' ') })),
+    phaseMarks: phases.slice(1).map((p) => ({ t: p.t0, label: humanCode(p.phase) })),
     arena: { arena: run.effective.arena, geofence: run.effective.geofence, floorPath: floorPath(store, run) },
     phaseAt,
     bodyAt: (id, t) => posAt(S(id).gt, t, 0.5, HOLD_S),
@@ -364,14 +365,14 @@ export function modelFromLiveStore(store: RunStore, run: RunInfo, adapter: Adapt
       const ok = linkOkAt(id, t);
       return [
         { label: 'Altitude (truth)', value: f2(g?.z), unit: 'm', testId: 'ro-truth-z' },
-        { label: 'Altitude (cmd)', value: f2(c?.z), unit: 'm', testId: 'ro-cmd-z' },
-        { label: 'Altitude (est)', value: f2(e?.z), unit: 'm', testId: 'ro-est-z' },
-        { label: 'Tracking XY (truth−cmd)', value: g && c ? Math.hypot(g.x - c.x, g.y - c.y).toFixed(3) : '—', unit: 'm', testId: 'ro-track' },
+        { label: 'Altitude, command', value: f2(c?.z), unit: 'm', testId: 'ro-cmd-z' },
+        { label: 'Altitude, estimate', value: f2(e?.z), unit: 'm', testId: 'ro-est-z' },
+        { label: 'XY error vs command', value: g && c ? Math.hypot(g.x - c.x, g.y - c.y).toFixed(3) : '—', unit: 'm', testId: 'ro-track' },
         { label: 'Estimate error (3D)', value: g && e ? Math.hypot(g.x - e.x, g.y - e.y, g.z - e.z).toFixed(3) : '—', unit: 'm', testId: 'ro-esterr' },
         { label: 'Estimator', value: st ?? '—', unit: '', warn: st && st !== 'TRACKING' ? `Estimator ${st}` : undefined, testId: 'ro-status' },
         { label: 'Camera XY age', value: f2(age, 0), unit: 'ms', testId: 'ro-age' },
-        { label: 'RC link', value: ok === null ? '—' : ok ? 'OK' : 'NOT OK', unit: '', warn: ok === false ? 'No RC packet delivered for 0.25 s' : undefined, testId: 'ro-link' },
-        { label: 'Position (truth)', value: g ? `${g.x.toFixed(2)}, ${g.y.toFixed(2)}` : '—', unit: 'm' },
+        { label: 'Link', value: ok === null ? '—' : ok ? 'OK' : 'Down', unit: '', warn: ok === false ? 'No packet delivered for 0.25 s' : undefined, testId: 'ro-link' },
+        { label: 'Position, ground truth', value: g ? `${g.x.toFixed(2)}, ${g.y.toFixed(2)}` : '—', unit: 'm' },
       ];
     },
   };

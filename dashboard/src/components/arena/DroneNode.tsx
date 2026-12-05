@@ -1,8 +1,10 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { SCENE } from '../../theme';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Vec3 } from '../../data/types';
 import { useClock } from '../../playback/hooks';
+import { useReducedMotion } from '../../playback/reducedMotion';
 import { FallbackQuad, ModelErrorBoundary } from './PlutoModel';
 import { usePlutoModel } from './usePlutoModel';
 
@@ -36,6 +38,7 @@ const LABEL_OFFSET_M = 0.16;
 
 export function DroneNode({ id, color, bodyAt, ghostAt, selected, onSelect, getLabel }: Props) {
   const clock = useClock();
+  const reduced = useReducedMotion();
   const body = useRef<THREE.Group>(null);
   const marker = useRef<THREE.Group>(null);
   const rotors = useRef<THREE.Object3D[] | null>(null);
@@ -46,7 +49,7 @@ export function DroneNode({ id, color, bodyAt, ghostAt, selected, onSelect, getL
   const dropLine = useMemo(() => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-    const mat = new THREE.LineBasicMaterial({ color: '#dfe8f3', transparent: true });
+    const mat = new THREE.LineBasicMaterial({ color: SCENE.marker, transparent: true });
     const line = new THREE.Line(geo, mat);
     line.frustumCulled = false;
     return line;
@@ -87,7 +90,7 @@ export function DroneNode({ id, color, bodyAt, ghostAt, selected, onSelect, getL
       el.style.visibility = v.z < 1 ? 'visible' : 'hidden';
     }
     const cs = clock.getState();
-    const spinning = z > 0.02 && (cs.playing || cs.live);
+    const spinning = !reduced && z > 0.02 && (cs.playing || cs.live);
     if (spinning && rotors.current) {
       rotors.current.forEach((r, i) => (r.rotation.z += (i % 2 ? -1 : 1) * delta * 40));
     }
@@ -110,7 +113,7 @@ export function DroneNode({ id, color, bodyAt, ghostAt, selected, onSelect, getL
           </mesh>
           <mesh>
             <sphereGeometry args={[0.012, 12, 8]} />
-            <meshBasicMaterial color="#dfe8f3" />
+            <meshBasicMaterial color={SCENE.marker} />
           </mesh>
         </group>
       )}
@@ -119,7 +122,7 @@ export function DroneNode({ id, color, bodyAt, ghostAt, selected, onSelect, getL
       <group ref={marker}>
         <mesh rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.022, 24]} />
-          <meshBasicMaterial color="#dfe8f3" />
+          <meshBasicMaterial color={SCENE.marker} />
         </mesh>
         {selected && (
           <mesh rotation={[-Math.PI / 2, 0, 0]}>

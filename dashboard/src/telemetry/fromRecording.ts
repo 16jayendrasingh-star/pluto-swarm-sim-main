@@ -9,6 +9,7 @@ import {
   slotPositionAt,
   xyError,
 } from '../data/query';
+import { humanCode } from '../format';
 import type { DroneSample, MissionRecording, Vec3 } from '../data/types';
 import { niceMax, range } from './scale';
 import type { Band, PlotSpec, ReadoutRow, SeriesLine, TelemetryModel } from './model';
@@ -106,7 +107,7 @@ export function modelFromRecording(rec: MissionRecording): TelemetryModel {
     },
     {
       key: 'age',
-      title: 'Obs. age',
+      title: 'Camera position age',
       unit: 'ms',
       weight: 1,
       domain: [0, ageMax],
@@ -153,7 +154,7 @@ export function modelFromRecording(rec: MissionRecording): TelemetryModel {
     ],
     events,
     phases,
-    phaseMarks: phases.filter((p) => p.phase !== 'PREFLIGHT').map((p) => ({ t: p.t0, label: p.phase.replace('_', ' ') })),
+    phaseMarks: phases.filter((p) => p.phase !== 'PREFLIGHT').map((p) => ({ t: p.t0, label: humanCode(p.phase) })),
     arena: { arena: meta.arena, floorPath: { points: floor, closed: true } },
     phaseAt: (t) => phaseAt(events, t),
     bodyAt: (id, t) => at(id, t).est, // Step 1: models drawn at the ESTIMATED position
@@ -179,12 +180,12 @@ export function modelFromRecording(rec: MissionRecording): TelemetryModel {
     readout: (id, t): ReadoutRow[] => {
       const d = at(id, t);
       return [
-        { label: 'Altitude (est)', value: d.est.z.toFixed(2), unit: 'm' },
-        { label: 'Altitude (cmd)', value: d.cmd.z.toFixed(2), unit: 'm' },
+        { label: 'Altitude, estimate', value: d.est.z.toFixed(2), unit: 'm' },
+        { label: 'Altitude, command', value: d.cmd.z.toFixed(2), unit: 'm' },
         { label: 'XY error', value: xyError(d).toFixed(3), unit: 'm' },
         { label: 'Link RTT', value: d.linkRttMs.toFixed(0), unit: 'ms', warn: over(d.linkRttMs, meta.limits.maxLinkRttMs) },
-        { label: 'Obs. age', value: d.obsAgeMs.toFixed(0), unit: 'ms', warn: over(d.obsAgeMs, meta.limits.maxObsAgeMs) },
-        { label: 'Position (est)', value: `${d.est.x.toFixed(2)}, ${d.est.y.toFixed(2)}`, unit: 'm' },
+        { label: 'Camera position age', value: d.obsAgeMs.toFixed(0), unit: 'ms', warn: over(d.obsAgeMs, meta.limits.maxObsAgeMs) },
+        { label: 'Position, estimate', value: `${d.est.x.toFixed(2)}, ${d.est.y.toFixed(2)}`, unit: 'm' },
       ];
     },
   };

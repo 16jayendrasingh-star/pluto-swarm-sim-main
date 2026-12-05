@@ -45,16 +45,16 @@ HEALTH_METRICS = {
     'hoverEffort': dict(group='aircraft', label='Hover effort vs calibration', unit='counts', floor=15.0, direction=0,
                         what='median of (hover need - calibrated hover line) over steady 1 s hover windows'),
     'batteryDrop': dict(group='aircraft', label='Battery voltage drop', unit='V/min', floor=0.015, direction=1,
-                        what='per-cell voltage drop per minute airborne (first vs last 3 s of FLYING)'),
+                        what='per-cell voltage drop per minute airborne (first vs last 3 s in the air)'),
     'takeoffS': dict(group='aircraft', label='Take-off response', unit='s', floor=0.8, direction=1,
                      what='time from arming to 0.5 m estimated height'),
     # link and tracking (kept apart from aircraft health)
     'linkDropsPerMin': dict(group='link', label='Link drops', unit='/min', floor=0.5, direction=1,
-                            what='link_ok true -> false changes per minute armed'),
-    'rttP95Ms': dict(group='link', label='Link RTT p95', unit='ms', floor=20.0, direction=1,
-                     what='95th percentile of link_rtt_s while armed'),
-    'trackingLossPct': dict(group='tracking', label='Tracking not TRACKING', unit='%', floor=5.0, direction=1,
-                            what='share of airborne estimator_health messages with status other than TRACKING'),
+                            what='times per minute armed that the RC link went down'),
+    'rttP95Ms': dict(group='link', label='Link round-trip p95', unit='ms', floor=20.0, direction=1,
+                     what='95th percentile of the RC link round-trip time while armed'),
+    'trackingLossPct': dict(group='tracking', label='Camera tracking lost', unit='%', floor=5.0, direction=1,
+                            what='share of airborne time the camera tracker was not tracking the drone'),
 }
 MIN_BASELINE = 3          # flights in the comparison baseline (the drone's other flights)
 RECENT = 3                # a drone is Watch when one of its newest RECENT flights is outside the band

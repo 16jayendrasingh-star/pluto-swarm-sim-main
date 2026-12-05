@@ -50,7 +50,7 @@ export interface CircleFormation {
 }
 
 export interface DataSourceInfo {
-  kind: 'sample' | 'ros' | 'test' | 'log' | 'hardware' | 'dryrun' | 'fixture' | 'replay';
+  kind: 'sample' | 'ros' | 'test' | 'log' | 'hardware' | 'dryrun' | 'fixture' | 'replay' | 'offline';
   /** Short label shown on the page, e.g. "Sample data". */
   label: string;
   /** Longer explanation for tooltips and landing views. */

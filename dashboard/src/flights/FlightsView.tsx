@@ -5,9 +5,9 @@ import { TelemetryCharts } from '../components/charts/TelemetryCharts';
 import { DroneReadout } from '../components/DroneReadout';
 import { PlaybackBar } from '../components/PlaybackBar';
 import type { DataSourceInfo } from '../data/types';
-import { formatClock } from '../format';
+import { formatClock, humanCode } from '../format';
 import { getJson } from '../hw/client';
-import { deriveHw, modelFromHw, type HwModelOptions } from '../hw/model';
+import { deriveHw, flightWindow, modelFromHw, type HwModelOptions } from '../hw/model';
 import type { FlightData, FlightEntry, FlightList } from '../hw/protocol';
 import { HwStore } from '../hw/store';
 import { PlaybackClock } from '../playback/clock';
@@ -38,16 +38,27 @@ interface Props {
 const n = (v: number | null | undefined, d = 1) => (v === null || v === undefined ? '—' : v.toFixed(d));
 
 function outcomeClass(e: FlightEntry) {
-  if (!e.outcome) return 'oc-unknown';
+  if (!e.outcome || e.outcome === 'RUNNING') return 'oc-unknown';
   if (e.outcome.startsWith('COMPLETED')) return 'oc-ok';
   return 'oc-bad';
 }
 
+/** Plain words for the mission outcome codes; the raw code stays in the tooltip. */
+const OUTCOME_LABEL: Record<string, string> = {
+  COMPLETED: 'Completed',
+  FAULT_LANDING_COMPLETED: 'Landed after a fault',
+  RUNNING: 'No end report',
+  ABORTED: 'Aborted',
+};
+const outcomeLabel = (o: string | null) => (o ? (OUTCOME_LABEL[o] ?? humanCode(o)) : 'Unknown');
+/** Only the last folder name: never show home paths (user names) in the UI. */
+const folderName = (p: string | null | undefined) => (p ? p.split(/[\\/]/).filter(Boolean).pop() ?? p : '');
+
 function Library({ list, error, flightId, onOpen }: { list: FlightList | null; error: string | null; flightId: string | null; onOpen: (id: string) => void }) {
   if (error) return <p className="warn-text" data-testid="flights-error">{error}</p>;
   if (!list) return <p className="muted">Loading the flight library…</p>;
-  if (!list.exists) return <p className="warn-text" data-testid="flights-error">Log folder not found: <code>{list.logDir}</code>. Start the hardware adapter with <code>--log-dir</code>.</p>;
-  if (!list.flights.length) return <p className="muted" data-testid="flights-error">No run folders with record.jsonl or a mission report in <code>{list.logDir}</code>.</p>;
+  if (!list.exists) return <p className="warn-text" data-testid="flights-error">Log folder <code>{folderName(list.logDir)}</code> not found. Start the hardware adapter with <code>--log-dir</code>.</p>;
+  if (!list.flights.length) return <p className="muted" data-testid="flights-error">No flights in <code>{folderName(list.logDir)}</code> yet (a flight folder needs record.jsonl or a mission report).</p>;
   return (
     <table className="flight-table" data-testid="flight-table">
       <thead>
@@ -75,14 +86,14 @@ function Library({ list, error, flightId, onOpen }: { list: FlightList | null; e
             </td>
             <td className="tabular">{f.droneCount ?? '—'}</td>
             <td className="tabular" title={f.durationSource ?? ''}>{f.durationS === null ? '—' : formatClock(f.durationS)}</td>
-            <td className={outcomeClass(f)} title={f.outcomeSource ?? ''}>
-              {f.outcome ?? 'unknown'}
-              {f.stopReason && f.outcome !== 'COMPLETED' && <span className="reason"> {f.stopReason}</span>}
+            <td className={outcomeClass(f)} title={[f.outcome, f.outcomeSource].filter(Boolean).join(' · ')}>
+              {outcomeLabel(f.outcome)}
+              {f.stopReason && f.outcome !== 'COMPLETED' && <span className="reason" title={f.stopReason}> · {humanCode(f.stopReason)}</span>}
             </td>
             <td className="badges">
               {!f.complete && <span className="badge warn" title={f.incomplete.join('; ')}>incomplete</span>}
-              {!f.has.command && <span className="badge" title="No /swarm/desired_trajectory in record.jsonl">no command</span>}
-              {!f.mappingRecorded && <span className="badge" title="No manifest and no detections: marker mapping unknown">mapping unknown</span>}
+              {!f.has.command && <span className="badge" title="The commanded positions were not recorded (flights before 3 Dec 2026)">no command recorded</span>}
+              {!f.mappingRecorded && <span className="badge" title="Which physical drone flew as D1, D2 … was not recorded">drone mapping unknown</span>}
               {f.files.manifest && <span className="badge ok">manifest</span>}
             </td>
           </tr>
@@ -94,7 +105,7 @@ function Library({ list, error, flightId, onOpen }: { list: FlightList | null; e
 
 function sourceFor(f: FlightData): DataSourceInfo {
   if (f.settings.manifest?.fixture) {
-    return { kind: 'fixture', label: 'Test data (fixture recording)', detail: 'Recording written by the dashboard tests (hw_fixture.write_recording). Not a flight.', live: false };
+    return { kind: 'fixture', label: 'Test data (fixture recording)', detail: 'Recording written by the automated tests. Not a flight.', live: false };
   }
   const dry = f.entry.dryRun;
   return {
@@ -159,11 +170,17 @@ function Replay({ data, selectedId, onSelect, target }: { data: FlightData; sele
     return s;
   }, [data]);
   const [clock] = useState(() => new PlaybackClock(0, 0, false));
+  // Show the flight, not the whole recording (the recorder often keeps logging long after DONE).
+  const [whole, setWhole] = useState(false);
+  const flightWin = useMemo(() => flightWindow(store), [store]);
+  const win: [number, number] = !whole && flightWin ? flightWin : [0, store.latest];
   useEffect(() => {
     clock.pause();
-    clock.setDuration(store.latest);
-    clock.seek(target?.at !== null && target?.at !== undefined && store.t0 !== null ? Math.max(0, Math.min(store.latest, target.at - store.t0)) : 0);
-  }, [clock, store, target]);
+    clock.setDuration(win[1]);
+    const at = target?.at !== null && target?.at !== undefined && store.t0 !== null ? target.at - store.t0 : null;
+    clock.seek(at !== null ? Math.max(win[0], Math.min(win[1], at)) : win[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clock, store, target, win[0], win[1]]);
   useEffect(() => {
     if (target?.drone && store.droneIds.includes(target.drone)) onSelect(target.drone);
     // only when a new deep link arrives
@@ -205,9 +222,10 @@ function Replay({ data, selectedId, onSelect, target }: { data: FlightData; sele
       liftoff: data.liftoff,
       atAltitude: data.atAltitude,
       identity,
+      window: win,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store, derived, data, focus, sel, identity, source.label]);
+  }, [store, derived, data, focus, sel, identity, source.label, win[0], win[1]]);
   const sep = derived.separation;
   const rms = (id: string) => {
     const v = Array.from(derived.tracking[id]?.xy ?? []).filter(Number.isFinite);
@@ -236,7 +254,13 @@ function Replay({ data, selectedId, onSelect, target }: { data: FlightData; sele
             <button type="button" aria-pressed={focus === 'fleet'} onClick={() => setFocus('fleet')} data-testid="focus-fleet">Whole fleet</button>
             <button type="button" aria-pressed={focus === 'one'} onClick={() => setFocus('one')} data-testid="focus-one">Only {sel}</button>
           </div>
-          <PlaybackBar events={model.events} />
+          {flightWin && (
+            <div className="seg window-switch" role="group" aria-label="Time range">
+              <button type="button" aria-pressed={!whole} onClick={() => setWhole(false)} data-testid="range-flight">Flight only</button>
+              <button type="button" aria-pressed={whole} onClick={() => setWhole(true)} data-testid="range-whole">Whole recording</button>
+            </div>
+          )}
+          <PlaybackBar events={model.events} tStart={win[0]} />
           <MissionTimeline model={model} />
         </section>
         <section className="panel telemetry-panel" aria-labelledby="replay-telemetry-title">
@@ -333,13 +357,18 @@ export function FlightsView({ flightId, target, onOpen, selectedId, onSelect }: 
     <main className="flights">
       <section className="panel flight-library" aria-labelledby="lib-title">
         <h2 id="lib-title" className="panel-title">
-          Flight library <span className="muted small">{list?.logDir ?? ''}</span>
+          Flight library <span className="muted small">{folderName(list?.logDir)}</span>
           <button type="button" className="ghost-btn" onClick={reload}>Refresh</button>
         </h2>
         <Library list={list} error={listError} flightId={flightId} onOpen={(id) => onOpen(id)} />
         {list?.errors.map((e) => <p key={e} className="warn-text">{e}</p>)}
       </section>
-      {loading && <p className="muted" data-testid="flight-loading">Loading {flightId}…</p>}
+      {loading && (
+        <section className="panel flight-loading" role="status" data-testid="flight-loading">
+          <strong>Opening flight {list?.flights.find((f) => f.id === flightId)?.date ?? flightId}…</strong>
+          <span className="muted">Reading its recording. Long recordings take up to a minute.</span>
+        </section>
+      )}
       {loadError && <p className="warn-text" data-testid="flight-load-error">{loadError}</p>}
       {data && !loading && <Replay key={data.entry.id + (target?.key ?? '')} data={data} selectedId={selectedId} onSelect={onSelect} target={target} />}
       <FleetHealth />

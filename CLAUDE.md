@@ -144,6 +144,10 @@ analysis finds something new — update this file in the same turn:
   only with `params_file:=<abs path>` (panel shows the command). mission.yaml / hardware.yaml never edited; hw adapter still read-only.
   Restart run_adapter.py after pulling. Undo: `./tools/revert_backup.sh dashparams_170948 --apply`, delete `pluto_dashboard_adapter/overrides.py`,
   `dashboard/src/views/ParamEditor.tsx`, `tests/dashboard/test_overrides.py`.
+  **UI audit fixes (tag audit_175127, 2026-12-05, on request, display only, not committed):** tokens/contrast/reduced motion/hit areas/sentence case,
+  replay zoom 'Flight only', no home path in Previous Flights, 'No end report' grey, sim 'Mission finished' state. Details in HISTORY.md.
+  Undo: `./tools/revert_backup.sh audit_175127 --apply`, delete `dashboard/src/playback/reducedMotion.ts`.
+  Leftovers fixed (tag leftovers_182411): plain-word event text, 'Camera tracking lost', collapsed run-id lists, no topic names. Undo: `./tools/revert_backup.sh leftovers_182411 --apply`.
 
 ## Commands (give these to the user)
 ```bash

@@ -19,7 +19,7 @@ interface Props {
  *  tracking   = ground truth vs command (how well the drone followed the reference)
  *  estimation = estimate vs ground truth (how well the estimator knew where the drone was)
  * Dashboard values are RMS over the streamed (decimated, ~25 Hz) samples, time-aligned on ROS stamps.
- * The simulator's own /swarm/metrics values are shown next to them as reported.
+ * The simulator's own metrics (/swarm/metrics) are shown next to them as reported.
  */
 export function RunSummary({ store, model, derived, process }: Props) {
   const ids = model.droneIds;
@@ -27,7 +27,10 @@ export function RunSummary({ store, model, derived, process }: Props) {
   const w0 = waves.length ? waves[0]!.t0 : null;
   const w1 = waves.length ? waves[waves.length - 1]!.t1 : null;
   const metrics = store.metrics.length ? store.metrics[store.metrics.length - 1]! : null;
-  const plant = store.plant.length ? store.plant[store.plant.length - 1]!.v : null;
+  // The real-time factor is frozen at mission end: after DONE the simulator only idles until it exits.
+  const doneT = model.phases.find((p) => p.phase === 'DONE')?.t0 ?? null;
+  const plantRows = doneT === null ? store.plant : store.plant.filter((r) => r.t <= doneT);
+  const plant = plantRows.length ? plantRows[plantRows.length - 1]!.v : store.plant.length ? store.plant[store.plant.length - 1]!.v : null;
   let minSep: number | null = null;
   for (const m of store.metrics) {
     const v = m.v.minSeparationM;
@@ -59,7 +62,7 @@ export function RunSummary({ store, model, derived, process }: Props) {
           <strong>{cm(metrics?.v.gcsRmseM)} cm</strong>
         </div>
         <div>
-          <span>Achieved real-time factor</span>
+          <span>Real-time factor (to mission end)</span>
           <strong>{plant?.achievedRtf != null ? `${plant.achievedRtf.toFixed(2)}×` : '—'}</strong>
         </div>
         <div>
@@ -122,7 +125,7 @@ export function RunSummary({ store, model, derived, process }: Props) {
       <p className="summary-note">
         Tracking = ground truth vs command; estimation = estimate vs ground truth. Table: this dashboard, from the streamed
         samples (~25 Hz), aligned on ROS stamps{w0 === null ? '; no WAVE phase yet' : ''}. Top row: the simulator&apos;s
-        /swarm/metrics and /swarm/plant_status as reported (newest value; closest separation = smallest reported).
+        own metrics and link status as reported (newest value; closest separation = smallest reported).
       </p>
     </div>
   );

@@ -14,3 +14,9 @@ export function useClockState() {
   const clock = useClock();
   return useSyncExternalStore(clock.subscribe, clock.getState);
 }
+
+/** The clock time rounded down to `step` seconds: re-renders only when that value changes (not every frame). */
+export function useClockTimeQuantized(step: number): number {
+  const clock = useClock();
+  return useSyncExternalStore(clock.subscribe, () => Math.floor(clock.getTime() / step) * step);
+}

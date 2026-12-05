@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getJson } from '../hw/client';
 import type { PhysicalDrone } from '../hw/protocol';
 import { replayHref, type Calibration, type CalSample } from './types';
+import { SERIES, UI } from '../theme';
 
 /**
  * Throttle-voltage calibration preview of ONE PHYSICAL drone (hardware.yaml key), offline. The fit is
@@ -9,7 +10,7 @@ import { replayHref, type Calibration, type CalSample } from './types';
  * shows it and lets you download a hardware.yaml diff for manual review: nothing is applied from here.
  * The drone is chosen by its physical name, so the take-off order preview above cannot change whose profile this is.
  */
-const C = { need: '#22c3e6', sent: '#93a4bb', eff: '#e05cf0', current: '#e6edf6', candidate: '#22c3e6', grid: '#1a2a40', axis: '#2a3d58' };
+const C = { need: SERIES[0]!, sent: UI.muted, eff: SERIES[1]!, current: UI.text, candidate: SERIES[2]!, grid: UI.grid, axis: UI.axis };
 const f0 = (v: number | null | undefined) => (v === null || v === undefined ? '—' : v.toFixed(0));
 const f2 = (v: number | null | undefined) => (v === null || v === undefined ? '—' : v.toFixed(2));
 
@@ -35,7 +36,7 @@ function Chart({ cal }: { cal: Calibration }) {
   return (
     <figure className="cal-chart" data-testid="cal-chart">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Hover throttle against battery voltage for ${cal.physical}: samples, current and candidate lines`}>
-        <rect x={x(fit.vMin)} y={T} width={Math.max(1, x(fit.vMax) - x(fit.vMin))} height={H - T - B} fill="#ffffff" opacity={0.04} />
+        <rect x={x(fit.vMin)} y={T} width={Math.max(1, x(fit.vMax) - x(fit.vMin))} height={H - T - B} fill={UI.text} opacity={0.04} />
         {yt.map((c) => (
           <g key={c}>
             <line x1={L} x2={W - R} y1={y(c)} y2={y(c)} stroke={C.grid} />
@@ -59,7 +60,7 @@ function Chart({ cal }: { cal: Calibration }) {
           </rect>
         ))}
         {cal.samples.map((s, i) => (
-          <circle key={`n${i}`} cx={x(s.v)} cy={y(s.need)} r={4} fill={s.kept ? C.need : 'none'} stroke={s.kept ? '#0b1626' : C.need} strokeWidth={s.kept ? 1 : 1.5} opacity={s.kept ? 0.85 : 1}>
+          <circle key={`n${i}`} cx={x(s.v)} cy={y(s.need)} r={4} fill={s.kept ? C.need : 'none'} stroke={s.kept ? UI.panel : C.need} strokeWidth={s.kept ? 1 : 1.5} opacity={s.kept ? 0.85 : 1}>
             <title>{tip(s)}</title>
           </circle>
         ))}
@@ -71,7 +72,7 @@ function Chart({ cal }: { cal: Calibration }) {
       <figcaption className="cal-legend">
         <span><i className="lg-dot" style={{ background: C.need }} /> hover need (sent − 75 × vertical accel), 1 s windows; hollow = outlier, not fitted</span>
         <span><i className="lg-dot small" style={{ background: C.sent }} /> throttle sent</span>
-        <span><i className="lg-diamond" style={{ background: C.eff }} /> hover line the bridge applied (hover_throttle_eff, recorded)</span>
+        <span><i className="lg-diamond" style={{ background: C.eff }} /> hover line actually applied in flight (recorded)</span>
         <span><i className="lg-line dashed" /> current profile</span>
         <span><i className="lg-line" style={{ borderColor: C.candidate }} /> candidate</span>
       </figcaption>
@@ -149,7 +150,7 @@ export function CalibrationPreview({ drones }: { drones: PhysicalDrone[] }) {
           </select>
         </label>
         <span className="muted small">
-          Fit by <code>tools/fit_hover_throttle.py</code> (its windows, flight choice and robust fit) on the flight logs of this drone's marker.
+          Fitted from this drone's recent hover flights (same method as the throttle-fit tool).
           The take-off order preview above does not change whose profile this is.
         </span>
       </div>
@@ -217,7 +218,7 @@ export function CalibrationPreview({ drones }: { drones: PhysicalDrone[] }) {
                   <tr>
                     <th scope="row">Data</th>
                     <td colSpan={2} data-testid="cal-data">
-                      {fit.flights} flight(s) · {fit.samplesUsed} of {fit.samplesTotal} s used · {fit.vMin.toFixed(2)}–{fit.vMax.toFixed(2)} V
+                      {fit.flights} {fit.flights === 1 ? 'flight' : 'flights'} · {fit.samplesUsed} of {fit.samplesTotal} s used · {fit.vMin.toFixed(2)}–{fit.vMax.toFixed(2)} V
                     </td>
                   </tr>
                   <tr>

@@ -18,6 +18,23 @@ interface Props {
   snap: HwSnapshot;
 }
 
+const PREFLIGHT_LABEL: Record<string, [string, number, string]> = {
+  max_sigma_m: ['position uncertainty ≤', 100, 'cm'],
+  ground_tol_m: ['on the ground within', 100, 'cm'],
+  timeout_s: ['timeout', 1, 's'],
+  controller_max_sigma_m: ['controller uncertainty ≤', 100, 'cm'],
+};
+/** Plain-language preflight limits (keys from mission.yaml preflight). */
+function preflightText(p: Record<string, number | null>): string {
+  return Object.entries(p)
+    .map(([k, v]) => {
+      const l = PREFLIGHT_LABEL[k];
+      if (!l || v === null) return `${k} ${v ?? '—'}`;
+      return `${l[0]} ${+(v * l[1]).toFixed(1)} ${l[2]}`;
+    })
+    .join(' · ');
+}
+
 const n = (v: number | null | undefined, d = 2, unit = '') => (v === null || v === undefined ? '—' : `${v.toFixed(d)}${unit}`);
 
 const PROFILE_LABEL: Record<string, string> = {
@@ -27,7 +44,7 @@ const PROFILE_LABEL: Record<string, string> = {
   hover_throttle: 'hover thr',
   hover_ref_v_per_cell: 'hover ref V',
   hover_counts_per_volt: 'counts/V',
-  hover_comp_max_counts: 'comp max',
+  hover_comp_max_counts: 'max compensation',
   throttle_max: 'thr max',
   floor_assist_rc: 'floor assist',
   floor_assist_until_m: 'assist until m',
@@ -198,7 +215,7 @@ function LiveState({ snap, s }: { snap: HwSnapshot; s: MissionSetupData | null }
       <h2 id="live-title" className="panel-title">
         Reported by the running stack
       </h2>
-      {ds === 'no-adapter' && <p className="warn-text" data-testid="live-state-msg">Hardware adapter not connected. Start it with python3 dashboard/adapter/run_hw_adapter.py</p>}
+      {ds === 'no-adapter' && <p className="warn-text" data-testid="live-state-msg">The hardware adapter is not connected. Start it: python3 dashboard/adapter/run_hw_adapter.py</p>}
       {ds === 'no-ros' && <p className="warn-text" data-testid="live-state-msg">No ROS connection: {snap.adapter?.rosReason}</p>}
       {ds === 'waiting' && snap.connection === 'open' && <p className="muted" data-testid="live-state-msg">No message from the hardware stack yet (is the dry run started on ROS_DOMAIN_ID {snap.adapter?.domainId}?).</p>}
       <table className="state-table" data-testid="state-table">
@@ -284,7 +301,7 @@ function LiveState({ snap, s }: { snap: HwSnapshot; s: MissionSetupData | null }
         </table>
       )}
       <p className="form-hint">
-        The executive's WAIT_SENSORS checklist itself is only logged, not published, so each input is shown as its own topic reports it.
+        Each input is shown as its own topic reports it (the start-up sensor checklist itself is only written to the log).
       </p>
     </section>
   );
@@ -297,7 +314,7 @@ export function MissionSetup({ client, snap }: Props) {
     return (
       <main className="setup">
         <section className="panel setup-card">
-          <h2 className="panel-title">Mission Setup</h2>
+          <h2 className="panel-title">Mission setup</h2>
           <p className="warn-text" data-testid="setup-error">{snap.setupError ?? 'Loading the mission configuration…'}</p>
         </section>
         <ParamEditor />
@@ -308,7 +325,7 @@ export function MissionSetup({ client, snap }: Props) {
     return (
       <main className="setup">
         <section className="panel setup-card">
-          <h2 className="panel-title">Mission Setup</h2>
+          <h2 className="panel-title">Mission setup</h2>
           <p className="warn-text" data-testid="setup-error">{setup.error}</p>
         </section>
         <ParamEditor />
@@ -349,7 +366,7 @@ export function MissionSetup({ client, snap }: Props) {
           />
           <Setting label="Dry run" value={e.dryRun ? 'yes (never armed)' : 'NO: drones are armed'} source={src('dry_run')} testId="eff-dry" />
           <Setting label="Camera mount" value={`${n(e.cameraMount.heightM, 2, ' m')} · yaw ${n(e.cameraMount.yawDeg, 1, '°')} · ${e.cameraMount.calibrationFile ?? 'no calibration file'}`} source="hardware.yaml camera" />
-          <Setting label="Preflight limits" value={Object.entries(e.preflight).map(([k, v]) => `${k} ${v}`).join(' · ')} source="mission.yaml preflight" />
+          <Setting label="Preflight limits" value={preflightText(e.preflight)} source="mission.yaml preflight" />
         </dl>
         <div className="overrides" data-testid="overrides">
           <h3>Launch overrides</h3>
