@@ -48,6 +48,46 @@ analysis finds something new — update this file in the same turn:
   mission/supervisor/planner take ~13 min; controller+hardware ~35 s.
 - **Cleanup baseline** (branch `submission-cleanup`): `python3 tools/dump_effective_params.py <params.yaml> line|circle` prints the effective
   planner/controller/supervisor values; compare with `tools/baseline/linex.json` / `circle.json` after every cleanup step (`diff`, must be empty).
+- **Simulation realism (2026-12-05, tag simreal, ON by default in `v4_mission.launch.py` / `run_v4_mission.sh`; `realism:=false` = old ideal plant,
+  identical numbers):** `simulation/realism.py` + `config/sim_realism.yaml` (one `enabled` per effect, sources in comments). Physics (SDF 54 g,
+  thrust/weight 1.48, throttle lag 0.10 s + backlash 8, vertical damping 0.4/s, attitude lag 0.12 s), ground effect (+8 % at the floor, gone by
+  0.4 m), per-drone need vs line (D1..D4 = m2, m1, m3 repaired, m4 with rare thrust loss), battery drain/knee 3.85/collapse 3.62/fw disarm 3.55,
+  post-arm voltage jump + bridge F1, wake shake + downwash, room air −y→+y (downstream ×1.8), Wi-Fi 15.358 s cycle stalls + rare shared drops
+  (≤ 0.6 s), camera floor-tag flickers + spin-up tag loss (stalls optional). Check a run: `python3 tools/sim_realism_check.py sim_logs/<run>`
+  (REAL ranges built in). Tuned 4-drone line/circle: all metrics inside the real ranges; scattered starts can still livelock in ACQUIRE
+  (RECOVERY on close pairs, like 041925) — start near the slots. Only `RigidBodyQuad` hooks (neutral defaults) changed; unit tests
+  `tests/simulation/test_realism.py`. Never run `run_v4_mission.sh` during a live launch (it `pkill -9`s node names).
+- **Optional Gazebo physics (2026-12-05, tag gzphys): `./run_v4_mission.sh physics:=gazebo`** (default `physics:=plant`). `simulation/gz_physics.py`:
+  gz-sim 8 server IN the plant process (TestFixture), DART 2 ms, gravity, free Pluto models (models/pluto_1_2), floor friction + drone-drone
+  collisions, stepped in lockstep (5 steps per 10 ms tick). GzBody = RigidBodyQuad interface (link, faults, realism hooks unchanged); Pluto FC
+  emulator (pluto_dynamics.fc_step) -> motor lag -> rotor thrust/torque + rotor drag (3e-6) as one add_world_wrench per drone. With gui the
+  window is `gz sim -g` on that world (no path trails). ~1.1x real time alone. Line s3: same as plant (z 1.9-2.5 cm, 94-97 %); circle s3: xy
+  2.6-2.7 cm (plant 0.5-0.7: rotor drag). Not supported: tilt_kick, mass/inertia_scale. Tests tests/simulation/test_gz_physics.py.
+- **Scaled sim + 10 ft camera + drawn geofence (2026-12-05, tag scale)**: camera_height_m '' = auto (params.sim_camera_height: >= 10 ft,
+  whole fence in view at the wave top): n 1-4 3x3 m / 3.05 m, 5-6 `sim_scaling_n6.yaml` 4.5 m / 3.90, 7-8 `sim_scaling_n8.yaml` 6.0 / 4.75,
+  9-10 `sim_scaling.yaml` 7.5 (was 8.0) / 5.60; scaled files fly to slots at 0.30 m/s (0.18 -> 10-line planned 49 s > 45 s NO_PROGRESS).
+  Camera floor tags scale with height (FLOOR_TAGS x h/5.01). Windows (Gazebo, PyBullet, Gazebo physics) draw arena, geofence box (posts +
+  ceiling), camera + frustum + its view at the wave top (static, scene_from_params). Sim executive plans in a child PROCESS
+  (param planner_process, sim launch only; hardware default off): 10-line CBS ~16 s in a thread starved the reference stream ->
+  REFERENCE_EXECUTION_TIME_MISMATCH -> SWARM_LAND. Verified: n 4/6/8/10 line+circle COMPLETED, 99-100 % within 10 cm.
+- **Sim speed + Gazebo tuning (2026-12-05, tag simfast)**: renderer caches the static floor layer + pooled noise (opt-in in the render
+  workers; pixel-identical, 59 -> 23 ms/frame), sim launch sets FASTRTPS_DEFAULT_PROFILES_FILE=config/fastdds_sim_shm.xml (32 MB SHM; 8.6 MB
+  frames 22 -> 13 ms; a user-set profile wins), Gazebo-physics window on the GPU (same backend choice as GazeboViewer). Speed: plant 0.52 -> 0.68x,
+  gazebo 0.46 -> 0.60x real time; rest = inter-process hand-offs (timers/polling), would need a pipeline rework. physics:=gazebo auto-uses
+  `config/sim_mission_gazebo.yaml` (x/y pos 2.5 / vel 1.6 / ki 1.0 vs rotor drag): circle xy 2.7 -> 0.7 cm. Bench: tools/sim_tune_bench.py --physics gazebo --task circle.
+  NOTE: another agent (Gemini 'agy', scratch run_batch.py) ran 35+35 sim batches in this repo on domains 110/111 on 2026-12-05.
+- **DEFAULT sim = near-perfect (2026-12-05 21:xx, tag simperfect, user: "as perfect as possible, keep downwash")**: `sim_realism.yaml`
+  now = real airframe numbers + ground effect + DOWNWASH (push under a drone + small wake shake 0.25, no solo shake); lags/backlash/damping 0,
+  drones/battery/jump/link/camera/room_air OFF. Full realistic set kept as `config/sim_realism_full.yaml` (`realism_file:=$PWD/src/swarm_v4/config/sim_realism_full.yaml`).
+  sim_mission.yaml z gains now 1.0 / 1.6 / 0.65 (halfway; 1.3/2.0/0.8 suit the full set). Line/circle seeds 3/5/7: all COMPLETED, peaks 0.90-1.01 m,
+  wave z RMS 1.7-2.7 cm, 90-98 %, xy 0.4-0.7 cm, 100 % within 10 cm, no pauses. Remaining: z ~0.12 s ahead of the reference (also in the old ideal
+  sim; wave.z_lead_s cannot be negative).
+- **Simulator params = `config/sim_mission.yaml` (2026-12-05, tag simtune; user decision: sim-only, real drones keep mission.yaml)**:
+  `base: mission.yaml` + overrides tuned on the realism plant (realism file unchanged): pid z pos 1.3 / vel 2.0 / ki 0.8, x/y vel_kd 0.5;
+  formation.safety_early_margin_m 0.04 (0.10: planned 0.55 m crossings + realistic closing jitter -> endless RECOVERY);
+  preflight.start_inset_y_m 0.30 (random starts at the fence -> tier-2 HOLD loop). `params.SIM_MISSION_FILE`; sim_scaling.yaml builds on it.
+  Bench: `tools/sim_tune_bench.py` (controller core + realism plant, ~4 s/run). ROS: 7/7 line/circle runs seeds 3/5/7 COMPLETED, 0 pauses,
+  wave z 2.6-6 cm, 88-104 %, lag ~0. NOT flown on hardware (real vel_kp z 1.9 swung in 2026-11); mission.yaml has start_inset_y 0.0 too.
 
 ## Commands (give these to the user)
 ```bash

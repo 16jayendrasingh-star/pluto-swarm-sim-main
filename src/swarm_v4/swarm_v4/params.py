@@ -229,9 +229,15 @@ PREFLIGHT_START_INSET_MAX_M = 0.60
 
 
 # Simulation default files (launch/v4_mission.launch.py): the 3 x 3 m arena of mission.yaml holds at most 4 drones.
-SIM_MISSION_FILE = FILE_NAME
-SIM_SCALING_FILE = 'sim_scaling.yaml'
+SIM_MISSION_FILE = 'sim_mission.yaml'   # = mission.yaml + gains tuned for the realistic sim plant (2026-12-05, simtune)
+SIM_SCALING_FILE = 'sim_scaling.yaml'          # 9-10 drones, 7.5 x 7.5 m
+# 2026-12-05 (tag scale): the simulated arena grows in steps with the drone count: (max drones, file)
+SIM_SCALING_FILES = ((6, 'sim_scaling_n6.yaml'), (8, 'sim_scaling_n8.yaml'), (10, SIM_SCALING_FILE))
 SIM_MISSION_MAX_DRONES = 4
+# Simulated overhead camera: 10 ft above the 3 x 3 m arena, raised for bigger arenas (sim_camera_height).
+SIM_CAMERA_MIN_HEIGHT_M = 3.048                # 10 ft
+SIM_CAMERA_VIEW_MARGIN_M = 0.15                # fence edge -> image edge at the wave top
+SIM_CAMERA_STEP_M = 0.05                       # heights rounded up to this (few distinct camera calibrations)
 MAX_BASE_LEVELS = 3          # files in a `base:` chain, the first one included
 # Simulated ground layouts are drawn in +-SPAWN_HALF_M (unchanged), cut to the start area minus SPAWN_MARGIN_M
 # (position estimate noise at preflight).
@@ -262,11 +268,40 @@ def sim_params_path(n: int, explicit: str = '') -> str:
     env = os.environ.get(ENV_VAR, '').strip()
     if env:
         return env
-    name = SIM_MISSION_FILE if int(n) <= SIM_MISSION_MAX_DRONES else SIM_SCALING_FILE
+    name = SIM_MISSION_FILE
+    if int(n) > SIM_MISSION_MAX_DRONES:
+        name = next((f for top, f in SIM_SCALING_FILES if int(n) <= top), SIM_SCALING_FILE)
     path = config_file(name)
     if path is None:
         raise FileNotFoundError(f'{name} not found; pass params_file:=/path')
     return str(path)
+
+
+def sim_camera_height(p: dict, hfov_deg: float = 100.0, aspect: float = 0.75) -> float:
+    """Height of the simulated overhead camera for params p: at least 10 ft, and high enough that the whole geofence
+    (x and y) is inside the image at the top of the wave (hover + amplitude) with SIM_CAMERA_VIEW_MARGIN_M to spare.
+    aspect = image height / width (1280 x 960 -> 0.75). 3 x 3 m -> 3.05 m; 4.5 -> 3.90; 6 -> 4.75; 7.5 -> 5.60 m."""
+    th = math.tan(math.radians(hfov_deg) / 2.0)
+    tv = th * aspect
+    hx, hy = geofence_half(p)
+    flight = p.get('flight') or {}
+    wave = p.get('wave') or {}
+    top = float(flight.get('hover_height_m', 1.0)) + float(wave.get('amplitude_m', 0.2))
+    m = SIM_CAMERA_VIEW_MARGIN_M
+    need = top + max((hx + m) / th, (hy + m) / tv)
+    return round(max(SIM_CAMERA_MIN_HEIGHT_M, math.ceil(need / SIM_CAMERA_STEP_M - 1e-9) * SIM_CAMERA_STEP_M), 3)
+
+
+def geofence_half(p: dict) -> tuple[float, float]:
+    """(half x, half y) of the x/y flight limits: the geofence section, else the arena, else the planner default."""
+    g = p.get('geofence') or {}
+    box = arena_box(p)
+    if g.get('half_x_m') is not None and g.get('half_y_m') is not None:
+        return float(g['half_x_m']), float(g['half_y_m'])
+    if box is not None:
+        return box[0], box[1]
+    from swarm_v4.planner.models import PlannerConfig
+    return PlannerConfig.x_max, PlannerConfig.y_max
 
 
 def default_path() -> Path | None:
