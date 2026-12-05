@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -9,6 +9,7 @@ import { DroneNode, DRONE_VISUAL_SCALE } from './DroneNode';
 import { useReducedMotion } from '../../playback/reducedMotion';
 import { DroneTrails, TRAIL_SECONDS } from './DroneTrails';
 import { WaveRibbon } from './WaveRibbon';
+import { FuturePaths } from './FuturePaths';
 
 // tag wavelook: three-quarter view from the +x side (was [0, 2.1, 3.1] = looking straight along the y line, so its wave
 // was seen edge-on); same distance and height
@@ -96,14 +97,20 @@ export function ArenaView({ model, selectedId, onSelect, bodyLabel = 'Drone at e
   const labels = useRef<Record<string, HTMLElement | null>>({});
   const getLabel = useCallback((id: string) => labels.current[id] ?? null, []);
   const resetView = () => controls.current?.reset();
+  // tag trailswitch: show / hide the past-path trails (raw + smoothed); remembered in this browser
+  const [showTrails, setShowTrails] = useState(() => localStorage.getItem('arena.trails') !== 'off');
+  const toggleTrails = () =>
+    setShowTrails((v) => {
+      localStorage.setItem('arena.trails', v ? 'off' : 'on');
+      return !v;
+    });
   const reduced = useReducedMotion();
   const trailColors = useMemo(() => model.droneIds.map((_, i) => droneColor(i)), [model.droneIds]);
 
   return (
     <div className="arena">
       <p id="arena-desc" className="visually-hidden">
-        3-D view of {model.droneIds.length} {model.droneIds.length === 1 ? 'drone' : 'drones'} ({model.droneIds.join(', ')}). The coloured line is
-        the commanded wave. The same positions and heights are in the readout and charts below; use the time slider to move through the run.
+        3-D view of {model.droneIds.length} {model.droneIds.length === 1 ? 'drone' : 'drones'} ({model.droneIds.join(', ')}). {model.futureAt ? 'The dashed lines are each drone\'s predicted path.' : 'The coloured line is the commanded wave.'} The same positions and heights are in the readout and charts below; use the time slider to move through the run.
       </p>
       <Canvas
         aria-describedby="arena-desc"
@@ -119,8 +126,10 @@ export function ArenaView({ model, selectedId, onSelect, bodyLabel = 'Drone at e
         <directionalLight position={[2, 4, 3]} intensity={2.2} />
         <directionalLight position={[-3, 2, -2]} intensity={0.8} color={SCENE.fillLight} />
         <Floor spec={model.arena} />
-        <WaveRibbon model={model} />
-        <DroneTrails ids={model.droneIds} colors={trailColors} bodyAt={model.bodyAt} />
+        {/* tag noribbon: where predicted paths exist (Simulation tab) they replace the solid wave ring */}
+        {!model.futureAt && <WaveRibbon model={model} />}
+        {showTrails && <DroneTrails ids={model.droneIds} colors={trailColors} bodyAt={model.bodyAt} />}
+        {model.futureAt && <FuturePaths ids={model.droneIds} colors={trailColors} futureAt={model.futureAt} />}
         {model.droneIds.map((id, i) => (
           <DroneNode
             key={id}
@@ -163,12 +172,21 @@ export function ArenaView({ model, selectedId, onSelect, bodyLabel = 'Drone at e
         ))}
       </div>
       <div className="arena-legend" aria-label="Arena legend">
-        <span className="legend-item">
-          <span className="swatch-ribbon" aria-hidden /> {ribbonLabel}
-        </span>
-        <span className="legend-item">
-          <span className="swatch-trail" aria-hidden /> Path, last {TRAIL_SECONDS} s
-        </span>
+        {!model.futureAt && (
+          <span className="legend-item">
+            <span className="swatch-ribbon" aria-hidden /> {ribbonLabel}
+          </span>
+        )}
+        {showTrails && (
+          <span className="legend-item">
+            <span className="swatch-trail" aria-hidden /> Path, last {TRAIL_SECONDS} s
+          </span>
+        )}
+        {model.futureAt && (
+          <span className="legend-item">
+            <span className="swatch-future" aria-hidden /> Predicted path
+          </span>
+        )}
         <span className="legend-item">
           <span className="swatch-dot" aria-hidden /> {bodyLabel}
         </span>
@@ -180,9 +198,14 @@ export function ArenaView({ model, selectedId, onSelect, bodyLabel = 'Drone at e
         <span className="legend-item legend-note">Drones shown {DRONE_VISUAL_SCALE}× size · drag to rotate</span>
       </div>
       {children}
-      <button type="button" className="ghost-btn arena-reset" onClick={resetView}>
-        Reset view
-      </button>
+      <div className="arena-buttons">
+        <button type="button" className="ghost-btn" aria-pressed={showTrails} onClick={toggleTrails} data-testid="btn-trails">
+          Trails: {showTrails ? 'on' : 'off'}
+        </button>
+        <button type="button" className="ghost-btn" onClick={resetView}>
+          Reset view
+        </button>
+      </div>
     </div>
   );
 }

@@ -147,12 +147,14 @@ button, select, input { font: inherit; color: inherit; }
 .legend-note { color: var(--faint); }
 .swatch-ribbon { width: 26px; height: 6px; border-radius: var(--r-sm); background: linear-gradient(90deg, var(--series-1), var(--series-2), var(--series-3), var(--series-4)); }
 .swatch-trail { width: 26px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--muted)); }
+.swatch-future { width: 26px; height: 2px; background: repeating-linear-gradient(90deg, var(--muted) 0 5px, transparent 5px 9px); }
 .swatch-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--text); }
 .ghost-btn {
   background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 5px 11px; cursor: pointer; font-size: var(--fs-13); color: var(--muted);
 }
 .ghost-btn:hover { color: var(--text); border-color: var(--accent); }
-.arena-reset { position: absolute; right: 14px; bottom: 12px; }
+.arena-buttons { position: absolute; right: 14px; bottom: 12px; display: flex; gap: 8px; }
+.arena-buttons .ghost-btn[aria-pressed='true'] { color: var(--text); }
 .source-banner {
   position: absolute; left: 14px; top: 12px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-13);
   padding: 5px 11px; border-radius: var(--r-md); background: var(--overlay-strong); border: 1px solid var(--line-strong); color: var(--muted);

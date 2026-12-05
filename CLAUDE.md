@@ -148,6 +148,14 @@ analysis finds something new — update this file in the same turn:
   replay zoom 'Flight only', no home path in Previous Flights, 'No end report' grey, sim 'Mission finished' state. Details in HISTORY.md.
   Undo: `./tools/revert_backup.sh audit_175127 --apply`, delete `dashboard/src/playback/reducedMotion.ts`.
   Leftovers fixed (tag leftovers_182411): plain-word event text, 'Camera tracking lost', collapsed run-id lists, no topic names. Undo: `./tools/revert_backup.sh leftovers_182411 --apply`.
+  **Predicted path + smoothed trail (tag futurepath_190132, 2026-12-05, on request, display only, not committed):** Simulation tab, circle WAVE: dashed line per drone =
+  its path for the next wave period, extrapolated with the planner's closed form from its CURRENT command (`src/telemetry/futurePath.ts`, `FuturePaths.tsx`;
+  desired_trajectory has no horizon; phase sync / ramps not known ahead). Faint ±0.5 s moving-average copy under each 6 s trail. Ribbon curtain removed.
+  Hardware views unchanged (no futureAt: commands are never rebuilt from YAML there). Undo: `./tools/revert_backup.sh futurepath_190132 --apply`,
+  delete `dashboard/src/telemetry/futurePath.ts` + `dashboard/src/components/arena/FuturePaths.tsx`.
+  Then (tag noribbon_191033): the glowing wave ring is hidden wherever predicted paths exist (Simulation tab; hardware views keep it). (tag trailswitch_191130):
+  arena button 'Trails: on/off' (raw + smoothed trails; remembered in localStorage `arena.trails`). Undo: `./tools/revert_backup.sh trailswitch_191130 --apply`
+  then `./tools/revert_backup.sh noribbon_191033 --apply`.
 
 ## Commands (give these to the user)
 ```bash

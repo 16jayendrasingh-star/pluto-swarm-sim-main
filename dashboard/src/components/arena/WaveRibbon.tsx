@@ -11,12 +11,9 @@ const CORE_OFFSETS = [-0.006, 0, 0.006];
 /** One soft halo band around the core (the only glow in the UI). */
 const HALO_WIDTH_M = 0.05;
 const HALO_OPACITY = 0.18;
-/** Height of the faint curtain under the ribbon [m]. */
-const CURTAIN_M = 0.35;
-const CURTAIN_OPACITY = 0.22;
 
 /**
- * The planned wave: a crisp core line with one soft halo and a faint curtain below. This is the only glowing
+ * The planned wave: a crisp core line with one soft halo (the curtain below it was removed 2026-12-05, tag futurepath). This is the only glowing
  * element in the scene. It passes through every drone's COMMANDED position, so any gap between a model and the
  * ribbon is tracking error. Crests are slightly brighter, so the travelling crest is easy to follow.
  * (audit fix 2026-12-05: "neat glow" — the fanned, twisting 11-strand bundle and the wide outer band are gone;
@@ -70,7 +67,6 @@ export function WaveRibbon({ model }: { model: TelemetryModel }) {
       palette,
       core,
       halo: strip(HALO_OPACITY),
-      curtain: strip(CURTAIN_OPACITY),
       col: new THREE.Color(),
       tmp: new THREE.Color(),
       white: new THREE.Color(1, 1, 1),
@@ -93,8 +89,6 @@ export function WaveRibbon({ model }: { model: TelemetryModel }) {
     const ampScale = Math.max(zAmp, 0.06); // a flat ring (hover, < 6 cm) stays evenly lit
     const hpos = parts.halo.geometry.getAttribute('position') as THREE.BufferAttribute;
     const hcol = parts.halo.geometry.getAttribute('color') as THREE.BufferAttribute;
-    const cpos = parts.curtain.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const ccol = parts.curtain.geometry.getAttribute('color') as THREE.BufferAttribute;
 
     for (let k = 0; k < count; k++) {
       const p = shape.points[k]!;
@@ -138,19 +132,13 @@ export function WaveRibbon({ model }: { model: TelemetryModel }) {
       hpos.setXYZ(k * 2 + 1, p.x, p.z + half, -p.y);
       hcol.setXYZ(k * 2, col.r * level, col.g * level, col.b * level);
       hcol.setXYZ(k * 2 + 1, col.r * level, col.g * level, col.b * level);
-
-      const top = Math.max(p.z, 0);
-      cpos.setXYZ(k * 2, p.x, top, -p.y);
-      cpos.setXYZ(k * 2 + 1, p.x, Math.max(0, top - CURTAIN_M), -p.y);
-      ccol.setXYZ(k * 2, col.r * level, col.g * level, col.b * level);
-      ccol.setXYZ(k * 2 + 1, 0, 0, 0);
     }
     for (const c of parts.core) {
       c.line.geometry.setDrawRange(0, count);
       c.line.geometry.getAttribute('position').needsUpdate = true;
       c.line.geometry.getAttribute('color').needsUpdate = true;
     }
-    for (const m of [parts.halo, parts.curtain]) {
+    for (const m of [parts.halo]) {
       m.geometry.setDrawRange(0, (count - 1) * 6);
       m.geometry.getAttribute('position').needsUpdate = true;
       m.geometry.getAttribute('color').needsUpdate = true;
@@ -159,7 +147,6 @@ export function WaveRibbon({ model }: { model: TelemetryModel }) {
 
   return (
     <group ref={group}>
-      <primitive object={parts.curtain} />
       <primitive object={parts.halo} />
       {parts.core.map((c, i) => (
         <primitive key={`c${i}`} object={c.line} />

@@ -6,6 +6,7 @@ import { fixed, humanCode } from '../format';
 import type { DataSourceInfo, MissionEvent, Vec3 } from '../data/types';
 import type { Band, PlotSpec, ReadoutRow, RibbonShape, SeriesLine, TelemetryModel, TimelinePhase } from '../telemetry/model';
 import { waveRibbon } from '../telemetry/ribbon';
+import { predictCirclePath } from '../telemetry/futurePath';
 import { lastAtOrBefore, niceMax, range } from '../telemetry/scale';
 import { errorSeries, fitCircle, posAt, stepAt, valueAt, type ErrorSeries } from './analysis';
 import type { AdapterInfo, RunInfo } from './protocol';
@@ -101,6 +102,28 @@ function ribbon(store: RunStore, run: RunInfo, t: number, phase: string): Ribbon
     fallbackCircle: { cx: eff.circle.centerXY[0], cy: eff.circle.centerXY[1], r: eff.circle.radiusM },
     lineAxis: eff.line.axis === 'x' ? 'x' : 'y',
     points: RING_POINTS,
+  });
+}
+
+/** tag futurepath: predicted circle-wave path of one drone from its current command (display only, see futurePath.ts). */
+function future(store: RunStore, run: RunInfo, id: string, t: number, phase: string): Vec3[] | null {
+  if (phase !== 'WAVE' || taskAt(store, run, t) !== 'circle') return null;
+  const cmd = store.drones[id]?.cmd;
+  if (!cmd) return null;
+  const now = posAt(cmd, t, 0.5, CMD_HOLD_S);
+  const dt = 0.2;
+  const before = posAt(cmd, t - dt, 0.5, CMD_HOLD_S);
+  if (!now || !before) return null;
+  const eff = run.effective;
+  const cmds = store.droneIds.map((d) => posAt(store.drones[d]!.cmd, t, 0.5, CMD_HOLD_S)).filter((p): p is Vec3 => !!p);
+  const fit = cmds.length >= 3 ? fitCircle(cmds) : null;
+  const c = fit && fit.r > 0.2 && fit.r < 6 ? { cx: fit.cx, cy: fit.cy } : { cx: eff.circle.centerXY[0], cy: eff.circle.centerXY[1] };
+  return predictCirclePath(now, before, dt, {
+    center: c,
+    hoverZ: eff.hoverHeightM,
+    amplitudeM: eff.wave.amplitudeM,
+    periodS: eff.wave.periodS,
+    rotationPeriodS: eff.rotation.periodS,
   });
 }
 
@@ -356,6 +379,7 @@ export function modelFromLiveStore(store: RunStore, run: RunInfo, adapter: Adapt
     bodyAt: (id, t) => posAt(S(id).gt, t, 0.5, HOLD_S),
     ghostAt: estAt,
     ribbonAt: (t) => ribbon(store, run, t, phaseAt(t)),
+    futureAt: (id, t) => future(store, run, id, t, phaseAt(t)),
     readout: (id, t): ReadoutRow[] => {
       const g = gtAt(id, t);
       const c = cmdAt(id, t);

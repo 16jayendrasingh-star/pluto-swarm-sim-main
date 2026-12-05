@@ -120,5 +120,7 @@ export interface TelemetryModel {
   /** Optional second marker (simulator: the estimate overlay). */
   ghostAt?: (droneId: string, t: number) => Vec3 | null;
   ribbonAt: (t: number) => RibbonShape | null;
+  /** Optional predicted path of each drone from t onward (tag futurepath, display only); null = none. */
+  futureAt?: (droneId: string, t: number) => Vec3[] | null;
   readout: (droneId: string, t: number) => ReadoutRow[];
 }
