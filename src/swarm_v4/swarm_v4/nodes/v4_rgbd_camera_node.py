@@ -26,7 +26,7 @@ import multiprocessing as mp
 
 import numpy as np
 
-from .v4_common import (FLOOR_TAGS, parse_faults, quat_to_euler, json_msg, latched_qos, image_msg)
+from .v4_common import (FLOOR_TAGS, FLOOR_TAGS_CAMERA_HEIGHT_M, parse_faults, quat_to_euler, json_msg, latched_qos, image_msg)
 
 CAMERA_FAULTS = ('camera_blackout', 'marker_occlusion', 'depth_bias', 'identity_swap')
 
@@ -64,7 +64,9 @@ def main(args=None):
                          ('depth_a_m', 0.005), ('depth_b_per_m', 0.002), ('depth_frame_bias_sd_m', 0.003),
                          ('depth_systematic_bias_m', 0.0), ('calibration_views', 14), ('calibration_cache', True),
                          ('render_workers', 4), ('hide_camera', False), ('faults_json', ''),
-                         ('frame_id', 'rgbd_camera_optical')]:
+                         ('frame_id', 'rgbd_camera_optical'),
+                         # real-camera problems (simulation/realism.py CameraRealism, config/sim_realism.yaml camera:)
+                         ('realism', False), ('realism_file', '')]:
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
             self.ids = sorted(g('drone_ids'))
@@ -92,8 +94,19 @@ def main(args=None):
             dic = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
             self.textures = {i: P.marker_plate_texture(dic, i) for i in range(self.n)}
             self.marker_of = {d: i for i, d in enumerate(self.ids)}      # physical marker table (identity_swap fault)
-            self.floor = P.floor_tag_scene(FLOOR_TAGS).quads
+            # floor calibration tags scale with the camera height (layout made for the 5.01 m camera): the camera sees
+            # them at the same image positions at any height (2026-12-05, tag scale: 10 ft camera, 5-10 drone arenas)
+            k = float(g('camera_height_m')) / FLOOR_TAGS_CAMERA_HEIGHT_M
+            self.tags = [(x * k, y * k) for x, y in FLOOR_TAGS]
+            self.floor = P.floor_tag_scene(self.tags).quads
             self.hist = {d: deque(maxlen=60) for d in self.ids}
+            self.cam_real = None
+            if bool(g('realism')):
+                from swarm_v4.simulation.realism import CameraRealism, load_realism
+                self.cam_real = CameraRealism(load_realism(str(g('realism_file'))), self.ids, seed=self.seed)
+                if self.cam_real.on:
+                    self.get_logger().info('camera realism ON: floor tag misses, spin-up tag loss'
+                                           + (f', stalls every {self.cam_real.stall_period:g} s' if self.cam_real.stall_period > 0 else ''))
 
             self.color_pub = self.create_publisher(Image, '/camera/rgbd/color/image_raw', 5)
             self.depth_pub = self.create_publisher(Image, '/camera/rgbd/depth/image_raw', 5)
@@ -103,6 +116,8 @@ def main(args=None):
             self.capture_pub = self.create_publisher(Header, '/sim/vision_pacing/captured', 20)
             self.create_subscription(PoseArray, '/sim/truth_poses', self.on_truth_all, 20)
             self.create_subscription(String, '/swarm/mission_status', self.on_mission, 10)
+            self.create_subscription(String, '/swarm/arm_cmd', self.on_arm, 10)
+            self.armed_seen = set()
 
             self.calibrated = False
             self.calib = None
@@ -114,7 +129,7 @@ def main(args=None):
             self.inflight = deque()
             self.next_t = None
             self.seq = 0
-            self.stats = dict(frames=0, dropped=0, blackout=0, overrun=0, hidden=0)
+            self.stats = dict(frames=0, dropped=0, blackout=0, overrun=0, hidden=0, stalled=0, tags_hidden=0)
             self.render_ms = deque(maxlen=200)
             self.age_ms = deque(maxlen=200)
             self.sim = RGBDCameraSim(self.true_intr, self.true_pose)
@@ -137,7 +152,7 @@ def main(args=None):
         def _cache_path(self, views):
             key = json.dumps(dict(intr=asdict(self.true_intr), C=self.true_pose.C.tolist(),
                                   tilt=self.true_pose.tilt_rotvec.tolist(), views=views, seed=self.seed,
-                                  noise=asdict(self.noise), tags=FLOOR_TAGS, v=1), sort_keys=True)
+                                  noise=asdict(self.noise), tags=self.tags, v=1), sort_keys=True)
             h = hashlib.sha1(key.encode()).hexdigest()[:16]
             return os.path.join(os.path.expanduser('~/.ros/swarm_v4'), f'rgbd_calibration_{h}.json')
 
@@ -156,8 +171,8 @@ def main(args=None):
                 self.get_logger().info(f'calibrating RGB-D camera on rendered targets ({views} chessboard views, '
                                        f'floor-tag PnP, floor depth bias) -- about a minute, cached afterwards')
                 intr, di = P.calibrate_intrinsics(self.sim, n_views=views, seed=self.seed)
-                est = P.calibrate_extrinsics(self.sim, intr, FLOOR_TAGS, seed=self.seed)
-                fl = P.floor_tag_scene(FLOOR_TAGS)
+                est = P.calibrate_extrinsics(self.sim, intr, self.tags, seed=self.seed)
+                fl = P.floor_tag_scene(self.tags)
                 cal_sensor = RGBDSensor(self.sim, DepthNoiseModel(**asdict(self.noise)),
                                         SensorTiming(latency_s=0, latency_jitter_s=0), seed=self.seed + 777)
                 cal_sensor.next_t = 0.0
@@ -231,15 +246,30 @@ def main(args=None):
 
         def scene_at(self, t):
             rel = self.rel(t)
-            sc = Scene(list(self.floor))
+            sc = Scene(list(self.floor), static_count=len(self.floor), static_key='floor')
             for d, i in self.marker_of.items():
                 p, ang = self.pose_at(d, t)
                 R = rotation(ang)
-                if not self.occluded(d, rel):
+                if not self.occluded(d, rel) and not (self.cam_real is not None and self.cam_real.hidden(d, t)):
                     sc.quads.append(Quad(p + R @ np.array([0, 0, P.MARKER_HEIGHT_ABOVE_COM_M]), R, P.MARKER_PLATE_HALF,
                                          P.MARKER_PLATE_HALF, self.textures[i], name=f'm{i}'))
                 sc.discs.append(Disc(p, R[:, 2], 0.09, (70, 60, 55), name=d))
             return sc
+
+        def on_arm(self, m):
+            """Only the arm instant is used (tag lost right after motor spin-up)."""
+            if self.cam_real is None:
+                return
+            try:
+                req = json.loads(m.data).get('drones', {})
+            except (ValueError, AttributeError):
+                return
+            for d, arm in req.items():
+                if arm and d not in self.armed_seen:
+                    self.armed_seen.add(d)
+                    self.cam_real.arm(d, self.now())
+                elif not arm:
+                    self.armed_seen.discard(d)
 
         def on_mission(self, m):
             if self.mission_t0 is not None:
@@ -292,6 +322,12 @@ def main(args=None):
             if black:
                 self.stats['blackout'] += 1
                 return
+            if self.cam_real is not None:
+                self.cam_real.update(now, {d: float(self.hist[d][-1][1][2]) for d in self.ids})
+                if self.cam_real.stalled(now):
+                    self.stats['stalled'] += 1
+                    return
+                self.stats['tags_hidden'] += sum(self.cam_real.hidden(d, now) for d in self.ids)
             if self.rng.random() < self.timing.drop_probability:
                 self.stats['dropped'] += 1
                 return
@@ -359,6 +395,7 @@ def main(args=None):
                 'inflight': len(self.inflight), 'render_ms_mean': round(float(rm.mean()), 1),
                 'publish_age_ms_mean': round(float(am.mean()), 1), 'publish_age_ms_max': round(float(am.max()), 1),
                 'hide_camera': self.hide, 'faults_applied': self.fault_log,
+                **({'realism_camera_events': self.cam_real.events[-20:]} if self.cam_real is not None else {}),
                 'calibration_evaluation_only': self.calib_eval}))
 
     node = V4CameraNode()

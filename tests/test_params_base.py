@@ -84,11 +84,12 @@ def test_sim_scaling_only_changes_the_arena_and_the_geofence():
     a, b = (P.load_params(os.path.join(CFG, f)) for f in ('mission.yaml', 'sim_scaling.yaml'))
     diff = {k for k in a if not k.startswith('_') and a[k] != b[k]}
     assert {'arena', 'geofence'} <= diff
-    assert P.arena_box(b) == (4.0, 4.0, a['arena']['max_height_m'])
+    assert P.arena_box(b) == (3.75, 3.75, a['arena']['max_height_m'])     # 9-10 drones: 7.5 x 7.5 m since 2026-12-05 (was 8 x 8)
 
 
 # ------------------------------------------------------------------------------------------- simulation file choice
-@pytest.mark.parametrize('n,name', [(1, 'mission.yaml'), (4, 'mission.yaml'), (5, 'sim_scaling.yaml'), (10, 'sim_scaling.yaml')])
+@pytest.mark.parametrize('n,name', [(1, 'sim_mission.yaml'), (4, 'sim_mission.yaml'), (5, 'sim_scaling_n6.yaml'), (6, 'sim_scaling_n6.yaml'),
+                                    (7, 'sim_scaling_n8.yaml'), (8, 'sim_scaling_n8.yaml'), (9, 'sim_scaling.yaml'), (10, 'sim_scaling.yaml')])
 def test_file_by_drone_count(n, name, monkeypatch):
     monkeypatch.delenv(P.ENV_VAR, raising=False)
     assert os.path.basename(P.sim_params_path(n)) == name
@@ -120,10 +121,10 @@ def launch_actions(monkeypatch, **args):
 
 def test_launch_start_line_and_defaults(monkeypatch, tmp_path):
     default, lines = launch_actions(monkeypatch)
-    assert default == '4' and 'simulation: 4 drones, params mission.yaml (arena 3.0 x 3.0 m)' in lines
+    assert default == '4' and 'simulation: 4 drones, params sim_mission.yaml (arena 3.0 x 3.0 m)' in lines
     with open(os.path.join(ROOT, 'run_v4_mission.sh')) as f:
         assert '\nDRONES=4;' in f.read()                                 # the script's default agrees
-    assert 'simulation: 6 drones, params sim_scaling.yaml (arena 8.0 x 8.0 m)' in launch_actions(monkeypatch, drones='6')[1]
+    assert 'simulation: 6 drones, params sim_scaling_n6.yaml (arena 4.5 x 4.5 m)' in launch_actions(monkeypatch, drones='6')[1]
     own = write(tmp_path, 'own.yaml', 'wave: {amplitude_m: 0.1}\n')               # no arena section: the built-in 6 m arena
     assert ('simulation: 6 drones, params own.yaml (arena 6.0 x 6.0 m)'
             in launch_actions(monkeypatch, drones='6', params_file=own)[1])

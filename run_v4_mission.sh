@@ -6,7 +6,8 @@
 #
 # FLAGS (all optional)
 #   -n, --drones N       number of drones, 1..10                         (default 4). 1-4 fly config/mission.yaml (the real
-#                        3 x 3 m mission), 5-10 fly config/sim_scaling.yaml (the same with an 8 x 8 m arena)
+#                        3 x 3 m mission, camera at 10 ft), 5-10 fly a bigger arena with a higher camera:
+#                        5-6: 4.5 m / 3.90 m, 7-8: 6.0 m / 4.75 m, 9-10: 7.5 m / 5.60 m (sim_scaling_n6/_n8/sim_scaling.yaml)
 #       --task T         circle | line | both | comma list e.g. line,circle   (default line, as on hardware)
 #       --wave S         seconds of travelling wave per formation        (default 18, as on hardware)
 #       --seed N         ground layout + noise seed                      (default 3)
@@ -31,7 +32,7 @@
 # Anything written as key:=value is passed straight to the launch file (see launch/v4_mission.launch.py), e.g.
 #   hide_camera:=true  link_loss_prob:=0.1  wind_x:=0.5  vision_max_lag_s:=0.04
 # DRONE PARAMETERS (speed, wave amplitude/period/wavelength, rotation, takeoff, landing, PID gains) live in
-#   src/swarm_v4/config/mission.yaml (shared with the real drones; sim_scaling.yaml only changes the arena for 5-10
+#   src/swarm_v4/config/mission.yaml (shared with the real drones; the sim_scaling*.yaml files change the arena for 5-10
 #   drones) -- or use another file:  params_file:=/path/my_params.yaml
 #
 # EXAMPLES

@@ -140,7 +140,10 @@ def main(args=None):
                          # which position-sigma axes the planner's separation margins use: 'xyz' (default, unchanged)
                          # or 'xy' (RGB-only camera: height is baro-anchored and noisier than x/y, but pair separation
                          # is a horizontal quantity)
-                         ('planner_sigma_axes', 'xyz')]:
+                         ('planner_sigma_axes', 'xyz'),
+                         # plan / transition / recovery re-plan in a child PROCESS instead of a thread (sim launch: on;
+                         # default off = hardware unchanged). See planner/process_job.py (tag scale, 2026-12-05)
+                         ('planner_process', False)]:
                 self.declare_parameter(k, v)
             g = lambda k: self.get_parameter(k).value
             self.ids = sorted(g('drone_ids'))
@@ -223,6 +226,13 @@ def main(args=None):
             # 2026-12-01 on request: no-rise limit 4 -> 10 s. Marker 0 / marker 2 at full packs hopped 5-15 cm for 5-8 s
             # before the height integrator lifted them; at 4 s the whole swarm was landed (live_20261201_081930, 090036).
             self.pool = ThreadPoolExecutor(max_workers=1)
+            self.proc_pool = None
+            if bool(self.get_parameter('planner_process').value):
+                import multiprocessing
+                from concurrent.futures import ProcessPoolExecutor
+                from swarm_v4.planner.process_job import warm_up
+                self.proc_pool = ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context('spawn'))
+                self.proc_pool.submit(warm_up)
             self.future = None
             self.future_kind = None
             self.est = EstimateCache(self.ids)
@@ -401,6 +411,20 @@ def main(args=None):
         def submit(self, kind, fn, *a):
             self.future = self.pool.submit(fn, *a)
             self.future_kind = kind
+
+        def submit_planner(self, kind, steps):
+            """Planner steps [(method, args, kwargs)]: in the child process when planner_process, else in the thread."""
+            if self.proc_pool is not None:
+                from swarm_v4.planner.process_job import run_planner_steps, PlannerFuture
+                self.future = PlannerFuture(self.proc_pool.submit(run_planner_steps, self.planner, steps), self)
+                self.future_kind = kind
+            else:
+                def job():
+                    res = None
+                    for name, args, kwargs in steps:
+                        res = getattr(self.planner, name)(*args, **kwargs)
+                    return res
+                self.submit(kind, job)
 
         def publish_refs(self, refs, stamp, ctl_phase):
             self.traj_pub.publish(make_traj_msg(self.ids, refs, stamp))
@@ -673,7 +697,8 @@ def main(args=None):
                 return
             if self.future is None:
                 self.feed_planner(fused)
-                self.submit('plan', self._job_plan, self.tasks[self.task_i], now, list(self.ids))
+                self.submit_planner('plan', [('request', (self.tasks[self.task_i],), {'ids': list(self.ids)}),
+                                             ('plan_now', (now,), {})])
                 self.event('PLANNING_STARTED', self.tasks[self.task_i])
             if self.future_kind == 'plan' and self.future.done():
                 fut, self.future, self.future_kind = self.future, None, None
@@ -747,7 +772,7 @@ def main(args=None):
                     # 2026-12-01: hold during the re-plan at the hover height, not at the (possibly sagged) height
                     pos = {d: np.array([p[0], p[1], self.pcfg.hover_z], float) for d, p in pos.items()}
                 self.hold_refs = (self.hold_at(pos), 'RECOVERY')
-                self.submit('recovery_replan', self.planner.replan_after_recovery, now)
+                self.submit_planner('recovery_replan', [('replan_after_recovery', (now,), {})])
                 self.publish_refs(self.hold_refs[0], t_exec, 'RECOVERY')
                 return
             if out.status in ('BLOCKED', 'REPLAN_REQUIRED'):
@@ -807,7 +832,8 @@ def main(args=None):
             self.transition_wait = None
             self.transition_settled_since = None
             self.feed_planner(fused)
-            self.submit('transition', self._job_plan, self.tasks[self.task_i], now, list(self.planner.ids))
+            self.submit_planner('transition', [('request', (self.tasks[self.task_i],), {'ids': list(self.planner.ids)}),
+                                               ('plan_now', (now,), {})])
 
         # Resumes trajectory execution after supervisor reports fault condition cleared for required dwell time.
         def resume(self, now, fused):
@@ -921,6 +947,8 @@ def main(args=None):
             node.stop_reason = node.stop_reason or 'SHUTDOWN'
             node.write_report()
         node.pool.shutdown(wait=False, cancel_futures=True)
+        if node.proc_pool is not None:
+            node.proc_pool.shutdown(wait=False, cancel_futures=True)
         node.destroy_node()
         rclpy.try_shutdown()
 

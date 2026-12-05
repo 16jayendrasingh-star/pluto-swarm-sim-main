@@ -31,6 +31,7 @@ import numpy as np
 
 # Values copied from swarm_v4.mission/executive.py so the ROS pipeline reproduces the v4 mission.
 FLOOR_TAGS = [(-2.6, -2.2), (2.6, -2.2), (-2.6, 2.2), (2.6, 2.2), (0.0, -2.7), (0.0, 2.7), (-2.7, 0.0), (2.7, 0.0)]
+FLOOR_TAGS_CAMERA_HEIGHT_M = 5.01     # camera height FLOOR_TAGS were laid out for (scaled with the camera, tag scale)
 FLIGHT_PHASES = ('TAKEOFF', 'SETTLE', 'PLAN', 'ACQUIRE', 'RECOVERY', 'WAVE', 'COMPLETE', 'HOLD', 'LAND')
 
 
