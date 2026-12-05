@@ -4,8 +4,9 @@
  */
 import type { DataSourceInfo, MissionEvent, Vec3 } from '../data/types';
 import type { Band, PlotSpec, ReadoutRow, RibbonShape, SeriesLine, TelemetryModel, TimelinePhase } from '../telemetry/model';
+import { waveRibbon } from '../telemetry/ribbon';
 import { lastAtOrBefore, niceMax, range } from '../telemetry/scale';
-import { errorSeries, fitCircle, posAt, ringHeight, stepAt, valueAt, type ErrorSeries } from './analysis';
+import { errorSeries, fitCircle, posAt, stepAt, valueAt, type ErrorSeries } from './analysis';
 import type { AdapterInfo, RunInfo } from './protocol';
 import type { RunStore, Series, TimedRow } from './store';
 
@@ -91,55 +92,15 @@ function ribbon(store: RunStore, run: RunInfo, t: number, phase: string): Ribbon
     const p = posAt(store.drones[id]!.cmd, t, 0.5, CMD_HOLD_S);
     if (p) pts.push({ i, p });
   });
-  if (pts.length < 2 || task === 'hover') return null;
   const level = phase === 'WAVE' ? 1 : phase === 'LAND' || phase === 'DONE' ? 0.25 : 0.55;
   const eff = run.effective;
-
-  if (task === 'circle') {
-    const fit = fitCircle(pts.map((q) => q.p));
-    const c = fit && fit.r > 0.2 && fit.r < 6 ? fit : { cx: eff.circle.centerXY[0], cy: eff.circle.centerXY[1], r: eff.circle.radiusM };
-    const ang = pts.map((q) => Math.atan2(q.p.y - c.cy, q.p.x - c.cx));
-    const zAt = ringHeight(ang, pts.map((q) => q.p.z), eff.wave.wavelengths || 1);
-    // drones in angle order, for the colour blend between neighbours
-    const order = pts.map((q, k) => ({ i: q.i, a: ((ang[k]! % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) })).sort((a, b) => a.a - b.a);
-    const points: Vec3[] = [];
-    const blend: [number, number, number][] = [];
-    for (let k = 0; k < RING_POINTS; k++) {
-      const th = (k / (RING_POINTS - 1)) * 2 * Math.PI;
-      points.push({ x: c.cx + c.r * Math.cos(th), y: c.cy + c.r * Math.sin(th), z: zAt(th) });
-      let j = order.length - 1;
-      for (let m = 0; m < order.length; m++) if (order[m]!.a <= th) j = m;
-      const a = order[j]!;
-      const b = order[(j + 1) % order.length]!;
-      const a0 = a.a > th ? a.a - 2 * Math.PI : a.a;
-      let b0 = b.a;
-      while (b0 <= a0) b0 += 2 * Math.PI;
-      const w = Math.min(1, Math.max(0, (th - a0) / (b0 - a0)));
-      blend.push([a.i, b.i, w]);
-    }
-    return { points, slot: [], blend, closed: true, level, twistPhase: t * 0.5 };
-  }
-
-  // line (or anything else): through the commanded positions, ordered along the line
-  const ux = eff.line.axis === 'x' ? 1 : 0;
-  const uy = 1 - ux;
-  const sorted = [...pts].sort((a, b) => a.p.x * ux + a.p.y * uy - (b.p.x * ux + b.p.y * uy));
-  const points: Vec3[] = [];
-  const blend: [number, number, number][] = [];
-  const per = Math.floor((RING_POINTS - 1) / (sorted.length - 1));
-  for (let k = 0; k < sorted.length - 1; k++) {
-    const a = sorted[k]!;
-    const b = sorted[k + 1]!;
-    for (let s = 0; s < per; s++) {
-      const f = s / per;
-      points.push({ x: a.p.x + (b.p.x - a.p.x) * f, y: a.p.y + (b.p.y - a.p.y) * f, z: a.p.z + (b.p.z - a.p.z) * f });
-      blend.push([a.i, b.i, f]);
-    }
-  }
-  const z = sorted[sorted.length - 1]!;
-  points.push(z.p);
-  blend.push([z.i, z.i, 0]);
-  return { points, slot: [], blend, closed: false, level, twistPhase: t * 0.5 };
+  // tag wavelook: shared builder (sine between the drones, see telemetry/ribbon.ts)
+  return waveRibbon(pts, task === 'circle' ? 'circle' : task, t, level, {
+    wavelengths: eff.wave.wavelengths || 1,
+    fallbackCircle: { cx: eff.circle.centerXY[0], cy: eff.circle.centerXY[1], r: eff.circle.radiusM },
+    lineAxis: eff.line.axis === 'x' ? 'x' : 'y',
+    points: RING_POINTS,
+  });
 }
 
 function floorPath(store: RunStore, run: RunInfo): TelemetryModel['arena']['floorPath'] {

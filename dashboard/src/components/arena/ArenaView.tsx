@@ -6,9 +6,12 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { ArenaSpec, TelemetryModel } from '../../telemetry/model';
 import { droneColor, UI } from '../../theme';
 import { DroneNode, DRONE_VISUAL_SCALE } from './DroneNode';
+import { DroneTrails, TRAIL_SECONDS } from './DroneTrails';
 import { WaveRibbon } from './WaveRibbon';
 
-const CAMERA_POS: [number, number, number] = [0, 2.1, 3.1];
+// tag wavelook: three-quarter view from the +x side (was [0, 2.1, 3.1] = looking straight along the y line, so its wave
+// was seen edge-on); same distance and height
+const CAMERA_POS: [number, number, number] = [2.6, 2.1, 1.7];
 const TARGET: [number, number, number] = [0, 0.5, 0];
 
 function outline(hx: number, hy: number, y: number, color: string, dashed: boolean) {
@@ -92,6 +95,7 @@ export function ArenaView({ model, selectedId, onSelect, bodyLabel = 'Drone at e
   const labels = useRef<Record<string, HTMLElement | null>>({});
   const getLabel = useCallback((id: string) => labels.current[id] ?? null, []);
   const resetView = () => controls.current?.reset();
+  const trailColors = useMemo(() => model.droneIds.map((_, i) => droneColor(i)), [model.droneIds]);
 
   return (
     <div className="arena">
@@ -109,6 +113,7 @@ export function ArenaView({ model, selectedId, onSelect, bodyLabel = 'Drone at e
         <directionalLight position={[-3, 2, -2]} intensity={0.8} color="#9fb8ff" />
         <Floor spec={model.arena} />
         <WaveRibbon model={model} />
+        <DroneTrails ids={model.droneIds} colors={trailColors} bodyAt={model.bodyAt} />
         {model.droneIds.map((id, i) => (
           <DroneNode
             key={id}
@@ -153,6 +158,9 @@ export function ArenaView({ model, selectedId, onSelect, bodyLabel = 'Drone at e
       <div className="arena-legend" aria-label="Arena legend">
         <span className="legend-item">
           <span className="swatch-ribbon" aria-hidden /> {ribbonLabel}
+        </span>
+        <span className="legend-item">
+          <span className="swatch-trail" aria-hidden /> Path, last {TRAIL_SECONDS} s
         </span>
         <span className="legend-item">
           <span className="swatch-dot" aria-hidden /> {bodyLabel}

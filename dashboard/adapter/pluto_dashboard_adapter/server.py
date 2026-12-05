@@ -3,6 +3,7 @@
   GET  /api/state   adapter info, launch options (scenarios from scenarios/*.json), process state, current run
   POST /api/start   JSON {formation, drones, waveSeconds, seed, speed, scenario} -> validate, launch
   POST /api/stop    stop the simulation THIS adapter started
+  GET  /api/overrides, POST /api/overrides {values}, POST /api/overrides/reset   Mission Setup parameters (overrides.py)
   GET  /ws          WebSocket: hello, run, batch (timestamped samples), process, heartbeat
   GET  /*           the built dashboard (dashboard/dist), when present
 
@@ -26,6 +27,7 @@ from urllib.parse import urlsplit
 
 from . import __version__, repo
 from .ingest import RunIngest
+from . import overrides as ov
 from .launch_inputs import InputError, build_plan, options
 from .process import SimProcess, child_env
 from .websocket import OP_CLOSE, OP_PING, OP_PONG, accept_key, encode_frame, read_frame
@@ -120,6 +122,9 @@ class Adapter:
         self.ingest = RunIngest(plan.run_id, plan.config['droneIds'], plan.faults)
         self.last_msg_count, self.last_msg_wall = 0, None
         os.makedirs(plan.run_dir, exist_ok=True)
+        if plan.params_text:                            # Mission Setup overrides (tag dashparams)
+            with open(os.path.join(plan.run_dir, 'sim_params_dashboard.yaml'), 'w', encoding='utf-8') as fh:
+                fh.write(plan.params_text)
         with open(os.path.join(plan.run_dir, 'dashboard_run.json'), 'w', encoding='utf-8') as fh:
             json.dump({'runId': plan.run_id, 'argv': plan.argv, 'config': plan.config, 'effective': plan.effective,
                        'domainId': self.domain_id, 'feed': self.bridge.kind}, fh, indent=2)
@@ -198,6 +203,34 @@ class Adapter:
         self.bridge.close()
 
 
+# ---------------------------------------------------------------- Mission Setup parameters (tag dashparams, 2026-12-05)
+# Only the dashboard's own override file is written (overrides.OVERRIDE_FILE); mission.yaml / hardware.yaml never.
+def overrides_get():
+    try:
+        return 200, {'ok': True, **ov.state()}
+    except Exception as e:  # noqa: BLE001
+        return 500, {'ok': False, 'errors': [f'could not read the parameters: {e}']}
+
+
+def overrides_save(body):
+    values = (body or {}).get('values') if isinstance(body, dict) else None
+    if not isinstance(values, dict):
+        return 400, {'ok': False, 'errors': ['send {"values": {key: number or null}}']}
+    try:
+        return 200, {'ok': True, **ov.save(values)}
+    except ov.OverrideError as e:
+        return 400, {'ok': False, 'errors': e.errors}
+    except (ValueError, OSError) as e:
+        return 400, {'ok': False, 'errors': [str(e)]}
+
+
+def overrides_reset():
+    try:
+        return 200, {'ok': True, **ov.reset()}
+    except OSError as e:
+        return 500, {'ok': False, 'errors': [str(e)]}
+
+
 def make_handler(adapter: Adapter):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -226,6 +259,8 @@ def make_handler(adapter: Adapter):
             path = urlsplit(self.path).path
             if path == '/api/state':
                 return self._json(200, adapter.state())
+            if path == '/api/overrides':                 # Mission Setup parameters (tag dashparams)
+                return self._json(*overrides_get())
             if path == '/ws':
                 if not self._origin_ok():
                     return self._json(403, {'ok': False, 'errors': ['origin not allowed']})
@@ -249,6 +284,10 @@ def make_handler(adapter: Adapter):
                 return self._json(*adapter.start(body if isinstance(body, dict) else {}))
             if path == '/api/stop':
                 return self._json(*adapter.stop())
+            if path == '/api/overrides':
+                return self._json(*overrides_save(body))
+            if path == '/api/overrides/reset':
+                return self._json(*overrides_reset())
             return self._json(404, {'ok': False, 'errors': ['not found']})
 
         def _static(self, path):

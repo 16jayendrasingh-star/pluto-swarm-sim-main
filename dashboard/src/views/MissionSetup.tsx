@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { CalibrationPreview } from '../fleet/CalibrationPreview';
+import { ParamEditor } from './ParamEditor';
 import { HW_STALE_S, hwDataState, type HwClient, type HwSnapshot } from '../hw/client';
 import type { MissionSetupData, PhysicalDrone } from '../hw/protocol';
 import { droneColor } from '../theme';
@@ -291,6 +292,7 @@ function LiveState({ snap, s }: { snap: HwSnapshot; s: MissionSetupData | null }
 
 export function MissionSetup({ client, snap }: Props) {
   const setup = snap.setup;
+  const [ovActive, setOvActive] = useState(false);
   if (!setup) {
     return (
       <main className="setup">
@@ -298,6 +300,7 @@ export function MissionSetup({ client, snap }: Props) {
           <h2 className="panel-title">Mission Setup</h2>
           <p className="warn-text" data-testid="setup-error">{snap.setupError ?? 'Loading the mission configuration…'}</p>
         </section>
+        <ParamEditor />
       </main>
     );
   }
@@ -308,6 +311,7 @@ export function MissionSetup({ client, snap }: Props) {
           <h2 className="panel-title">Mission Setup</h2>
           <p className="warn-text" data-testid="setup-error">{setup.error}</p>
         </section>
+        <ParamEditor />
       </main>
     );
   }
@@ -325,6 +329,11 @@ export function MissionSetup({ client, snap }: Props) {
             Re-read files
           </button>
         </h2>
+        {ovActive && (
+          <p className="warn-text" data-testid="eff-overrides-note">
+            Edited parameters are saved (see Edit parameters below). The values here are what a launch WITHOUT params_file uses.
+          </p>
+        )}
         <dl className="settings-grid">
           <Setting label="Task" value={e.task} source={src('task')} testId="eff-task" />
           <Setting label="Wave duration" value={n(e.waveSeconds, 1, ' s')} source={src('wave_seconds')} testId="eff-wave" />
@@ -363,6 +372,7 @@ export function MissionSetup({ client, snap }: Props) {
           {setup.incomplete.length > 0 && <p className="warn-text">hardware.yaml incomplete for a launch: {setup.incomplete.join('; ')}</p>}
         </div>
       </section>
+      <ParamEditor onActiveChange={setOvActive} />
       <TakeoffPreview key={JSON.stringify(setup.selection) + setup.drones.map((d) => d.physical).join()} s={setup} />
       <CalibrationPreview drones={setup.drones} />
       <LiveState snap={snap} s={setup} />

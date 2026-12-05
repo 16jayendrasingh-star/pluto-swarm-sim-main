@@ -12,7 +12,8 @@ Browser dashboard for the swarm: simulator, hardware (read-only) and saved fligh
 - **Calibration preview** (Step 5, in Mission Setup) and **Fleet Health** (Step 5, under Previous Flights) work offline
   on the saved logs. They propose, they never apply.
 
-The dashboard never commands hardware and never writes to a config file. Only the simulation adapter starts a
+The dashboard never commands hardware and never edits mission.yaml or hardware.yaml. The only file it writes is its own
+parameter override file (Mission Setup → Edit parameters, below). Only the simulation adapter starts a
 process (the simulator). The hardware adapter is a separate, subscribe-only process.
 
 ## Run it (Ubuntu 24.04, ROS 2 Jazzy, workspace built)
@@ -241,3 +242,22 @@ UI without ROS: `python3 dashboard/adapter/run_hw_adapter.py --fixture --log-dir
 | `src/components/` | Arena (React Three Fiber; Pluto meshes from `src/swarm_v4/models/pluto_1_2`), charts, readout, playback bar |
 
 Drone colours (D1 cyan, D2 green, D3 amber, D4 magenta) are in `src/theme.ts`.
+
+
+## Mission Setup → Edit parameters (tag dashparams)
+
+Edit hover height, max speed, take-off stagger, wave amplitude / period / wavelengths, line spacing, circle radius and
+rotation period, and the line / circle wave start gates. Needs the **simulation adapter** (`run_adapter.py`; restart it
+after updating the code). The hardware adapter stays read-only.
+
+- **Save** writes only the changed values to `src/swarm_v4/config/dashboard_overrides.yaml` (`base: mission.yaml`,
+  git-ignored). Values are range-checked, then checked with the launch's own rules (`load_params`, planner config,
+  `check_mission` for line and circle). Nothing is written if a check fails.
+- **Default** (per row) puts a value back to mission.yaml (then Save). **Reset all to default** deletes the file.
+- **Simulation:** every run started from the dashboard uses the saved values: the adapter writes
+  `<run>/sim_params_dashboard.yaml` (`base:` the sim file the launch would pick, plus the overrides) and passes
+  `params_file:=` to the launch.
+- **Real flight:** only with the command the panel shows (`... params_file:=<abs path>/dashboard_overrides.yaml`).
+  Without it a hardware launch uses mission.yaml. The tracker's start-spot guide always follows mission.yaml.
+- API: `GET /api/overrides`, `POST /api/overrides {"values": {key: number|null}}`, `POST /api/overrides/reset`
+  (same origin rules as Start/Stop). Tests: `tests/dashboard/test_overrides.py`.

@@ -5,9 +5,10 @@
  * only between samples at most ALIGN_MAX_GAP_S apart. Missing or stale samples stay gaps; nothing is filled in.
  */
 import type { DataSourceInfo, MissionEvent, Vec3 } from '../data/types';
-import { ALIGN_MAX_GAP_S, errorSeries, fitCircle, posAt, valueAt, type ErrorSeries } from '../sim/analysis';
+import { ALIGN_MAX_GAP_S, errorSeries, posAt, valueAt, type ErrorSeries } from '../sim/analysis';
 import type { Series } from '../sim/store';
 import type { Band, PlotSpec, ReadoutRow, RibbonShape, SeriesLine, TelemetryModel, TimelinePhase } from '../telemetry/model';
+import { waveRibbon } from '../telemetry/ribbon';
 import { lastAtOrBefore, niceMax, range } from '../telemetry/scale';
 import type { Liftoff } from './protocol';
 import type { HwStore } from './store';
@@ -105,52 +106,9 @@ function phasesFrom(events: MissionEvent[], end: number): TimelinePhase[] {
 }
 
 function ribbonThrough(pts: { i: number; p: Vec3 }[], task: string | null, t: number, level: number): RibbonShape | null {
-  if (pts.length < 2 || task === 'hover') return null;
-  if (task?.includes('circle') && pts.length >= 3) {
-    const fit = fitCircle(pts.map((q) => q.p));
-    if (fit && fit.r > 0.2 && fit.r < 6) {
-      const order = pts
-        .map((q) => ({ i: q.i, a: (Math.atan2(q.p.y - fit.cy, q.p.x - fit.cx) + 2 * Math.PI) % (2 * Math.PI), z: q.p.z }))
-        .sort((a, b) => a.a - b.a);
-      const points: Vec3[] = [];
-      const blend: [number, number, number][] = [];
-      for (let k = 0; k < RING_POINTS; k++) {
-        const th = (k / (RING_POINTS - 1)) * 2 * Math.PI;
-        let j = order.length - 1;
-        for (let m = 0; m < order.length; m++) if (order[m]!.a <= th) j = m;
-        const a = order[j]!;
-        const b = order[(j + 1) % order.length]!;
-        const a0 = a.a > th ? a.a - 2 * Math.PI : a.a;
-        let b0 = b.a;
-        while (b0 <= a0) b0 += 2 * Math.PI;
-        const w = Math.min(1, Math.max(0, (th - a0) / (b0 - a0)));
-        const z = a.z + (b.z - a.z) * (0.5 - 0.5 * Math.cos(Math.PI * w));
-        points.push({ x: fit.cx + fit.r * Math.cos(th), y: fit.cy + fit.r * Math.sin(th), z });
-        blend.push([a.i, b.i, w]);
-      }
-      return { points, slot: [], blend, closed: true, level, twistPhase: t * 0.5 };
-    }
-  }
-  const xs = pts.map((q) => q.p.x);
-  const ys = pts.map((q) => q.p.y);
-  const alongX = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys);
-  const sorted = [...pts].sort((a, b) => (alongX ? a.p.x - b.p.x : a.p.y - b.p.y));
-  const points: Vec3[] = [];
-  const blend: [number, number, number][] = [];
-  const per = Math.max(2, Math.floor((RING_POINTS - 1) / (sorted.length - 1)));
-  for (let k = 0; k < sorted.length - 1; k++) {
-    const a = sorted[k]!;
-    const b = sorted[k + 1]!;
-    for (let s = 0; s < per; s++) {
-      const w = s / per;
-      points.push({ x: a.p.x + (b.p.x - a.p.x) * w, y: a.p.y + (b.p.y - a.p.y) * w, z: a.p.z + (b.p.z - a.p.z) * w });
-      blend.push([a.i, b.i, w]);
-    }
-  }
-  const last = sorted[sorted.length - 1]!;
-  points.push(last.p);
-  blend.push([last.i, last.i, 0]);
-  return { points, slot: [], blend, closed: false, level, twistPhase: t * 0.5 };
+  // tag wavelook: shared builder (sine between the drones, see telemetry/ribbon.ts); the hardware adapter does not
+  // send wavelengths_across_formation, so the mission.yaml value 1 is assumed (fit refused if it does not match)
+  return waveRibbon(pts, task, t, level, { wavelengths: 1, points: RING_POINTS });
 }
 
 export interface HwDerived {

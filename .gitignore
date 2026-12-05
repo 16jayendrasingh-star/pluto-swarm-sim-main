@@ -51,3 +51,7 @@ d455f_aruco/d455f_aruco_ros2/logs/
 d455f_aruco/**/__pycache__/
 d455f_aruco/**/*.bak_*
 d455f_aruco/**/*.detect_changes_reverted
+
+# Mission Setup parameter overrides written by the dashboard (per machine, tag dashparams)
+src/swarm_v4/config/dashboard_overrides.yaml
+src/swarm_v4/config/dashboard_overrides.yaml.tmp

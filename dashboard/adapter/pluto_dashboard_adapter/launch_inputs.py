@@ -16,6 +16,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
+from . import overrides as ov
 from . import repo  # noqa: F401  (sets sys.path)
 from swarm_v4.params import arena_box, config_file, geofence_half, load_params, sim_camera_height, sim_params_path
 from swarm_v4.run_options import MAX_SPEED, MIN_SPEED, parse_speed
@@ -48,6 +49,7 @@ class LaunchPlan:
     effective: dict                    # arena, geofence, wave ... from the params file the launch will use
     faults: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
+    params_text: str | None = None      # per-run params file (Mission Setup overrides), written by Adapter.start
 
 
 def scenario_options() -> list:
@@ -89,19 +91,49 @@ def _gazebo_importable() -> bool:
         return False
 
 
-def effective_config(n: int, physics: str = 'gazebo', gazebo_available: bool | None = None) -> dict:
-    """Arena, geofence, hover, wave, rotation and formation values of the params file the launch will load.
-    Mirrors v4_mission.launch.py: physics gazebo (default) falls back to plant without gz.sim8; gazebo with 1-4 drones
-    uses sim_mission_gazebo.yaml; otherwise sim_params_path(n). (Gazebo 5-10 drones: the launch writes a generated
-    file whose arena/geofence come from the same scaled file, so these values are unchanged.)"""
+def sim_base(n: int, physics: str = 'gazebo', gazebo_available: bool | None = None) -> tuple[str, str, dict]:
+    """(physics, params file, extra sections) exactly as v4_mission.launch.py chooses them with no params_file:
+    gazebo (default) falls back to plant without gz.sim8; gazebo with 1-4 drones uses sim_mission_gazebo.yaml; gazebo
+    with 5-10 drones = sim_mission_gazebo.yaml + arena/geofence/acquisition speed of the scaled file (the launch writes
+    that as a generated file); otherwise sim_params_path(n)."""
     if gazebo_available is None:
         gazebo_available = _gazebo_importable()
     phys = physics if (physics != 'gazebo' or gazebo_available) else 'plant'
     path = sim_params_path(n, '')
-    if phys == 'gazebo' and n <= 4 and not os.environ.get('SWARM_PARAMS_FILE', '').strip():
-        gz = config_file('sim_mission_gazebo.yaml')
-        path = str(gz) if gz is not None else path
-    p = load_params(path)
+    extra = {}
+    gz = config_file('sim_mission_gazebo.yaml')
+    if phys == 'gazebo' and gz is not None and not os.environ.get('SWARM_PARAMS_FILE', '').strip():
+        if n <= 4:
+            path = str(gz)
+        else:
+            scaled = load_params(path)
+            a = scaled['arena']
+            extra = {'arena': {'size_x_m': a['size_x_m'], 'size_y_m': a['size_y_m']}}
+            g = scaled.get('geofence') or {}
+            if g:
+                extra['geofence'] = {'half_x_m': g['half_x_m'], 'half_y_m': g['half_y_m']}
+            acq = (scaled.get('formation') or {}).get('acquisition_speed_mps')
+            if acq is not None:
+                extra['formation'] = {'acquisition_speed_mps': acq}
+            path = str(gz)
+    return phys, path, extra
+
+
+def effective_config(n: int, physics: str = 'gazebo', gazebo_available: bool | None = None,
+                     overrides: dict | None = None) -> dict:
+    """Arena, geofence, hover, wave, rotation and formation values of the params file the launch will load
+    (sim_base), plus the Mission Setup overrides when given (tag dashparams)."""
+    phys, path, extra = sim_base(n, physics, gazebo_available)
+    if overrides:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            f = os.path.join(tmp, 'sim_params_dashboard.yaml')
+            with open(f, 'w', encoding='utf-8') as fh:
+                fh.write(ov.sim_params_text(path, overrides, extra))
+            p = load_params(f)
+            p['_path'] = path
+    else:
+        p = load_params(path)
     box = arena_box(p) or (3.0, 3.0, 2.0)
     fx, fy = geofence_half(p)
     fo = p.get('formation') or {}
@@ -113,6 +145,7 @@ def effective_config(n: int, physics: str = 'gazebo', gazebo_available: bool | N
     aspect = math.tan(math.radians(FOV_Y_DEG) / 2) / math.tan(math.radians(HFOV_DEG) / 2)
     return {
         'paramsFile': os.path.relpath(p['_path'], repo.REPO_ROOT).replace(os.sep, '/'),
+        'overrides': dict(overrides or {}),
         'physics': phys,
         'arena': {'halfXM': box[0], 'halfYM': box[1], 'maxZM': box[2] if len(box) > 2 else 2.0},
         'geofence': {'halfXM': fx, 'halfYM': fy},
@@ -208,9 +241,18 @@ def build_plan(req: dict, *, run_root: str | None = None, now: float | None = No
     stamp = time.strftime('%Y%m%d_%H%M%S', time.localtime(now))
     run_id = f'dash_{stamp}_{n}drones_{formation.replace(",", "-")}_seed{seed}' + (f'_{sc_name}' if sc_name else '')
     run_dir = os.path.join(run_root or repo.SIM_LOG_DIR, run_id)
+    # Mission Setup overrides (tag dashparams): a per-run params file = the sim file the launch would choose + overrides
+    saved = ov.read_values()
+    params_text = None
+    if saved:
+        _phys, base_path, extra = sim_base(n, gazebo_available=gazebo_available)
+        params_text = ov.sim_params_text(base_path, saved, extra)
+        warnings.append('Mission Setup overrides active: ' + ', '.join(f'{k} = {v:g}' for k, v in saved.items()))
     argv = ['ros2', 'launch', LAUNCH_PACKAGE, LAUNCH_FILE,
             f'drones:={n}', f'task:={formation}', f'wave_seconds:={wave:g}', f'seed:={seed}', f'speed:={speed:g}x',
             'gui:=false', 'rviz:=false', 'image_view:=false', 'exit_on_end:=true', f'log_dir:={run_dir}']
+    if params_text:
+        argv.append(f'params_file:={os.path.join(run_dir, "sim_params_dashboard.yaml")}')
     if faults:
         argv.append('faults_json:=' + json.dumps(faults, separators=(',', ':')))
     for k, v in launch_args.items():
@@ -219,4 +261,5 @@ def build_plan(req: dict, *, run_root: str | None = None, now: float | None = No
               'waveSeconds': wave, 'seed': seed, 'speed': speed, 'scenario': sc_name, 'faults': faults,
               'launchArgs': launch_args}
     return LaunchPlan(run_id=run_id, argv=argv, run_dir=run_dir, config=config,
-                      effective=effective_config(n, gazebo_available=gazebo_available), faults=faults, warnings=warnings)
+                      effective=effective_config(n, gazebo_available=gazebo_available, overrides=saved),
+                      faults=faults, warnings=warnings, params_text=params_text)

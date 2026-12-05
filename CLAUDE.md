@@ -132,6 +132,18 @@ analysis finds something new — update this file in the same turn:
   `fit_hover_throttle.py` refactored (select_flights, fit_marker, patch_entry_text, flight_windows(detail)); CLI output byte-identical. Its `MARKERS` table is
   stale (lists marker 0, not marker 4) — not changed. Not yet run on the real `~/swarm_hw_logs`. Undo: `./tools/revert_backup.sh dashboard5_150200 --apply`,
   delete `dashboard/src/fleet`, `pluto_dashboard_adapter/{fleet,cal_fixture}.py`, `tests/dashboard/test_fleet.py`.
+  **Wave look (tag wavelook_165937, 2026-12-05, on request, display only):** ribbon between drones = the planner's sine (circle: fit in angle;
+  line: fit along the line, k = 2π·c/(n·gap); fit used only if within 3 cm of every drone, else a smooth blend), shared `src/telemetry/ribbon.ts`
+  (sim + hardware); crests glow, 0.45 m fading curtain under the ribbon, per-drone path of the last 6 s (`DroneTrails.tsx`); default 3-D view
+  now from the +x side (was along y = the line seen edge-on). A 1-wavelength 4-drone circle IS a tilted, wobbling ring (true reference).
+  Undo: `./tools/revert_backup.sh wavelook_165937 --apply`, delete `dashboard/src/telemetry/ribbon.ts` + `dashboard/src/components/arena/DroneTrails.tsx`.
+  **Mission Setup → Edit parameters (tag dashparams, 2026-12-05, on request):** 13 mission values (hover, max speed, stagger, wave amp/period/
+  wavelengths, line spacing + start gate, circle radius/rotation + start gate) saved by the SIM adapter (`/api/overrides`) to
+  `src/swarm_v4/config/dashboard_overrides.yaml` (base mission.yaml, only changed keys, git-ignored; checked with load_params/check_mission);
+  per-row Default, Reset all = delete the file. Dashboard sim runs use it automatically (per-run `sim_params_dashboard.yaml`); a REAL flight
+  only with `params_file:=<abs path>` (panel shows the command). mission.yaml / hardware.yaml never edited; hw adapter still read-only.
+  Restart run_adapter.py after pulling. Undo: `./tools/revert_backup.sh dashparams_170948 --apply`, delete `pluto_dashboard_adapter/overrides.py`,
+  `dashboard/src/views/ParamEditor.tsx`, `tests/dashboard/test_overrides.py`.
 
 ## Commands (give these to the user)
 ```bash

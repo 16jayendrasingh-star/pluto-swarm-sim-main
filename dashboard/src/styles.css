@@ -82,6 +82,7 @@ button, select, input { font: inherit; color: inherit; }
 .legend-item { display: inline-flex; align-items: center; gap: 7px; }
 .legend-note { color: var(--faint); }
 .swatch-ribbon { width: 26px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #22c3e6, #3fcf6e, #f2a516, #e05cf0); box-shadow: 0 0 8px rgba(120, 200, 255, 0.5); }
+.swatch-trail { width: 26px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, rgba(120, 200, 255, 0), rgba(120, 200, 255, 0.95)); }
 .swatch-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--text); }
 .ghost-btn {
   background: rgba(14, 27, 46, 0.85); border: 1px solid var(--line-2); border-radius: 7px; padding: 5px 11px; cursor: pointer; font-size: 13px; color: var(--muted);
@@ -487,3 +488,21 @@ p.form-error { padding-left: 0; }
 .evidence-link { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .hlimits { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
 .nowrap { white-space: nowrap; }
+
+/* Mission Setup -> Edit parameters (tag dashparams) */
+.param-badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line-2); color: var(--muted); }
+.param-badge.is-active { border-color: var(--warning); color: var(--warning); }
+.param-table td.num { white-space: nowrap; }
+.param-table tr.param-group th { padding-top: 12px; color: var(--text); font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+.param-table tr.is-saved td { background: rgba(242, 166, 0, 0.06); }
+.param-table tr.is-edited td { background: rgba(37, 125, 224, 0.10); }
+.param-input { width: 86px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line-2); background: #0b1626; color: var(--text); font: inherit; }
+.param-input.short { width: 40px; }
+.param-tag { margin-left: 8px; font-size: 11px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--warning); color: var(--warning); }
+.param-tag.is-edited { border-color: #5aa7ff; color: #9cc8ff; }
+.small-btn { padding: 3px 8px; font-size: 12px; }
+.ghost-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.param-actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.param-actions .param-save { flex: 0 0 auto; min-width: 120px; }
+.param-hw { margin-top: 12px; }
+.param-cmd { white-space: pre-wrap; word-break: break-all; background: #0b1626; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; }
