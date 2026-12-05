@@ -46,7 +46,9 @@ analysis finds something new — update this file in the same turn:
   Docker: service `netcam` (`docker/netcam_tracker.sh` = run_d455_tracker.sh args from hardware.yaml, NO tape calibration, --headless; tracker
   venv /opt/tracker-venv, source copy /opt/d455_tracker), missions IN that container: `docker compose exec netcam swarm-fly drones:=m2,m1 task:=line`.
   Verified on this PC with synthetic frames only: 30 fps, 4 tags exact to 3 mm, ~21–27 ms; /drone_N/pose on ROS ok; tests `tests/netcam` (9). REAL D455 (21:5x, 35 s, drones on the floor): 28–30 fps,
-  93 MB/s raw+zlib, 4 markers tracked, age median 54 ms, floor calibrated. NOT yet: `docker-compose build` with it (running), Windows/Docker Desktop, a flight. Browser depth probe page `/probe`
+  93 MB/s raw+zlib, 4 markers tracked, age median 54 ms, floor calibrated. Image `pluto-swarm:latest` BUILT 2026-12-05 22:1x (6.2 GB, in-image tracker check OK); container `netcam` tested with synthetic frames:
+  port 8093 published, 29.8 fps, /drone_2/pose (−0.501, 0.402, 1.001) inside the container, swarm-fly present. REAL D455 into the container 22:2x: TRACKING 29 fps, 83 MB/s, delay 2 ms, all 4 /drone_N/pose at 28.9 Hz.
+  NOT yet: dry run from the container, Windows/Docker Desktop, a flight. Browser depth probe page `/probe`
   (`--probe-only`; untested in a browser). This PC has `docker-compose` (hyphen), not `docker compose`.
   Undo: `./tools/revert_backup.sh netcam_212737 --apply` + `cp` back the 2 tracker files `d455f_aruco/.../{d455f_aruco_swarm.py,ros2/d455f_aruco_tracker/CMakeLists.txt}.bak_netcam_212737`, rebuild the tracker, delete tools/d455_stream_server.py, tools/d455_browser_probe.html,
   tools/run_d455_stream.ps1, docker/netcam_tracker.sh, docker/fly.sh, tests/netcam, d455f_aruco/d455f_aruco_ros2/network_source.py.
