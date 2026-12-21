@@ -1058,7 +1058,7 @@ Charge packs and check with `./battery.sh`.
 2. Low batteries cause falls; the battery-land threshold (`batt_land_v`) is probably too low.
 3. One airframe (marker 3) wobbles and lifts weakly — suspected props/motors.
 4. Wi-Fi RC link can drop right after arming on low packs (`RC_LINK_LOSS_PERSISTS` → swarm land).
-5. Take-off can still overshoot on some drones (feed-forward surplus + ground effect).
+5. Take off can still overshoot on some drones (feed-forward surplus + ground effect).
 6. The planner's camera-bounds check ignores the camera mount offset.
 
 ---
